@@ -226,6 +226,12 @@ const exportBlob = p => p.evaluate(async () => {
       check('Con IA: solo lo de la IA (lo demás escondido) y se enciende desde ahí', ia.every(Boolean), ia);
       const ly = await p.evaluate(() => { $('lvModeSt').click(); const o = []; for (const l of ['below', 'over', 'side']) { ezPref('lvLay', l); lvLaySync(); o.push($('livePage').classList.contains('lay-' + l)); } const st = getComputedStyle($('lvStage')).display; ezPref('lvLay', 'below'); lvLaySync(); o.push(getComputedStyle($('lvStage')).position === 'static', st === 'contents'); $('lvModeTr').click(); return o; });
       check('Manual: botones debajo, encima o al lado (lo elige el clipper)', ly.every(Boolean), ly);
+      const cp = await p.evaluate(async () => { const save = liveDir; let asked = 0, picked = 0; const fake = { kind: 'directory', name: 'Clipzi Grabador', st: 'prompt', queryPermission: async () => fake.st, requestPermission: async () => { asked++; fake.st = 'granted'; return 'granted'; } };
+        liveDir = fake; const sp = window.showDirectoryPicker; window.showDirectoryPicker = async () => { picked++; throw Object.assign(new Error('x'), { name: 'AbortError' }); };
+        const noAct = await getLiveDir(false); window.cortexApp = window.cortexApp || {}; window.__fake = fake; const d = await pickLiveDir(); window.showDirectoryPicker = sp; return [noAct === null, d === fake, asked === 1, picked === 0]; });
+      await p.evaluate(() => { window.__fake.st = 'prompt'; }); await p.mouse.click(5, 5);
+      const cp2 = await p.evaluate(async () => { const d = await getLiveDir(false); return d === window.__fake; });
+      check('la carpeta del grabador ya guardada no se vuelve a pedir (sin selector; en la app vale un clic cualquiera)', cp.every(Boolean) && cp2, [cp, cp2]);
       check('sin errores en el directo', !errs.length, errs[0]);
       await ctx.close();
     }

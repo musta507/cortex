@@ -519,11 +519,32 @@ async function getLiveDir(ask) {
   if (!liveDir) return null;
   try {
     let p = await liveDir.queryPermission({ mode: 'readwrite' }); if (ask) ldg('permiso ahora: ' + p);
+    // en la app de PC el permiso se da solo, sin ventana, en cuanto hay un clic: así la carpeta queda «puesta» siempre
+    if (p !== 'granted' && !ask && liveCanAsk()) { try { p = await liveDir.requestPermission({ mode: 'readwrite' }); } catch {} }
     if (p !== 'granted' && ask) { p = await liveDir.requestPermission({ mode: 'readwrite' }); ldg('al pedir permiso: ' + p); }
     liveDirWhy = p === 'granted' ? '' : p;
     return p === 'granted' ? liveDir : null;
   } catch (e) { liveDirWhy = (e && e.name) || 'error'; if (ask) ldg('fallo al pedir permiso: ' + e.name + ' · ' + e.message); console.warn('carpeta del grabador', e); return null; }
 }
+const liveCanAsk = () => !!window.cortexApp && !!(navigator.userActivation && navigator.userActivation.isActive);
+// app de PC: al primer clic o tecla se recupera el permiso de la carpeta guardada (sin ventana) y se repinta lo que la pedía
+async function liveAutoGrant() {
+  if (liveAutoGrant.busy || !liveCanAsk()) return;
+  liveAutoGrant.busy = true;
+  try {
+    if (!liveDir) liveDir = await kv.get('grabDir').catch(() => null);
+    if (!liveDir || (await liveDir.queryPermission({ mode: 'readwrite' })) === 'granted') return;
+    if ((await liveDir.requestPermission({ mode: 'readwrite' })) !== 'granted') return;
+    ldg('permiso de la carpeta recuperado solo');
+    const home = $('home');
+    if (home && !home.hidden && typeof homeSec !== 'undefined') {
+      if (homeSec === 'directo' && typeof lsRender === 'function') lsRender(true);
+      if (homeSec === 'radar' && typeof rdRender === 'function') rdRender();
+    }
+  } catch (e) { console.warn('permiso carpeta', e); }
+  finally { liveAutoGrant.busy = false; }
+}
+if (window.cortexApp) { addEventListener('pointerdown', liveAutoGrant, true); addEventListener('keydown', liveAutoGrant, true); }
 let liveDirWhy = '';   // por qué el navegador no dio permiso la última vez (para poder explicarlo)
 const BROWSER_FILES = /Edg\//.test(navigator.userAgent) ? 'edge://settings/content/fileEditing' : 'chrome://settings/content/filesystem';
 async function wfile(dir, name, data) { const fh = await dir.getFileHandle(name, { create: true }); const w = await fh.createWritable(); await w.write(data); await w.close(); }

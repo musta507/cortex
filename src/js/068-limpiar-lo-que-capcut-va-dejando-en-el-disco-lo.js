@@ -58,7 +58,9 @@ async function ccCleanOpen() {
 }
 let pickAborts = 0;
 const toastLong = (t, ms = 15000) => { const el = $('toast'); el.textContent = t; el.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => el.hidden = true, ms); console.warn(t); };
-async function pickLiveDir() {
+async function pickLiveDir(change) {
+  // si ya tenías una carpeta guardada, primero se recupera esa (sin abrir el selector); el selector solo para cambiarla
+  if (!change) { const saved = await getLiveDir(true); if (saved) return saved; }
   if (!window.showDirectoryPicker) { toast('Este navegador no deja elegir carpetas: usa Google Chrome'); return null; }
   let d; const opt = { id: 'clipzi-grabador', mode: 'readwrite' }; if (liveDir && liveDir.kind === 'directory') opt.startIn = liveDir;   // se abre ya en tu carpeta: solo hay que pulsar «Seleccionar carpeta»
   ldg('abro el selector de carpetas' + (opt.startIn ? ' (en tu carpeta)' : ''));
@@ -101,7 +103,7 @@ async function renderLiveBox(cl0) {
   ['lvKick', 'lvClippers'].forEach(id => $(id).oninput = () => { clearTimeout(save.t); save.t = setTimeout(save, 500); });
   $('lvAI').onchange = save;
   $('lvKick').onchange = async () => { clearTimeout(save.t); await save(); renderLiveBox(cl0); };
-  $('lvDir').onclick = async () => { await save(); if (await pickLiveDir()) renderLiveBox(cl0); };
+  $('lvDir').onclick = async () => { await save(); if (await pickLiveDir(true)) renderLiveBox(cl0); };
   $('lvOpen').onclick = async () => { await save(); openLive(); };
   const d = liveDir || await kv.get('grabDir').catch(() => null);
   $('lvDirInfo').textContent = d ? `Carpeta del grabador: «${d.name}». Ábrela y haz doble clic en «Grabador Clipzi.bat» antes del directo (déjalo abierto).` : 'Primero elige una carpeta vacía para el grabador: Cortex pondrá ahí el programa.';
