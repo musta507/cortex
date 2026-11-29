@@ -19,16 +19,67 @@ async function renderAgentBox(cl) {
   $('agCancel').onclick = () => { if (agentJob) agentJob.cancel = true; };
   if (!agentJob) $('agProg').hidden = true;
   await loadBatches();
+  agHeroWire();
+  agBatchesRender(cl);
+}
+/* el cuadro de arriba (diseño A): de dónde (enlace o directo del PC), opciones en una fila, trozo y criterio a mano */
+function agHeroWire() {
+  const pref = v => { try { if (v === undefined) return localStorage.getItem('cortex-agSrc'); localStorage.setItem('cortex-agSrc', v); } catch {} return null; };
+  const src = k => { pref(k); const pc = k === 'pc';
+    $('agSrcLink').classList.toggle('on', !pc); $('agSrcPc').classList.toggle('on', pc);
+    $('agSrcLink').setAttribute('aria-selected', String(!pc)); $('agSrcPc').setAttribute('aria-selected', String(pc));
+    $('agGoLink').hidden = pc; $('agGoPc').hidden = !pc;
+    $('agFoot').textContent = pc ? 'Lo analiza Cortex en tu PC: no hace falta subir nada.' : 'Lo descarga el Grabador Clipzi de tu PC (tiene que estar abierto).'; };
+  $('agSrcLink').onclick = () => src('link'); $('agSrcPc').onclick = () => src('pc'); src(pref() === 'pc' ? 'pc' : 'link');
+  $('agUrl').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); $('agLinkGo').click(); } };
+  const lvl = () => { $('agCensorLvl').hidden = !$('agCensor').checked; }; lvl(); $('agCensor').addEventListener('change', lvl);
+  const rangeT = () => { const a = $('agFrom').value.trim(), b = $('agTo').value.trim();
+    $('agRangeT').textContent = !a && !b ? 'Todo el directo' : `Del minuto ${a || '0'} ${b ? 'al ' + b : 'al final'}`; $('agRangeB').classList.toggle('on', !!(a || b)); };
+  ['agFrom', 'agTo'].forEach(id => $(id).oninput = rangeT); rangeT();
+  $('agRangeB').onclick = () => { const p = $('agRangePop'); p.hidden = !p.hidden; $('agRangeB').setAttribute('aria-expanded', String(!p.hidden)); if (!p.hidden) $('agFrom').focus(); };
+  const crit = () => $('agCritB').setAttribute('aria-expanded', String($('agCfg').open));
+  $('agCritB').onclick = () => { const d = $('agCfg'); d.open = !d.open; crit(); if (d.open) d.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
+  $('agCfg').ontoggle = crit; crit();
+}
+// los clips de cada directo como tarjetas: nota viral, título, duración y si está por revisar
+function agBatchesRender(cl) {
   const B = $('agBatches'); B.innerHTML = '';
   for (const b of batches.filter(x => x.client === cl.id)) {
-    const cs = projIndex.filter(x => x.batch === b.id), pend = cs.filter(x => x.status === 'pending').length, ok = cs.filter(x => x.status === 'approved').length;
-    const row = document.createElement('div'); row.className = 'bcard';
-    row.innerHTML = `<div><strong></strong><span class="hint"></span></div><button class="primary">Revisar</button>`;
-    row.querySelector('strong').textContent = '🎬 ' + b.name;
-    row.querySelector('.hint').textContent = `${new Date(b.time).toLocaleString('es-ES', { dateStyle: 'short', timeStyle: 'short' })} · ${cs.length} clips · ${pend} por revisar · ${ok} aprobados`;
-    row.querySelector('button').onclick = () => enterReview(b.id);
-    B.append(row);
+    const cs = projIndex.filter(x => x.batch === b.id).sort((x, y) => (y.score || 0) - (x.score || 0));
+    const pend = cs.filter(x => x.status === 'pending').length, ok = cs.filter(x => x.status === 'approved').length;
+    const sec = document.createElement('section'); sec.className = 'ag-batch';
+    const h = document.createElement('div'); h.className = 'ag-bh';
+    h.innerHTML = '<strong></strong><span class="hint"></span><button class="primary">Revisar uno a uno</button>';
+    h.querySelector('strong').textContent = b.name;
+    h.querySelector('.hint').textContent = `${new Date(b.time).toLocaleString('es-ES', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })} · ${cs.length} clip${cs.length === 1 ? '' : 's'} · ${pend} por revisar · ${ok} aprobado${ok === 1 ? '' : 's'} · ordenados por nota viral`;
+    h.querySelector('button').onclick = () => enterReview(b.id);
+    const g = document.createElement('div'); g.className = 'ag-grid';
+    for (const c of cs) g.append(agClipCard(b, c));
+    sec.append(h, g); B.append(sec);
   }
+}
+function agClipCard(b, c) {
+  const el = document.createElement('button'); el.type = 'button'; el.className = 'ag-clip' + (c.status === 'approved' ? ' ok' : c.status === 'discarded' ? ' off' : '');
+  const sc = Math.round(c.score || 0), col = sc >= 90 ? 'var(--ok)' : sc >= 80 ? 'var(--warn)' : 'var(--muted)';
+  const d = Math.round(c.dur || 0), st = c.status === 'approved' ? ['ok', 'Aprobado'] : c.status === 'discarded' ? ['off', 'Descartado'] : ['todo', 'Por revisar'];
+  el.innerHTML = '<span class="ag-th"><span class="ag-sc"></span><span class="ag-t"></span><span class="ag-d"></span></span><span class="ag-cm"><strong></strong><span class="ag-row"><span class="ag-st"></span><span class="ag-why"></span></span></span>';
+  const th = el.querySelector('.ag-th');
+  if (c.thumb) { const im = document.createElement('img'); im.src = c.thumb; im.alt = ''; th.prepend(im); th.classList.add('img'); }
+  const s = el.querySelector('.ag-sc'); if (sc) { s.textContent = sc + '/100'; s.style.color = col; s.style.borderColor = col; } else s.remove();
+  el.querySelector('.ag-t').textContent = icStrip(c.name || '');
+  el.querySelector('.ag-d').textContent = d ? Math.floor(d / 60) + ':' + String(d % 60).padStart(2, '0') : '';
+  el.querySelector('strong').textContent = icStrip(c.name || 'Clip');
+  const e = el.querySelector('.ag-st'); e.className = 'ag-st ' + st[0]; e.textContent = st[1];
+  el.querySelector('.ag-why').textContent = c.reason || '';
+  el.title = c.reason ? icStrip(c.name || '') + ' — ' + c.reason : '';
+  el.onclick = () => agOpenClip(b.id, c);
+  return el;
+}
+// abrir un clip concreto del lote (en la revisión, empezando por ese)
+async function agOpenClip(bid, c) {
+  reviewBatch = bid; await loadBatches();
+  ezLeave(); $('app').classList.add('review'); $('revBack').hidden = true;
+  if ((await openAgentClip(c)) === false) { $('app').classList.remove('review'); reviewBatch = null; toast('No encuentro el vídeo del directo de este clip'); }
 }
 
 /* ==================== MODO FÁCIL ====================

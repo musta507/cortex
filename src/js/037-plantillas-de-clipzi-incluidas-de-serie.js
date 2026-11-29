@@ -396,6 +396,7 @@ function setHomeSec(k) {
   if (k === 'ajustes') try { setRender(); } catch {}
   if (k === 'replicar') try { repHome(); } catch (e) { console.warn(e); }
 @@solo-pc
+  $('hSecName').hidden = k === 'agente';   // el agente ya lleva su título en el cuadro de arriba
   if (k === 'radar') { $('hSecName').textContent = '¿Qué está petando?'; try { rdRender(); } catch (e) { console.warn(e); } }
 @@fin
 @@solo-pc

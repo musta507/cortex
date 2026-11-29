@@ -128,7 +128,7 @@ const exportBlob = p => p.evaluate(async () => {
       await p.click('#hnav .hi[data-sec=ajustes]'); await p.waitForTimeout(700);
       check('los canales de Kick están en Ajustes', await p.evaluate(() => [...$('lvChans').querySelectorAll('.lv-chip')].map(x => x.textContent).join('|')).then(t => t.includes('westcol') && t.includes('pablo')));
       await p.click('#hnav .hi[data-sec=reacciones]'); await p.waitForTimeout(400);
-      check('Marca tiene las fuentes y los logos; el agente enseña primero la acción', await p.evaluate(() => { setHomeSec('marca'); const m = !$('fnBox').closest('.hsec').hidden && $('lgBox').closest('.hsec').dataset.sec === 'marca'; setHomeSec('agente'); return m && !$('agCfg').open && $('agRun').offsetParent !== null; }));
+      check('Marca tiene las fuentes y los logos; el agente enseña primero la acción', await p.evaluate(() => { setHomeSec('marca'); const m = !$('fnBox').closest('.hsec').hidden && $('lgBox').closest('.hsec').dataset.sec === 'marca'; setHomeSec('agente'); return m && !$('agCfg').open && $('agLinkGo').offsetParent !== null; }));
       await p.click('#hnav .hi[data-sec=reacciones]'); await p.waitForTimeout(300);
       check('Reacciones es una sección del menú', await p.evaluate(() => !$('rxHome').closest('.hsec').hidden && !!$('rxHome').querySelector('#rxAdd')));
       await p.evaluate(() => setHomeSec('inicio')); await p.keyboard.press('Control+k'); await p.keyboard.type('pablo1'); await p.waitForTimeout(300);
@@ -232,6 +232,14 @@ const exportBlob = p => p.evaluate(async () => {
       await p.evaluate(() => { window.__fake.st = 'prompt'; }); await p.mouse.click(5, 5);
       const cp2 = await p.evaluate(async () => { const d = await getLiveDir(false); return d === window.__fake; });
       check('la carpeta del grabador ya guardada no se vuelve a pedir (sin selector; en la app vale un clic cualquiera)', cp.every(Boolean) && cp2, [cp, cp2]);
+      const ag = await p.evaluate(() => { $('livePage').hidden = true; $('home').hidden = false; setHomeSec('agente'); const cl = clients[0]; batches = [{ id: 'bt', client: cl.id, name: 'Directo de prueba', time: Date.now(), n: 2 }];
+        projIndex = [{ id: 'q1', client: cl.id, batch: 'bt', name: 'Clip flojo', score: 70, status: 'pending', dur: 20 }, { id: 'q2', client: cl.id, batch: 'bt', name: 'Clip bueno', score: 95, status: 'approved', dur: 18 }].concat(projIndex);
+        agBatchesRender(cl); const cards = [...document.querySelectorAll('#agBatches .ag-clip')];
+        $('agSrcPc').click(); const pc = !$('agGoPc').hidden && $('agGoLink').hidden; $('agSrcLink').click();
+        $('agCritB').click(); const crit = $('agCfg').open; $('agCritB').click();
+        $('agFrom').value = '90'; $('agFrom').dispatchEvent(new Event('input')); const rg = /90/.test($('agRangeT').textContent); $('agFrom').value = ''; $('agFrom').dispatchEvent(new Event('input'));
+        return [cards.length === 2, /Clip bueno/.test(cards[0].textContent) && /95\/100/.test(cards[0].textContent), /Aprobado/.test(cards[0].textContent), pc, crit, rg, $('hSecName').hidden]; });
+      check('Agente de clips: cuadro de arriba (enlace o PC) y los clips en tarjetas, el mejor primero', ag.every(Boolean), ag);
       check('sin errores en el directo', !errs.length, errs[0]);
       await ctx.close();
     }
