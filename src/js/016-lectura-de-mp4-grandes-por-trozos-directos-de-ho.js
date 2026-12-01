@@ -173,7 +173,8 @@ let decNoHw = false, aacBad = false;   // lo mismo al leer el vídeo y al compri
 let EXS = { tick() {}, frozen: () => false };
 function expStill() {
   const c = document.createElement('canvas'); c.width = c.height = 24; const x = c.getContext('2d', { willReadFrequently: true }), seen = new Set(); let n = 0;
-  return { tick(i) { if (i % 15) return; try { x.drawImage(cv, 0, 0, 24, 24); const d = x.getImageData(0, 0, 24, 24).data; let h = 0; for (let k = 0; k < d.length; k += 4) h = (h * 31 + ((d[k] >> 3) << 10) + ((d[k + 1] >> 3) << 5) + (d[k + 2] >> 3)) | 0; seen.add(h); n++; } catch {} },
+  return { tick(i) { if (i % (i < 150 ? 15 : 60)) return;   // al principio a menudo (por si sale congelada); después de vez en cuando: mirar el lienzo cuesta
+     try { x.drawImage(cv, 0, 0, 24, 24); const d = x.getImageData(0, 0, 24, 24).data; let h = 0; for (let k = 0; k < d.length; k += 4) h = (h * 31 + ((d[k] >> 3) << 10) + ((d[k + 1] >> 3) << 5) + (d[k + 2] >> 3)) | 0; seen.add(h); n++; } catch {} },
     frozen: () => n >= 8 && seen.size <= 1 };
 }
 let expGen = 0, expBeat = 0, expStage = '', expAbort = null;
@@ -198,10 +199,12 @@ async function expLogSave(ev) {
   try {
     const P = window.__expProf, f = x => +((x || 0) / 1000).toFixed(2);
     const row = { cuando: new Date().toISOString(), ...ev, formato: layoutMode, calidad: $('quality').value, app: !!(window.cortexApp && window.cortexApp.isApp), giro: typeof antiRot === 'function' && antiRot(), sinTarjeta: encNoHw, lectorSinTarjeta: decNoHw,
-      pasos: P ? { preparar: f(P.prep), audio: f(P.audio), dibujar: f(P.draw), comprimir: f(P.enc), esperaCompresor: f(P.waitEnc), esperaLector: f(P.waitDec), cierre: f(P.end), fotogramas: P.n, tarjeta: P.hw, codec: P.codec, velocidadPrueba: P.probe } : null, compresores: encMem() };
+      pasos: P ? { preparar: f(P.prep), preparado: P.pre || null, audio: f(P.audio), audioComprimir: f(P.audEnc), dibujar: f(P.draw), comprimir: f(P.enc), esperaCompresor: f(P.waitEnc), esperaLector: f(P.waitDec), cierre: f(P.end), montarArchivo: f(P.fin), total: f(P.total), fotogramas: P.n, fps: P.n && P.total ? +(P.n / (P.total / 1000)).toFixed(1) : 0, capa: P.ov || null, tarjeta: P.hw, codec: P.codec, velocidadPrueba: P.probe, origen: P.src || null } : null, compresores: encMem() };
     try { if (!window.__gpu) { const g = document.createElement('canvas').getContext('webgl'), x = g && g.getExtension('WEBGL_debug_renderer_info'); window.__gpu = g ? String(x ? g.getParameter(x.UNMASKED_RENDERER_WEBGL) : g.getParameter(g.RENDERER)).slice(0, 120) : 'sin WebGL'; } row.grafica = window.__gpu; row.nucleos = navigator.hardwareConcurrency; } catch {}
     window.__expLast = row;
-    if (!liveDir) return;   // sin carpeta del grabador no se guarda (no se pide permiso para esto)
+    try { const { compresores, ...corto } = row; console.info('[exportar] ' + JSON.stringify(corto)); } catch {}
+    if (!liveDir) { try { liveDir = await kv.get('grabDir'); } catch {} }
+    if (!liveDir || (await liveDir.queryPermission({ mode: 'readwrite' })) !== 'granted') return;   // sin carpeta del grabador (o sin permiso ya dado) no se guarda: no se pide permiso para esto
     const old = ((await rtext(liveDir, 'exportaciones.jsonl')) || '').split('\n').filter(Boolean).slice(-200);
     await wfile(liveDir, 'exportaciones.jsonl', old.concat(JSON.stringify(row)).join('\n') + '\n');
   } catch (e) { console.warn('registro de exportación', e); }

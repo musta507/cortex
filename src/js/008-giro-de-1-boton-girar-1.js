@@ -137,6 +137,35 @@ function draw(t, forExport, src, T) {
     if (k[2]) clipMeta.track = k[2]; else delete clipMeta.track;
   }
 }
+/* ---------- capa de encima al exportar ---------- */
+let ovOn = true;
+const OV = { cv: null, ctx: null, key: null, made: 0, used: 0 };
+// de qué depende lo que se pinta encima: si esta «firma» no cambia, la capa vale tal cual
+function ovKey(t, T, s, L, dy) {
+  let cap = '';
+  if (!trk.caps.hide && captions.length) {
+    for (let i = 0; i < captions.length; i++) { const c = captions[i]; if (t >= c.start && t < c.end) {
+      let m = ''; if (s.hl) for (const w of c.words) m += t >= w.start && t < w.end ? '1' : '0';
+      let k = 1; if (s.pop) { const p = Math.min(1, Math.max(0, (t - c.start) / 0.1)); k = 0.86 + 0.14 * (1 - Math.pow(1 - p, 3)); }
+      cap = i + ':' + m + ':' + k.toFixed(4) + ':' + c.words.length + ':' + c.start; break; } }
+  }
+  let tx = ''; if (!trk.text.hide) for (const x of texts) if (T >= x.start && T < x.end) tx += JSON.stringify(x);
+  const A = L.subArea || {};
+  return [JSON.stringify(s), JSON.stringify(pos), titleStyle, boxMode, [...titleHL].join(','), trk.title.hide ? 1 : 0, trk.caps.hide ? 1 : 0, trk.text.hide ? 1 : 0, trk.logo.hide ? 1 : 0,
+    L.split ? 1 : 0, L.seam, dy, A.x, A.y, A.w, A.h, cap, tx, logo ? logo.img.src.length + ':' + logoPos.x + ':' + logoPos.y + ':' + logoAuto.dy : ''].join('|');
+}
+function ovDraw(fn, key) {
+  if (!OV.cv || OV.cv.width !== W || OV.cv.height !== H) { OV.cv = document.createElement('canvas'); OV.cv.width = W; OV.cv.height = H; OV.ctx = OV.cv.getContext('2d'); OV.key = null; }
+  if (key !== OV.key) {
+    const real = ctx, o = OV.ctx;
+    o.clearRect(0, 0, W, H); o.save(); o.imageSmoothingEnabled = true; o.imageSmoothingQuality = 'high'; o.fillStyle = '#000';
+    ctx = o;
+    try { fn(); OV.key = key; } catch (e) { OV.key = null; throw e; } finally { ctx = real; o.restore(); }
+    OV.made++;
+  }
+  OV.used++;
+  ctx.drawImage(OV.cv, 0, 0);
+}
 function draw0(t, forExport, src, T) {
   if (cropMode && !forExport) { drawCropUI(); return; }
   if (T == null) T = forExport ? t : curT();
@@ -184,6 +213,9 @@ function draw0(t, forExport, src, T) {
   }
   if (L.split) ctx.restore();
 
+  // todo lo que va por encima del vídeo (título, subtítulos, textos y logo). Al exportar se pinta en una capa aparte que solo
+  // se rehace cuando cambia algo (una palabra nueva, otro subtítulo…): el resto de fotogramas reutilizan la capa ya pintada
+  const over = () => {
   /* título */
   boxes.title = null;
   if (s.title.trim() && !trk.title.hide) {
@@ -335,6 +367,8 @@ function draw0(t, forExport, src, T) {
     if (rot) { const c = Math.abs(Math.cos(rot)), sn = Math.abs(Math.sin(rot)), bw = lw * c + lh * sn, bh = lw * sn + lh * c; boxes.logo = { x: x + lw / 2 - bw / 2, y: y + lh / 2 - bh / 2, w: bw, h: bh }; }
     else boxes.logo = { x, y, w: lw, h: lh };
   }
+  };
+  if (forExport && ovOn) ovDraw(over, ovKey(t, T, s, L, dy)); else over();
   ctx.restore();
 
   if (forExport) return;

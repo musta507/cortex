@@ -195,6 +195,29 @@ const exportBlob = p => p.evaluate(async () => {
       check('volver a un formato es inmediato y conserva tus ajustes', r.n === 0 && r.ms < 1500 && r.x === 0.123 && r.fmt === 'varias', r);
       await p.context().close();
     }
+    // exportar rápido: la capa de título y subtítulos da la misma imagen que pintarlos en cada fotograma, y solo se rehace cuando cambia algo
+    {
+      const p = await openWithClip(b);
+      const r = await p.evaluate(async () => {
+        const D = vid.duration; allWords = []; const ws = 'esto es una prueba 😂 de subtítulos para exportar rápido'.split(' ');
+        for (let t = 0.2, i = 0; t < D - 0.4; t += 0.32, i++) allWords.push({ text: ws[i % ws.length], start: t, end: t + 0.3 });
+        buildCaptions(); trk.caps.hide = false; clipMeta.noSubs = false;
+        const ti = $('title'); ti.value = 'TÍTULO DE PRUEBA 🔥 EN DOS LÍNEAS LARGAS'; ti.dispatchEvent(new Event('input', { bubbles: true }));
+        await preloadEmojis(); vid.pause(); await new Promise(r => setTimeout(r, 300));
+        const grab = () => { const c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(cv, 0, 0); return x.getImageData(0, 0, W, H).data; };
+        let worst = 0, n = 0; OV.key = null; const made0 = OV.made;
+        for (let t = 0.21; t < 4; t += 0.05) {
+          ovOn = false; draw(t, true, undefined, t); const a = grab(); ovOn = true; draw(t, true, undefined, t); const c = grab();
+          for (let i = 0; i < a.length; i += 4) { const d = Math.max(Math.abs(a[i] - c[i]), Math.abs(a[i + 1] - c[i + 1]), Math.abs(a[i + 2] - c[i + 2])); if (d > worst) worst = d; } n++;
+        }
+        return { n, capas: OV.made - made0, peor: worst, caps: captions.length };
+      });
+      check('al exportar, la capa de título y subtítulos da la misma imagen y se reutiliza entre fotogramas', r.caps > 3 && r.peor <= 12 && r.capas < r.n * 0.6 && r.capas >= 3, r);
+      const e = await p.evaluate(async () => { const o = await doExport(); const P = window.__expProf || {}; return { ok: !!o, n: P.n, capa: P.ov, pre: P.pre, audio: P.audEnc > 0 }; });
+      check('exporta con el audio comprimido a la vez y la capa en uso', e.ok && e.n > 100 && e.capa && e.capa[0] < e.capa[1] && e.audio, e);
+      check('sin errores al exportar rápido', !p.errs.length, p.errs[0]);
+      await p.context().close();
+    }
     // rapidez al cambiar de formato: el buscador de caras funciona, el clip se estudia una sola vez por detrás y Gemini afina sin hacer esperar
     {
       const p = await openWithClip(b);

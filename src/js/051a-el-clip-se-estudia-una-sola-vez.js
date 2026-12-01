@@ -161,7 +161,9 @@ function tmNote(what, ms, extra) {
 async function tmFlush() {
   const rows = tmPend; tmPend = [];
   try {
-    if (!rows.length || typeof liveDir === 'undefined' || !liveDir || (await liveDir.queryPermission({ mode: 'readwrite' })) !== 'granted') return;   // sin carpeta del grabador no se guarda (ni se pide permiso para esto)
+    if (!rows.length) return;
+    if (!liveDir) { try { liveDir = await kv.get('grabDir'); } catch {} }
+    if (!liveDir || (await liveDir.queryPermission({ mode: 'readwrite' })) !== 'granted') { tmPend = rows.concat(tmPend).slice(-80); return; }   // sin carpeta del grabador no se guarda (ni se pide permiso para esto)
     const old = ((await rtext(liveDir, 'tiempos.jsonl')) || '').split('\n').filter(Boolean).slice(-300);
     await wfile(liveDir, 'tiempos.jsonl', old.concat(rows.map(r => JSON.stringify(r))).join('\n') + '\n');
   } catch (e) { console.warn('registro de tiempos', e); }
