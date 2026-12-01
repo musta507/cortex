@@ -131,8 +131,8 @@ function ctxItems(k) {
   const edgeItems = () => (+$('edgeT').value || +$('edgeB').value) ? [{ icon: '↕', label: 'Quitar las bandas de arriba y abajo', act: () => { setRange('edgeT', 0); setRange('edgeB', 0); pushHistory(); } }] : [];
   if (k === 'edgeT' || k === 'edgeB') return ['Borde', [
     { icon: '↕', label: 'Arrastra el borde para dejar una banda', dis: true },
-    { icon: '⬛', label: 'Banda negra', on: !String($('bg').value).startsWith('blur'), act: () => { setRange('bg', 'black'); pushHistory(); } },
-    { icon: '🌫️', label: 'Banda con el vídeo difuminado', on: String($('bg').value).startsWith('blur'), act: () => { setRange('bg', 'blur2'); pushHistory(); } },
+    { icon: '⬛', label: 'Banda negra', on: !String($('bg').value).startsWith('blur'), act: () => { bgBlurSet(false); pushHistory(); } },
+    { icon: '🌫️', label: 'Banda con el vídeo difuminado', on: String($('bg').value).startsWith('blur'), act: () => { bgBlurSet(true); pushHistory(); } },
     ...edgeItems(), ...callItems(),
   ]];
   if (k === 'cam') return ['Cámara', [

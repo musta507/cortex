@@ -227,6 +227,11 @@ const exportBlob = p => p.evaluate(async () => {
       await p.mouse.move(await X(1), yv); for (let i = 0; i < 5; i++) { await p.mouse.wheel(0, 240); await p.waitForTimeout(40); } await p.waitForTimeout(300);
       const sc2 = await p.evaluate(() => $('stEd').scrollTop);
       check('el panel del clip cabe entero en la pantalla y la rueda sobre la línea de tiempo no lo baja', sc.sh <= sc.ch + 1 && sc2 === 0, { sc, sc2 });
+      // casilla «Fondo desenfocado» del panel: pone y quita el fondo, y se mantiene al cambiar de formato
+      const bl = await p.evaluate(async () => { const c = $('seBlur'), px = () => { draw(vid.currentTime || 0, false); const d = ctx.getImageData(W / 2 - 40, 30, 80, 80).data; let s = 0; for (let i = 0; i < d.length; i += 4) s += d[i] + d[i + 1] + d[i + 2]; return s; };
+        await ezSetFormat('horizontal'); if (c.checked) c.click(); const negro = px(), v0 = $('bg').value; c.click(); const v1 = $('bg').value, borroso = px(); await ezSetFormat('podcast'); await ezSetFormat('horizontal'); const v2 = $('bg').value, on2 = c.checked; c.click(); await ezSetFormat('horizontal');
+        return { visible: !!c.offsetParent, v0, v1, v2, on2, v3: $('bg').value, negro, borroso }; });
+      check('casilla «Fondo desenfocado»: rellena las bandas con el vídeo desenfocado y se mantiene al cambiar de formato', bl.visible && bl.v0 === 'black' && bl.v1 === 'blur3' && bl.v2 === 'blur3' && bl.on2 && bl.v3 === 'black' && bl.negro < 2000 && bl.borroso > bl.negro + 5000, bl);
       check('sin errores en la línea de tiempo', !p.errs.length, p.errs[0]);
       await p.context().close();
     }

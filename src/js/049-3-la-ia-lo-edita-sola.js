@@ -75,7 +75,7 @@ Responde solo JSON: {"format":"...","why":"...","image":"..."}` });
 async function ezApplyFormat(fmt, extra = {}) {
   fmt = fixFmt(fmt);
   scanFg++; scanFgT = performance.now();   // lo que se hace por detrás cede el paso mientras dura
-  try { return await ezApplyFormat0(fmt, extra); } finally { scanFg--; scanFgT = performance.now(); if (!$('subsGen').checked) { trk.caps.hide = true; clipMeta.noSubs = true; syncTrackUI(); } }
+  try { return await ezApplyFormat0(fmt, extra); } finally { try { bgBlurApply(); } catch {} scanFg--; scanFgT = performance.now(); if (!$('subsGen').checked) { trk.caps.hide = true; clipMeta.noSubs = true; syncTrackUI(); } }
 }
 // lo que ya se encontró en este clip para cada formato (cámaras, encuadres…): al volver a un formato sale al instante, con tus ajustes
 const fmtMemo = new Map(), FMT_DET = new Set(['reaccion', 'duo', 'llamada', 'varias', 'horizontal_cam']);

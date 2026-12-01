@@ -306,6 +306,19 @@ setTimeout(() => { const d = $('seRotDeg'); if (!d) return; d.value = rotDeg();
   d.onchange = set; d.addEventListener('keydown', e => e.stopPropagation()); }, 0);
 setTimeout(() => { const c = $('seRot'); if (!c) return; c.checked = antiRot();
   c.onchange = () => { ezPref('antiRot', c.checked ? '1' : '0'); try { draw(vid.currentTime || 0, false); } catch {} toast(c.checked ? 'Vídeo girado ' + String(rotDeg()).replace('.', ',') + '°: queda así en este clip y en los siguientes' : 'Giro quitado'); }; }, 0);
+// casilla «Fondo desenfocado» del panel del clip: las bandas de arriba y abajo se rellenan con el propio vídeo desenfocado.
+// Queda puesta (o quitada) para este clip y los siguientes: al cambiar de formato se vuelve a aplicar lo que elegiste.
+const bgIsBlur = () => String($('bg').value).startsWith('blur');
+function bgBlurSet(on, keep) {
+  const v = on ? (bgIsBlur() ? $('bg').value : 'blur3') : 'black';
+  if ($('bg').value !== v) { $('bg').value = v; $('bg').dispatchEvent(new Event('change', { bubbles: true })); try { syncTiles(); } catch {} }
+  if (!keep) ezPref('seBlur', on ? '1' : '0');
+  const c = $('seBlur'); if (c) c.checked = on;
+}
+function bgBlurApply() { const p = ezPref('seBlur'); if (p === '1' && !bgIsBlur()) bgBlurSet(true, true); else if (p === '0' && bgIsBlur()) bgBlurSet(false, true); const c = $('seBlur'); if (c) c.checked = bgIsBlur(); }
+setTimeout(() => { const c = $('seBlur'); if (!c) return;
+  c.onchange = () => { bgBlurSet(c.checked); pushHistory(); try { draw(vid.currentTime || 0, false); } catch {} toast(c.checked ? 'Fondo desenfocado: queda así en este clip y en los siguientes' : 'Fondo negro: queda así en este clip y en los siguientes'); };
+  setInterval(() => { if ($('stEd').hidden || document.activeElement === c) return; const on = bgIsBlur(); if (c.checked !== on) c.checked = on; }, 500); }, 0);
 setTimeout(() => { const c = $('seOffAll'); if (!c) return; c.onchange = () => { setAutoOff(c.checked); toast(c.checked ? 'Todo lo automático, desactivado: la IA solo actúa si pulsas «Editar con IA»' : 'La IA vuelve a preparar los clips sola'); }; setAutoOff(autoOff()); }, 0);
 /* pantalla dividida: controles */
 function setLayout(v, user) {
