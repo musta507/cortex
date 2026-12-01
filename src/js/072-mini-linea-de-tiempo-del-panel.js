@@ -5,9 +5,10 @@
    todo lo que cambia se desliza hasta su sitio. Mientras ajustas cualquier cosa, el reproductor va enseñando ese punto. */
 let mtSig = '';   // otras partes lo vacían para pedir que se repinte
 let mtWave = null, mtFr = null, mtWantFn = null, mtSeekBusy = false;
-const MT = { blade: false, pps: 0, ppsT: 0, fit: true, sx: 0, sxT: null, anchor: null, max: 0, span: 0, vw: 0, dpr: 1, disp: new Map(), spawn: new Map(), ghosts: [], fx: [], sel: null, hover: null, drag: null, ptr: null,
+const MT = { blade: false, pps: 0, ppsT: 0, fit: true, sx: 0, sxT: null, anchor: null, max: 0, span: 0, vw: 0, dpr: 1, disp: new Map(), spawn: new Map(), ghosts: [], fx: [], sel: null, msel: new Set(), hover: null, drag: null, ptr: null,
   snap: true, snapL: null, snapAt: 0, bub: null, say: null, last: 0, now: 0, sig: '', ver: 0, drawn: 0, file: null, first: true, lastT: -1, fc: 0, fcAt: 0, blocks: [], bounds: [], caps: [], titleR: null, titleHint: null, subHint: null, tip: '', rm: false, inspAt: 0 };
-const ML = { ruler: [0, 24], fmt: [29, 24], title: [58, 16], sub: [77, 22], vid: [105, 64], bar: [174, 6], H: 184, padL: 12, padR: 30, th: 44 };
+// medidas tomadas de la línea de tiempo de CapCut (vídeo de Mustapha, dic 2026): el clip es cabecera con el nombre (hd) + fotogramas (th) + raya (sp) + ondas
+const ML = { ruler: [0, 22], fmt: [28, 22], title: [53, 18], sub: [74, 22], vid: [100, 74], bar: [180, 6], H: 188, padL: 14, padR: 30, th: 40, hd: 17, sp: 2 };
 const MT_FC = { podcast: '#FBBF24', reaccion: '#60A5FA', duo: '#F472B6', llamada: '#5865F2', horizontal: '#34D399', horizontal_cam: '#FB923C', dividida: '#A78BFA' };
 const mtClamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const mtDirty = () => { MT.sig = ''; };
@@ -55,7 +56,8 @@ const mtSeekOut = T => { MT.phHold = { T, at: performance.now() }; pxWantOut(T);
 function mtPhSync() { const h = MT.phHold; if (h && (mtSeekBusy || performance.now() - h.at < 350) && Math.abs(curT() - h.T) > 1e-3) { try { seekOut(h.T); } catch {} } }
 function mtPhNow() { const h = MT.phHold; return h && (mtSeekBusy || (MT.drag && MT.drag.type === 'seek') || performance.now() - h.at < 350) ? h.T : curT(); }
 function mtPhStep(now) {
-  const D = totalDur() || 0, ct = vid.currentTime, h = MT.phHold;
+  const D = totalDur() || 0, ct = vid.currentTime, h = MT.phHold, dg = MT.drag;
+  if (dg && dg.type === 'trim' && dg.phT != null) { MT.phD = dg.phT; MT.pm = null; return; }   // recortando un borde: la línea blanca no se mueve de su sitio (el reproductor sí enseña el borde), como en CapCut
   if (h && (mtSeekBusy || (MT.drag && MT.drag.type === 'seek') || now - h.at < 350)) { MT.phD = h.T; MT.pm = null; return; }
   const T = curT();
   if (vid.paused || exporting) { MT.phD = T; MT.pm = null; return; }
@@ -96,11 +98,12 @@ function mtTargets() {   // sitio de cada trozo (en segundos), contando lo que s
   if (d && d.type === 'move' && d.to != null && d.k < n) { order.splice(d.k, 1); order.splice(Math.min(d.to, order.length), 0, d.k); }
   let acc = 0; for (const k of order) { const len = segs[k].e - segs[k].s; T[k] = { t0: acc, d: len }; acc += len; }
   // borde izquierdo: el borde sigue al ratón y lo de detrás no se mueve; al soltar, todo se junta
-  if (d && d.type === 'trim' && d.h === 's' && d.k < n) { const sh = Math.max(segs[d.k].s - d.s0, -d.T0); for (let k = 0; k < n; k++) T[k].t0 += k >= d.k ? sh : Math.min(0, sh); }
+  // (como en CapCut: el borde derecho del trozo no se mueve y los trozos de antes van pegados al borde que arrastras)
+  if (d && d.type === 'trim' && d.h === 's' && d.k < n) { const sh = segs[d.k].s - d.s0; for (let k = 0; k < n; k++) T[k].t0 += sh; }
   return T;
 }
 function mtEase(dt) {
-  if (MT.file !== file) { MT.file = file; MT.disp.clear(); MT.ghosts = []; MT.fx = []; MT.sel = null; MT.first = true; MT.fit = true; MT.sx = 0; MT.sxT = null; MT.anchor = null; MT.pps = 0; mtInspClose(); }
+  if (MT.file !== file) { MT.file = file; MT.disp.clear(); MT.ghosts = []; MT.fx = []; MT.sel = null; MT.msel.clear(); MT.first = true; MT.fit = true; MT.sx = 0; MT.sxT = null; MT.anchor = null; MT.pps = 0; mtInspClose(); }
   const T = mtTargets(), d = MT.drag, k1 = MT.rm ? 1 : 1 - Math.exp(-dt / 75), k2 = MT.rm ? 1 : 1 - Math.exp(-dt / 120), eps = 0.6 / Math.max(1, MT.pps || 1);
   const rigid = d && d.type === 'trim'; let moving = false; const seen = new Set();
   segs.forEach((g, k) => {
@@ -113,7 +116,7 @@ function mtEase(dt) {
       if (drg) p.t0 = d.dispT0; else if (Math.abs(T[k].t0 - p.t0) > eps) { p.t0 += (T[k].t0 - p.t0) * k1; moving = true; } else p.t0 = T[k].t0;
       if (Math.abs(T[k].d - p.d) > eps) { p.d += (T[k].d - p.d) * k1; moving = true; } else { p.d = T[k].d; p.anc = 's'; }
     }
-    const tl = drg ? 1 : 0, ts = MT.sel && MT.sel.t === 'seg' && MT.sel.id === g.id ? 1 : 0, hv = MT.hover, thv = !d && hv && hv.k === k && (hv.t === 'seg' || hv.t === 'edge') ? 1 : 0;
+    const tl = drg ? 1 : 0, ts = (MT.sel && MT.sel.t === 'seg' && MT.sel.id === g.id) || MT.msel.has('s' + g.id) ? 1 : 0, hv = MT.hover, thv = !d && hv && hv.k === k && (hv.t === 'seg' || hv.t === 'edge') ? 1 : 0;
     for (const [key, tv, kk] of [['a', 1, k2], ['lift', tl, k1], ['sl', ts, k1], ['hv', thv, k1]]) { if (Math.abs(tv - p[key]) > 0.01) { p[key] += (tv - p[key]) * kk; moving = true; } else p[key] = tv; }
   });
   MT.first = false; MT.spawn.clear();
@@ -158,64 +161,68 @@ function mtLabel(x, text, X0, X1, y, h, color, font) {   // texto dentro de un b
   const a = Math.max(X0, 0) + 7, b = Math.min(X1, MT.vw) - 5; if (b - a < 14) return;
   x.save(); x.beginPath(); x.rect(a - 2, y, b - a + 2, h); x.clip(); x.font = font; x.fillStyle = color; x.textBaseline = 'middle'; x.textAlign = 'left'; x.fillText(icStrip(text), a, y + h / 2 + 0.5); x.restore();
 }
-function mtDrawRuler(x) {
-  const pps = MT.pps, VW = MT.vw, steps = [0.1, 0.2, 0.5, 1, 2, 5, 10, 15, 30, 60, 120, 300, 600], step = steps.find(v => v * pps >= 64) || 600;
-  const div = { 0.2: 4, 2: 4, 15: 3, 30: 6, 60: 6, 120: 4 }[step] || 5, minor = step / div, showMinor = minor * pps >= 5;
-  const i0 = Math.max(0, Math.floor(mtTofX(0) / minor)), i1 = Math.ceil(mtTofX(VW) / minor), endX = mtX(totalDur() || 0);
-  x.font = '600 10px ui-monospace,SFMono-Regular,Menlo,monospace'; x.textBaseline = 'alphabetic'; x.textAlign = 'left';
+function mtDrawRuler(x) {   // como la de CapCut: «| 00:00» en las marcas grandes y rayitas cortas entre medias; muy de cerca, fotogramas («10f»)
+  const pps = MT.pps, VW = MT.vw, fps = Math.max(1, Math.round(srcFpsV())), f = 1 / fps;
+  const steps = [f, 2 * f, 3 * f, 5 * f, 10 * f, 15 * f].filter(v => v < 0.99).concat([1, 2, 3, 5, 10, 15, 30, 60, 120, 180, 300, 600, 1200, 1800, 3600]);
+  const step = steps.find(v => v * pps >= 84) || 3600;
+  const div = [10, 5, 3, 2].find(n => step / n * pps >= 9 && (step >= 1 || Math.abs(step / n * fps - Math.round(step / n * fps)) < 1e-6)) || 1, minor = step / div;
+  const i0 = Math.max(0, Math.floor(mtTofX(0) / minor)), i1 = Math.ceil(mtTofX(VW) / minor);
+  x.font = '500 11px Inter,system-ui,sans-serif'; x.textBaseline = 'alphabetic'; x.textAlign = 'left';
   for (let i = i0; i <= i1; i++) {
-    const t = i * minor, px = Math.round(mtX(t)) + 0.5, major = i % div === 0, dim = px > endX + 1;
-    if (!major && !showMinor) continue;
-    x.fillStyle = major ? (dim ? '#3F3F46' : '#71717A') : (dim ? '#27272A' : '#3F3F46'); x.fillRect(px - 0.5, major ? 13 : 18, 1, major ? 10 : 5);
-    if (major) { const m = Math.floor(t / 60 + 1e-9), s = t - m * 60; x.fillStyle = dim ? '#52525B' : '#A1A1AA'; x.fillText(m + ':' + (step < 1 ? s.toFixed(1).padStart(4, '0') : String(Math.round(s)).padStart(2, '0')), px + 4, 11); }
+    const t = i * minor, px = Math.round(mtX(t)), major = i % div === 0;
+    x.fillStyle = major ? '#4C4C4C' : '#3A3A3A'; x.fillRect(px, 5, 1, major ? 12 : 6);
+    if (major) { x.fillStyle = '#707070'; x.fillText(mtRulerTxt(t, step, fps), px + 5, 15); }
   }
 }
-function mtDrawSeg(x, g, p, k) {
-  const pps = MT.pps, VW = MT.vw, [vy, vh] = ML.vid, lift = p.lift || 0, d = MT.drag;
+function mtRulerTxt(t, step, fps) {
+  if (step < 1 && Math.abs(t - Math.round(t)) > 1e-4) return Math.round((t - Math.floor(t + 1e-6)) * fps) + 'f';
+  const T = Math.round(t), h = Math.floor(T / 3600), m = Math.floor(T % 3600 / 60), p2 = n => String(n).padStart(2, '0');
+  return (h ? p2(h) + ':' : '') + p2(m) + ':' + p2(T % 60);
+}
+// lo que dura un trozo, como lo escribe CapCut: horas:minutos:segundos:fotogramas
+const mtTC = t => { const fps = Math.max(1, Math.round(srcFpsV())), F = Math.round(Math.max(0, t) * fps), sec = Math.floor(F / fps), p2 = n => String(n).padStart(2, '0'); return p2(Math.floor(sec / 3600)) + ':' + p2(Math.floor(sec % 3600 / 60)) + ':' + p2(sec % 60) + ':' + p2(F % fps); };
+const mtClipName = () => { try { return (file && file.name) || 'Clip'; } catch { return 'Clip'; } };
+function mtDrawSeg(x, g, p, k) {   // un trozo, como en CapCut: cabecera verde azulada con el nombre y lo que dura, fotogramas, raya de puntos y ondas
+  const pps = MT.pps, VW = MT.vw, [vy, vh] = ML.vid, lift = p.lift || 0;
   const x0 = mtX(p.t0), x1 = mtX(p.t0 + p.d), y = vy - lift * 3;
-  let il = 1, ir = 1; for (const f of MT.fx) if (f.type === 'cut') { const q = 1 - Math.min(1, (MT.now - f.at) / 320), e = 5 * q * q; if (f.l === g.id) ir += e; if (f.r === g.id) il += e; }
-  const X0 = x0 + il, X1 = x1 - ir, w = X1 - X0; if (w < 0.5 || X1 < -2 || X0 > VW + 2) return;
-  const a = Math.max(X0, -2), b = Math.min(X1, VW + 2), alpha = mtClamp(p.a, 0, 1);
+  const X0 = x0 + 0.5, X1 = x1 - 0.5, w = X1 - X0; if (w < 0.5 || X1 < -2 || X0 > VW + 2) return;
+  const a = Math.max(X0, -2), b = Math.min(X1, VW + 2), alpha = mtClamp(p.a, 0, 1), hd = ML.hd, th = ML.th, ty = y + hd, sy = ty + th, wy = sy + ML.sp, wh = vh - hd - th - ML.sp;
   x.save(); x.globalAlpha = alpha;
   if (lift > 0.01) { x.shadowColor = 'rgba(0,0,0,.7)'; x.shadowBlur = 18 * lift; x.shadowOffsetY = 7 * lift; }
-  mtRR(x, X0, y, w, vh, 7); x.fillStyle = '#1F1F23'; x.fill(); x.shadowColor = 'transparent'; x.shadowBlur = 0; x.shadowOffsetY = 0; x.clip();
-  const srcAt = px => p.anc === 'e' ? g.e - (x1 - px) / pps : g.s + (px - x0) / pps, F = mtFrames(), th = ML.th;
-  if (F) {   // fotogramas: cada uno pegado a su segundo del vídeo, así no se estiran al recortar
-    const td = Math.pow(2, Math.round(Math.log2(th * 16 / 9 / pps))), tw = td * pps, tA = srcAt(a), tB = srcAt(b);
+  mtRR(x, X0, y, w, vh, 4); x.fillStyle = '#004B51'; x.fill(); x.shadowColor = 'transparent'; x.shadowBlur = 0; x.shadowOffsetY = 0; x.clip();
+  // cabecera: nombre del clip y lo que dura este trozo, cada uno en su etiqueta
+  { let cx = X0 + 4; x.font = '500 11px Inter,system-ui,sans-serif'; x.textBaseline = 'middle'; x.textAlign = 'left';
+    for (const txt of [mtClipName(), mtTC(g.e - g.s)]) { if (cx + 10 > X1) break; const tw2 = x.measureText(txt).width + 8; mtRR(x, cx, y + 2, tw2, hd - 4, 2); x.fillStyle = '#185E60'; x.fill(); x.fillStyle = '#D2E7E3'; x.fillText(txt, cx + 4, y + hd / 2 + 0.5); cx += tw2 + 6; } }
+  // fotogramas: todos del mismo ancho (el del vídeo) y cada uno pegado a su segundo del original, así no bailan al recortar
+  const srcAt = px => p.anc === 'e' ? g.e - (x1 - px) / pps : g.s + (px - x0) / pps, F = mtFrames();
+  x.fillStyle = '#0B1014'; x.fillRect(a, ty, b - a, th);
+  if (F) {
+    const c0 = F.list.find(Boolean), tw = c0 ? th * c0.width / c0.height : th * 16 / 9, td = tw / pps, tA = srcAt(a), tB = srcAt(b);
     for (let j = Math.floor(tA / td); j * td < tB; j++) {
       const px = a + (j * td - tA) * pps, tm = mtClamp((j + 0.5) * td, 0, F.D); let i = mtClamp(Math.round(tm / F.D * (F.n - 1)), 0, F.n - 1), c = F.list[i];
       for (let q = 1; !c && q < 16; q++) c = F.list[i - q] || F.list[i + q]; if (!c) continue;
-      const sc = Math.max(tw / c.width, th / c.height), sw = tw / sc, sh = th / sc; x.drawImage(c, (c.width - sw) / 2, (c.height - sh) / 2, sw, sh, px, y, tw + 0.6, th);
+      x.drawImage(c, px, ty, tw + 0.6, th);
     }
   }
+  // raya de puntos entre los fotogramas y las ondas
+  x.fillStyle = '#35261A'; x.fillRect(a, sy, b - a, ML.sp); x.fillStyle = '#774625'; for (let px = x0 + Math.floor((a - x0) / 4) * 4; px < b; px += 4) x.fillRect(px, sy, 2, ML.sp);
   // ondas del audio
-  const P = mtWave && mtWave.file === file && mtWave.p, wy = y + th, wh = vh - th; x.fillStyle = '#0B2E24'; x.fillRect(a, wy, b - a, wh);
-  if (P) { x.fillStyle = '#34D399'; const mid = wy + wh / 2, amp = wh / 2 - 1.5, stp = 2, ref = p.anc === 'e' ? x1 : x0;
-    for (let px = ref + Math.floor((a - ref) / stp) * stp; px < b; px += stp) { const i0 = Math.max(0, Math.floor(srcAt(px) * 100)), i1 = Math.min(P.length - 1, Math.floor(srcAt(px + stp) * 100)), st = Math.max(1, Math.floor((i1 - i0) / 12)); let v = 0; for (let i = i0; i <= i1; i += st) if (P[i] > v) v = P[i]; const hh = Math.max(0.6, v * amp); x.fillRect(px, mid - hh, stp - 0.7, hh * 2); } }
-  else { x.fillStyle = '#14532D'; x.fillRect(a, wy + wh / 2 - 0.5, b - a, 1); }
-  if (p.hv > 0.01) { x.fillStyle = `rgba(255,255,255,${0.07 * p.hv})`; x.fillRect(a, y, b - a, vh); }
+  const P = mtWave && mtWave.file === file && mtWave.p, mid = wy + wh / 2; x.fillStyle = '#004F53'; x.fillRect(a, wy, b - a, wh);
+  if (P) { x.fillStyle = '#358187'; const amp = wh / 2 - 1, stp = 2, ref = p.anc === 'e' ? x1 : x0;
+    for (let px = ref + Math.floor((a - ref) / stp) * stp; px < b; px += stp) { const i0 = Math.max(0, Math.floor(srcAt(px) * 100)), i1 = Math.min(P.length - 1, Math.floor(srcAt(px + stp) * 100)), st = Math.max(1, Math.floor((i1 - i0) / 12)); let v = 0; for (let i = i0; i <= i1; i += st) if (P[i] > v) v = P[i]; const hh = Math.max(1, v * amp); x.fillRect(px, mid - hh, 1, hh * 2); } }
+  else { x.fillStyle = '#1E6A70'; x.fillRect(a, mid - 1, b - a, 2); }
   x.restore();
-  x.save(); x.globalAlpha = alpha;
-  mtRR(x, X0 + 0.5, y + 0.5, w - 1, vh - 1, 7); x.strokeStyle = 'rgba(255,255,255,.12)'; x.lineWidth = 1; x.stroke();
-  const act = d && d.type === 'trim' && d.id === g.id ? d.h : null, ha = Math.max(p.sl, p.hv * 0.6, act ? 1 : 0), hw = Math.min(9, w / 3);
-  if (p.sl > 0.01) { x.globalAlpha = alpha * p.sl; mtRR(x, X0 + 1, y + 1, w - 2, vh - 2, 6); x.strokeStyle = '#fff'; x.lineWidth = 2; x.stroke(); }
-  if (ha > 0.01 && hw > 2) {   // asas para recortar
-    for (const side of ['s', 'e']) {
-      const hx = side === 's' ? X0 : X1 - hw, on = act === side || (!d && MT.hover && MT.hover.t === 'edge' && MT.hover.k === k && MT.hover.h === side);
-      x.globalAlpha = alpha * (on ? 1 : ha); if (on) { x.shadowColor = '#22D3EE'; x.shadowBlur = 10; }
-      mtRR(x, hx, y, hw, vh, side === 's' ? [7, 0, 0, 7] : [0, 7, 7, 0]); x.fillStyle = '#fff'; x.fill(); x.shadowBlur = 0; x.shadowColor = 'transparent';
-      x.fillStyle = '#18181B'; mtRR(x, hx + hw / 2 - 1, y + vh / 2 - 8, 2, 16, 1); x.fill();
-    }
-  }
-  x.globalAlpha = alpha;
-  if (w > 62) { const txt = (g.e - g.s).toFixed(1).replace('.', ',') + ' s', lx = Math.max(X0, 0) + 5 + (ha > 0.3 ? hw : 0); if (lx + 46 < X1) { x.font = '600 10px system-ui,sans-serif'; const tw2 = x.measureText(txt).width; mtRR(x, lx, y + 4, tw2 + 8, 15, 4); x.fillStyle = 'rgba(0,0,0,.6)'; x.fill(); x.fillStyle = '#fff'; x.textBaseline = 'middle'; x.textAlign = 'left'; x.fillText(txt, lx + 4, y + 12); } }
-  x.restore();
+  // elegido: borde blanco (sin asas: el propio borde es por donde se recorta)
+  if (p.sl > 0.01) { x.save(); x.globalAlpha = alpha * p.sl; mtRR(x, X0 - 1, y - 1, w + 2, vh + 2, 5); x.strokeStyle = '#fff'; x.lineWidth = 2; x.stroke(); x.restore(); }
 }
+const mtSelLane = () => { const s = MT.sel; if (MT.msel.size) return [...MT.msel][0][0] === 's' ? 'vid' : 'sub'; return s ? ({ seg: 'vid', cap: 'sub', part: 'fmt' })[s.t] || '' : ''; };
 function mtDraw() {
   const cv = $('mtCv'), x = cv.getContext('2d'), VW = MT.vw, D = totalDur() || 0, d = MT.drag, hv = d ? null : MT.hover, now = MT.now;
   x.setTransform(MT.dpr, 0, 0, MT.dpr, 0, 0); x.clearRect(0, 0, VW, ML.H);
-  const cx0 = Math.max(0, mtX(0)), cx1 = Math.min(VW, mtX(MT.span));
-  for (const l of ['fmt', 'title', 'sub', 'vid']) { x.fillStyle = 'rgba(255,255,255,.028)'; mtRR(x, cx0, ML[l][0], Math.max(0, cx1 - cx0), ML[l][1], 6); x.fill(); }
+  const selL = mtSelLane();
+  for (const l of ['fmt', 'title', 'sub', 'vid']) { x.fillStyle = selL === l ? '#2E2E2E' : '#282828'; x.fillRect(0, ML[l][0], VW, ML[l][1]); }
+  // marco para elegir varias cosas a la vez (arrastrando desde un hueco): queda por detrás de los trozos, como en CapCut
+  if (d && d.type === 'marq' && d.r) { const [xa, ya, xb, yb] = d.r; x.fillStyle = 'rgba(255,255,255,.075)'; x.fillRect(xa, ya, xb - xa, yb - ya); }
   mtDrawRuler(x);
   // --- plantillas ---
   { const [y, h] = ML.fmt, bl = mtBlocks(); MT.blocks = []; MT.bounds = [];
@@ -225,11 +232,11 @@ function mtDraw() {
       if (nx && nx.i !== b.i && b.i >= 0 && Math.abs(nx.T0 - b.T1) < 0.03 && clipMeta.scenes && clipMeta.scenes[b.i] && Math.abs(clipMeta.scenes[b.i].e - b.srcE) < 0.05) MT.bounds.push({ i: b.i, x: x1, T: b.T1 });
       if (x1 < -4 || x0 > VW + 4 || x1 - x0 < 1) return;
       const sel = MT.sel && MT.sel.t === 'part' && MT.sel.i === b.i, hot = hv && hv.t === 'part' && hv.n === n, col = MT_FC[b.f] || '#A78BFA';
-      x.save(); mtRR(x, x0 + 1, y, x1 - x0 - 2, h, 6); x.fillStyle = col; x.globalAlpha = hot || sel ? 1 : 0.88; x.fill(); x.globalAlpha = 1;
-      if (hot) { x.fillStyle = 'rgba(255,255,255,.22)'; x.fill(); }
-      if (sel) { mtRR(x, x0 + 2, y + 1, x1 - x0 - 4, h - 2, 5); x.strokeStyle = '#fff'; x.lineWidth = 2; x.shadowColor = 'rgba(255,255,255,.7)'; x.shadowBlur = 8; x.stroke(); }
+      x.save(); mtRR(x, x0 + 0.5, y, x1 - x0 - 1, h, 4); x.fillStyle = col; x.globalAlpha = hot || sel ? 1 : 0.9; x.fill(); x.globalAlpha = 1;
+      if (hot && !sel) { x.fillStyle = 'rgba(255,255,255,.14)'; x.fill(); }
+      if (sel) { mtRR(x, x0 - 0.5, y - 1, x1 - x0 + 1, h + 2, 5); x.strokeStyle = '#fff'; x.lineWidth = 2; x.stroke(); }
       x.restore();
-      const [ic, nm] = mtFmtOf(b.f); mtLabel(x, ic + ' ' + nm, x0 + 1, x1 - 1, y, h, '#0B0B0D', '700 11px system-ui,sans-serif');
+      const [ic, nm] = mtFmtOf(b.f); mtLabel(x, ic + ' ' + nm, x0 + 1, x1 - 1, y, h, '#0B0B0D', '600 11px Inter,system-ui,sans-serif');
     });
     for (const b of MT.bounds) {   // límite entre dos partes: se arrastra
       const on = (d && d.type === 'bound' && d.i === b.i), hot = hv && hv.t === 'bound' && hv.i === b.i, w = on || hot ? 8 : 5;
@@ -240,7 +247,7 @@ function mtDraw() {
   }
   // --- título ---
   { const [y, h] = ML.title; MT.titleR = MT.titleHint = null;
-    if (mtTitleOn()) { const x0 = mtX(0), x1 = mtX(MT.span), hot = hv && hv.t === 'title'; MT.titleR = [x0, x1]; mtRR(x, x0 + 1, y, x1 - x0 - 2, h, 4); x.fillStyle = hot ? '#8B5CF6' : '#7C3AED'; x.fill(); mtLabel(x, 'T  ' + $('title').value.replace(/\s+/g, ' ').trim(), x0, x1, y, h, '#fff', '600 10px system-ui,sans-serif'); }
+    if (mtTitleOn()) { const x0 = mtX(0), x1 = mtX(MT.span), hot = hv && hv.t === 'title'; MT.titleR = [x0, x1]; mtRR(x, x0 + 0.5, y, x1 - x0 - 1, h, 4); x.fillStyle = hot ? '#8B5CF6' : '#7C3AED'; x.fill(); mtLabel(x, 'T  ' + $('title').value.replace(/\s+/g, ' ').trim(), x0, x1, y, h, '#fff', '500 11px Inter,system-ui,sans-serif'); }
     else { const hx = Math.max(mtX(0), 0) + 2, hot = hv && hv.t === 'titleadd'; MT.titleHint = [hx, hx + 74]; mtRR(x, hx, y, 74, h, 4); x.fillStyle = hot ? 'rgba(139,92,246,.35)' : 'rgba(139,92,246,.16)'; x.fill(); mtLabel(x, '＋ Título', hx - 2, hx + 78, y, h, '#C4B5FD', '600 10px system-ui,sans-serif'); }
   }
   // --- subtítulos ---
@@ -249,11 +256,10 @@ function mtDraw() {
       segs.forEach((g, k) => { for (let i = 0; i < captions.length; i++) { const c = captions[i]; if (c.end <= g.s || c.start >= g.e) continue; const a = Math.max(c.start, g.s), b = Math.min(c.end, g.e); if (b - a < 0.01) continue; MT.caps.push({ i, k, x0: mtXofSrc(k, a), x1: mtXofSrc(k, b), first: a === c.start, last: b === c.end }); } });
       x.font = '600 10.5px system-ui,sans-serif';
       for (const q of MT.caps) {
-        if (q.x1 < -2 || q.x0 > VW + 2) continue; const c = captions[q.i], sel = MT.sel && MT.sel.t === 'cap' && MT.sel.i === q.i, hot = hv && hv.t === 'cap' && hv.i === q.i, w = Math.max(2, q.x1 - q.x0 - 1.5);
-        mtRR(x, q.x0 + 0.75, y, w, h, 4); x.fillStyle = sel ? '#F59E0B' : hot ? '#EA8A0C' : '#C2680A'; x.fill();
-        if (sel) { mtRR(x, q.x0 + 1.75, y + 1, w - 2, h - 2, 3); x.strokeStyle = '#fff'; x.lineWidth = 2; x.stroke(); }
-        if ((sel || hot) && w > 22) { x.fillStyle = 'rgba(255,255,255,.9)'; if (q.first) x.fillRect(q.x0 + 3.5, y + 6, 1.5, h - 12); if (q.last) x.fillRect(q.x1 - 5.5, y + 6, 1.5, h - 12); }
-        if (w > 20) mtLabel(x, (c.words || []).map(w2 => (w2.text || '').trim()).join(' ').trim() || c.text || '', q.x0 + (sel || hot ? 3 : 0), q.x1 - (sel || hot ? 3 : 0), y, h, '#fff', '600 10.5px system-ui,sans-serif');
+        if (q.x1 < -2 || q.x0 > VW + 2) continue; const c = captions[q.i], sel = (MT.sel && MT.sel.t === 'cap' && MT.sel.i === q.i) || MT.msel.has('c' + q.i), hot = hv && hv.t === 'cap' && hv.i === q.i, w = Math.max(2, q.x1 - q.x0 - 1.5);
+        mtRR(x, q.x0 + 0.75, y, w, h, 3); x.fillStyle = hot && !sel ? '#C7721A' : '#B5611A'; x.fill();
+        if (sel) { mtRR(x, q.x0 - 0.25, y - 1, w + 2, h + 2, 4); x.strokeStyle = '#fff'; x.lineWidth = 2; x.stroke(); }
+        if (w > 20) mtLabel(x, (c.words || []).map(w2 => (w2.text || '').trim()).join(' ').trim() || c.text || '', q.x0, q.x1, y, h, '#fff', '500 11px Inter,system-ui,sans-serif');
       }
     } else { const hx = Math.max(mtX(0), 0) + 2, hot = hv && hv.t === 'subadd'; MT.subHint = [hx, hx + 98]; mtRR(x, hx, y + 2, 98, h - 4, 4); x.fillStyle = hot ? 'rgba(217,119,6,.4)' : 'rgba(217,119,6,.18)'; x.fill(); mtLabel(x, '＋ Subtítulos', hx - 2, hx + 102, y + 2, h - 4, '#FCD34D', '600 10px system-ui,sans-serif'); }
   }
@@ -261,26 +267,25 @@ function mtDraw() {
   for (const q of MT.ghosts) if (q.g) mtDrawSeg(x, q.g, q, -1);
   let lifted = null; segs.forEach((g, k) => { const p = MT.disp.get(g.id); if (!p) return; if (p.lift > 0.02) { lifted = [g, p, k]; return; } mtDrawSeg(x, g, p, k); });
   if (lifted) mtDrawSeg(x, ...lifted);
-  const bot = ML.vid[0] + ML.vid[1] + 2;
+  const bot = MT.max > 0 ? ML.bar[0] - 2 : ML.H;
   // destello del corte
-  for (const f of MT.fx) { const q = 1 - Math.min(1, (now - f.at) / 380); let px; if (f.type === 'cut') { const k = segs.findIndex(g => g.id === f.r); if (k < 0) continue; px = mtXofSrc(k, segs[k].s); } else if (f.type === 'flash') px = mtXofOut(f.T); else continue; { x.save(); x.globalAlpha = q; x.strokeStyle = '#fff'; x.shadowColor = '#fff'; x.shadowBlur = 14 * q; x.lineWidth = 2; x.beginPath(); x.moveTo(px, ML.fmt[0] - 2); x.lineTo(px, bot); x.stroke(); x.restore(); } }
+  for (const f of MT.fx) { const q = 1 - Math.min(1, (now - f.at) / 380); let px; if (f.type === 'flash') px = mtXofOut(f.T); else continue; { x.save(); x.globalAlpha = q; x.strokeStyle = '#fff'; x.shadowColor = '#fff'; x.shadowBlur = 14 * q; x.lineWidth = 2; x.beginPath(); x.moveTo(px, ML.fmt[0] - 2); x.lineTo(px, bot); x.stroke(); x.restore(); } }
   // línea del imán
   if (MT.snapL && (d || now - MT.snapAt < 260)) { const s = MT.snapL, px = s.src != null ? mtXofSrc(s.k, s.src) : mtXofOut(s.out, s.end), q = d ? 1 : 1 - (now - MT.snapAt) / 260, pulse = 1 + Math.max(0, 1 - (now - MT.snapAt) / 180) * 1.5;
-    x.save(); x.globalAlpha = q; x.strokeStyle = '#FDE047'; x.shadowColor = '#FDE047'; x.shadowBlur = 8; x.lineWidth = 1.5 * pulse; x.beginPath(); x.moveTo(px, 14); x.lineTo(px, bot); x.stroke(); x.restore(); }
+    void pulse; x.save(); x.globalAlpha = q; x.fillStyle = '#22D3EE'; x.fillRect(Math.round(px) - 0.5, 18, 1, bot - 18); x.restore(); }
   // modo cuchilla: línea roja donde va a cortar
   if (MT.blade && !d && MT.ptr && MT.hover && (MT.hover.t === 'seg' || MT.hover.t === 'edge')) { const px = Math.round(MT.ptr.x) + 0.5, vy0 = ML.vid[0]; x.save(); x.strokeStyle = '#F43F5E'; x.lineWidth = 2; x.setLineDash([4, 3]); x.beginPath(); x.moveTo(px, vy0 - 4); x.lineTo(px, vy0 + ML.vid[1] + 4); x.stroke(); x.restore(); mtPill(x, px, vy0 - 21, '✂ ' + fmtS(mtTofX(px)), { bg: '#F43F5E', h: 17 }); }
-  // línea fantasma bajo el ratón
-  else if (!d && MT.ptr && MT.ptr.y < ML.bar[0] - 4 && MT.hover && MT.hover.t !== 'bar') { const px = MT.ptr.x, T = mtTofX(px); if (T >= 0 && T <= MT.span) { x.fillStyle = 'rgba(255,255,255,.3)'; x.fillRect(Math.round(px) - 0.5, 14, 1, bot - 14); if (Math.abs(px - mtXofOut(curT())) > 30) mtPill(x, px, 0, fmtS(T), { bg: '#27272A', fg: '#D4D4D8', h: 15, font: '600 10px ui-monospace,SFMono-Regular,Menlo,monospace' }); } }
-  // línea blanca (por dónde va el vídeo)
-  { const T = MT.phD == null ? curT() : MT.phD, sn = MT.phSnap && d && d.type === 'seek' ? MT.phSnap : null, px = Math.round((T >= D - 1e-3 && D ? mtXofOut(D, true) : mtXofOut(T)) * 2) / 2;
-    if (px > -8 && px < VW + 8) { const col = sn ? '#FDE047' : '#fff', pop = sn ? 1 + 0.4 * Math.max(0, 1 - (now - sn.at) / 220) : 1;   // al pegarse a un corte: se pone amarilla y da un pequeño salto
-      x.fillStyle = 'rgba(0,0,0,.5)'; x.fillRect(px - 2, 12, 4, bot - 12); x.fillStyle = col; x.fillRect(px - 1, 10, 2, bot - 10);
-      x.save(); x.translate(px, 1); x.scale(pop, pop); x.beginPath(); x.moveTo(-6, 2); x.arcTo(-6, 0, -4, 0, 2); x.lineTo(4, 0); x.arcTo(6, 0, 6, 2, 2); x.lineTo(6, 9); x.lineTo(0, 15); x.lineTo(-6, 9); x.closePath(); x.fillStyle = col; if (sn) { x.shadowColor = '#FDE047'; x.shadowBlur = 10; } x.fill(); x.shadowBlur = 0; x.strokeStyle = 'rgba(0,0,0,.45)'; x.lineWidth = 1; x.stroke(); x.restore(); }
+  // línea blanca (por dónde va el vídeo): la de CapCut, con la cabeza hueca que se rellena mientras la arrastras
+  { const T = MT.phD == null ? curT() : MT.phD, px = Math.round(d && d.type === 'trim' ? mtX(T) : T >= D - 1e-3 && D ? mtXofOut(D, true) : mtXofOut(T));
+    if (px > -8 && px < VW + 8) {
+      x.fillStyle = 'rgba(255,255,255,.5)'; x.fillRect(px - 1, 15, 2, bot - 15);
+      if (d && d.type === 'seek') { mtRR(x, px - 5, 2, 10, 13.5, [2, 2, 5, 5]); x.fillStyle = '#fff'; x.fill(); }
+      else { mtRR(x, px - 4, 3, 8, 11.5, [1.5, 1.5, 4, 4]); x.fillStyle = '#262626'; x.fill(); x.strokeStyle = '#fff'; x.lineWidth = 2; x.stroke(); } }
   }
   if (MT.bub && d) mtPill(x, MT.bub.x, MT.bub.y == null ? 2 : MT.bub.y, MT.bub.text, { bg: '#000', line: 'rgba(255,255,255,.35)', h: 19 });
   if (MT.say) { const q = (now - MT.say.at) / 1900; if (q >= 1) MT.say = null; else mtPill(x, VW / 2, ML.vid[0] + 20, MT.say.text, { bg: 'rgba(0,0,0,.88)', line: 'rgba(255,255,255,.25)', h: 26, font: '600 12px system-ui,sans-serif', a: q < 0.08 ? q / 0.08 : q > 0.8 ? (1 - q) / 0.2 : 1 }); }
   // barra para moverse por la línea
-  if (MT.max > 0) { const [y, h] = ML.bar, tw = Math.max(40, VW * VW / (VW + MT.max)), tx = MT.sx / MT.max * (VW - tw), on = (d && d.type === 'scroll') || (hv && hv.t === 'bar'); x.fillStyle = 'rgba(255,255,255,.06)'; mtRR(x, 0, y, VW, h, 3); x.fill(); x.fillStyle = on ? 'rgba(255,255,255,.6)' : 'rgba(255,255,255,.28)'; mtRR(x, tx, y, tw, h, 3); x.fill(); MT.thumb = [tx, tw]; }
+  if (MT.max > 0) { const [y, h] = ML.bar, tw = Math.max(40, VW * VW / (VW + MT.max)), tx = MT.sx / MT.max * (VW - tw), on = (d && d.type === 'scroll') || (hv && hv.t === 'bar'); x.fillStyle = on ? 'rgba(255,255,255,.45)' : 'rgba(255,255,255,.2)'; mtRR(x, tx, y, tw, h, 3); x.fill(); MT.thumb = [tx, tw]; }
 }
 function mtRender() {
   const cv = $('mtCv'); if (!cv || !loaded) return;
@@ -294,13 +299,14 @@ function mtRender() {
   if (now - MT.fcAt > 300) { MT.fcAt = now; const F = mtFrames(); MT.fc = F ? F.list.reduce((n, c) => n + (c ? 1 : 0), 0) : 0; }
   if (mtInspI != null) mtInspSync();
   const T = MT.phD == null ? curT() : MT.phD, D = totalDur() || 0, sc = clipMeta.scenes, cl = captions.length, hv = MT.hover, s = MT.sel;
-  const sig = [MT.pps.toFixed(3), MT.sx.toFixed(1), T.toFixed(3), MT.ver, MT.fc, mtWave && mtWave.p ? 1 : 0, segs.map(g => g.id + ':' + g.s.toFixed(3) + ':' + g.e.toFixed(3)).join(), sc ? sc.map(q => q.s.toFixed(2) + q.f + (q.ov ? 1 : 0)).join() : curFmtOf(), cl, cl ? captions[0].start + captions[cl - 1].end : 0, mtSubsOn(), mtTitleOn() ? $('title').value : '', hv ? [hv.t, hv.k, hv.i, hv.n, hv.h, hv.mode].join() : '', MT.ptr ? Math.round(MT.ptr.x) + ',' + (MT.ptr.y < ML.bar[0] - 4) : '', s ? s.t + (s.id ?? s.i) : '', MT.drag ? MT.drag.type : ''].join('|');
+  const sig = [MT.pps.toFixed(3), MT.sx.toFixed(1), T.toFixed(3), MT.ver, MT.fc, mtWave && mtWave.p ? 1 : 0, segs.map(g => g.id + ':' + g.s.toFixed(3) + ':' + g.e.toFixed(3)).join(), sc ? sc.map(q => q.s.toFixed(2) + q.f + (q.ov ? 1 : 0)).join() : curFmtOf(), cl, cl ? captions[0].start + captions[cl - 1].end : 0, mtSubsOn(), mtTitleOn() ? $('title').value : '', hv ? [hv.t, hv.k, hv.i, hv.n, hv.h, hv.mode].join() : '', MT.ptr ? Math.round(MT.ptr.x) + ',' + (MT.ptr.y < ML.bar[0] - 4) : '', s ? s.t + (s.id ?? s.i) : '', [...MT.msel].join(), MT.drag ? MT.drag.type : ''].join('|');
   if (moving || sig !== MT.sig || now - MT.drawn > 500) { MT.sig = sig; MT.drawn = now; try { mtDraw(); } catch (e) { if (!mtDraw.w) { mtDraw.w = 1; console.warn('línea de tiempo', e); } } }
   // barra de botones
   const tt = `<b>${fmtS(T)}</b><i> / ${fmtS(D)}</i>`, ct = $('ccTime'); if (ct.dataset.v !== tt) { ct.dataset.v = tt; ct.innerHTML = tt; }
   $('tlUndo').disabled = hi <= 0; $('tlRedo').disabled = hi >= hist.length - 1; $('tlSnap').classList.toggle('on', MT.snap);
   const zr = $('mtZr'); if (document.activeElement !== zr) { const f = Math.min(mtFitPps(), mtMinPps()), v = Math.round(100 * Math.log(Math.max(1, MT.ppsT / f)) / Math.log(mtMaxPps() / f)); if (+zr.value !== v) zr.value = v; }
   $('tlBlade').classList.toggle('on', MT.blade);
+  { const l = mtSelLane(); if (MT.selLane !== l) { MT.selLane = l; for (const sp of $('mtLabs').children) sp.classList.toggle('on', sp.dataset.l === l); } }
 }
 
 /* ----- qué hay bajo el ratón ----- */
@@ -309,30 +315,33 @@ function mtHit(vx, vy) {
   const inL = (l, m = 2) => vy >= ML[l][0] - m && vy < ML[l][0] + ML[l][1] + m;
   if (MT.max > 0 && vy >= ML.bar[0] - 3) return { t: 'bar' };
   if (vy < ML.fmt[0] - 3) return { t: 'ruler' };
+  const ph = !MT.blade && Math.abs(vx - mtXofOut(mtPhNow())) <= 4 ? { t: 'ph' } : null;
   if (vy >= ML.vid[0] - 2) {
     let best = null, body = null;
     segs.forEach((g, k) => { const p = MT.disp.get(g.id); if (!p) return; const x0 = mtX(p.t0), x1 = mtX(p.t0 + p.d), w = x1 - x0, ez = Math.min(10, w / 3);
       if (vx >= x0 && vx < x1) body = { t: 'seg', k, id: g.id };
       const tryE = (h, ex, inside) => { const dist = Math.abs(vx - ex) + (inside ? 0 : 50); if (!best || dist < best.dist) best = { t: 'edge', k, id: g.id, h, dist }; };
       if (vx >= x0 - 3 && vx <= x0 + ez) tryE('s', x0, vx >= x0); if (vx >= x1 - ez && vx <= x1 + 3) tryE('e', x1, vx <= x1); });
-    return best || body || { t: 'empty', lane: 'vid' };
+    return best || ph || body || { t: 'empty', lane: 'vid' };
   }
-  if (inL('fmt', 3)) { for (const b of MT.bounds) if (Math.abs(vx - b.x) <= 6) return { t: 'bound', i: b.i }; for (const b of MT.blocks) if (vx >= b.x0 && vx < b.x1) return { t: 'part', n: b.n, i: b.i }; return { t: 'empty', lane: 'fmt' }; }
-  if (inL('title', 1)) { if (MT.titleR && vx >= MT.titleR[0] && vx < MT.titleR[1]) return { t: 'title' }; if (MT.titleHint && vx >= MT.titleHint[0] && vx < MT.titleHint[1]) return { t: 'titleadd' }; return { t: 'empty', lane: 'title' }; }
+  if (inL('fmt', 3)) { for (const b of MT.bounds) if (Math.abs(vx - b.x) <= 6) return { t: 'bound', i: b.i }; if (ph) return ph; for (const b of MT.blocks) if (vx >= b.x0 && vx < b.x1) return { t: 'part', n: b.n, i: b.i }; return { t: 'empty', lane: 'fmt' }; }
+  if (inL('title', 1)) { if (ph) return ph; if (MT.titleR && vx >= MT.titleR[0] && vx < MT.titleR[1]) return { t: 'title' }; if (MT.titleHint && vx >= MT.titleHint[0] && vx < MT.titleHint[1]) return { t: 'titleadd' }; return { t: 'empty', lane: 'title' }; }
   if (inL('sub', 1)) {
-    if (MT.subHint) return vx >= MT.subHint[0] && vx < MT.subHint[1] ? { t: 'subadd' } : { t: 'empty', lane: 'sub' };
-    for (const q of MT.caps) if (vx >= q.x0 && vx < q.x1) { const w = q.x1 - q.x0, ez = Math.min(6, w / 3); return { t: 'cap', i: q.i, k: q.k, mode: q.first && vx <= q.x0 + ez ? 's' : q.last && vx >= q.x1 - ez ? 'e' : 'move' }; }
-    return { t: 'empty', lane: 'sub' };
+    if (MT.subHint) return ph || (vx >= MT.subHint[0] && vx < MT.subHint[1] ? { t: 'subadd' } : { t: 'empty', lane: 'sub' });
+    for (const q of MT.caps) if (vx >= q.x0 && vx < q.x1) { const w = q.x1 - q.x0, ez = Math.min(6, w / 3), mode = q.first && vx <= q.x0 + ez ? 's' : q.last && vx >= q.x1 - ez ? 'e' : 'move'; if (mode === 'move' && ph) return ph; return { t: 'cap', i: q.i, k: q.k, mode }; }
+    return ph || { t: 'empty', lane: 'sub' };
   }
-  return { t: 'empty' };
+  return ph || { t: 'empty' };
 }
+// cursor de recortar un borde, como el de CapCut: una barra con una flechita a cada lado
+const MT_CUR = (() => { const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32"><g fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M9.5 11 5.5 16l4 5M22.5 11l4 5-4 5" stroke="#fff" stroke-width="5"/><rect x="13.4" y="5.5" width="5.2" height="21" rx="2.6" fill="#000" stroke="#fff" stroke-width="1.6"/><path d="M9.5 11 5.5 16l4 5M22.5 11l4 5-4 5" stroke="#000" stroke-width="2.4"/></g></svg>'; return 'url("data:image/svg+xml,' + encodeURIComponent(svg) + '") 16 16, ew-resize'; })();
 const MT_TIP = { bound: 'Arrastra para mover el cambio de plantilla', part: 'Clic: cambiar o ajustar la plantilla de esta parte · arrastra para moverla · Ctrl+B: partirla en la línea', title: 'Clic para cambiar el título', titleadd: 'Poner un título', subadd: 'Poner subtítulos (la IA los escribe)', cap: 'Arrastra para moverlo · los bordes cambian cuánto dura · doble clic para cambiar el texto' };
 function mtBladeSet(on) { MT.blade = !!on; mtSay(on ? '✂️ Modo cuchilla: cada clic en el vídeo lo corta (A para volver)' : 'Modo normal'); mtHoverSet(MT.hover); mtDirty(); }
 function mtHoverSet(h) {
   MT.hover = h; const cv = $('mtCv'); let cur = 'default', tip = '';
   if (MT.blade && h && (h.t === 'seg' || h.t === 'edge')) { if (cv.style.cursor !== 'crosshair') cv.style.cursor = 'crosshair'; if (MT.tip !== 'c') { MT.tip = 'c'; cv.title = 'Clic para cortar aquí'; } return; }
   if (h) { tip = MT_TIP[h.t] || '';
-    cur = h.t === 'edge' || h.t === 'bound' || (h.t === 'cap' && h.mode !== 'move') ? 'ew-resize' : h.t === 'seg' ? (segs.length > 1 ? 'grab' : 'pointer') : h.t === 'part' && clipMeta.scenes && clipMeta.scenes.length > 1 ? 'grab' : ['part', 'title', 'titleadd', 'subadd', 'cap', 'ruler'].includes(h.t) ? 'pointer' : 'default'; }
+    cur = h.t === 'edge' || (h.t === 'cap' && h.mode !== 'move') ? MT_CUR : h.t === 'bound' ? 'ew-resize' : h.t === 'ph' ? 'move' : ['part', 'title', 'titleadd', 'subadd'].includes(h.t) ? 'pointer' : 'default'; }
   if (cv.style.cursor !== cur) cv.style.cursor = cur; if (MT.tip !== tip) { MT.tip = tip; cv.title = tip; }
 }
 
@@ -374,6 +383,14 @@ function mtTrimSide(side) {   // Q: quitar lo de antes de la línea · W: quitar
 function mtDel() {
   mtPhSync();
   if (!loaded || exporting) return; const s = MT.sel;
+  if (MT.msel.size) {   // lo elegido con el marco
+    const caps = [...MT.msel].filter(v => v[0] === 'c').map(v => +v.slice(1)).sort((a, b) => b - a), ids = new Set([...MT.msel].filter(v => v[0] === 's').map(v => v.slice(1))); MT.msel.clear(); MT.sel = null;
+    let keep = segs.filter(g => !ids.has(String(g.id)));
+    if (!keep.length && !caps.length && !$('stEd').hidden) { stEdEmpty(); return; }
+    for (const i of caps) if (captions[i]) captions.splice(i, 1); if (caps.length) { mtCapFix(); try { renderCapList(); } catch {} }
+    if (ids.size) { if (!keep.length) { keep = [segs[0]]; mtSay('Tiene que quedar al menos un trozo'); } segs.splice(0, segs.length, ...keep); pseg = Math.min(pseg, segs.length - 1); seekOut(Math.min(totalDur() - 0.01, segStart(pseg))); try { renderFlags(); } catch {} }
+    pushHistory(); mtDirty(); return;
+  }
   if (s && s.t === 'cap') { mtCapDel(s.i); return; }
   if (s && s.t === 'part' && s.i >= 0 && clipMeta.scenes && clipMeta.scenes.length > 1) { mtPartMerge(s.i, s.i > 0 ? -1 : 1); return; }
   if (segs.length < 2) { if (!$('stEd').hidden) { stEdEmpty(); return; } mtSay('Solo hay un trozo: divide primero (S) lo que quieras quitar'); return; }
@@ -454,7 +471,7 @@ function mtScrub(vx) {   // la línea va pegada al ratón y tiene un pequeño im
   const was = MT.phSnap, r = px => px / MT.pps; let best = null, bd = r(7);
   for (const c of pts) { const dd = Math.abs(c - T), lim = was && Math.abs(was.T - c) < 1e-6 ? r(11) : bd; if (dd < lim && (!best || dd < Math.abs(best - T))) best = c; }
   if (best != null) { T = best; if (!was || Math.abs(was.T - best) > 1e-6) MT.phSnap = { T: best, at: performance.now() }; mtSnapSet({ out: best, end: best > 0 }); } else { MT.phSnap = null; mtSnapSet(null); }
-  const Ts = Math.min(T, D - 0.001); mtSeekOut(Ts); MT.phD = Ts; MT.bub = { x: mtX(T) + 34, text: fmtS(T) };
+  const Ts = Math.min(T, D - 0.001); mtSeekOut(Ts); MT.phD = Ts;
 }
 function mtDown(ev) {
   if (!loaded || exporting || stPend) return;
@@ -469,13 +486,15 @@ function mtDown(ev) {
   if (MT.blade && (h.t === 'seg' || h.t === 'edge')) {   // modo cuchilla: el clic corta justo ahí
     window.mtHoldHist = false; const T = mtSnapOut(mtClamp(mtTofX(vx), 0, totalDur()), ['ph', 'caps', 'parts']); seekOut(Math.min(T, totalDur() - 0.001)); mtCut(); mtSnapSet(null); MT.drag = { type: 'blade' }; mtDirty(); return;
   }
-  if (h.t === 'edge') { const g = segs[h.k]; MT.sel = { t: 'seg', id: g.id }; mtInspClose(); MT.drag = { ...base, type: 'trim', k: h.k, id: g.id, h: h.h, s0: g.s, e0: g.e, T0: segStart(h.k) }; cv.style.cursor = 'ew-resize'; }
+  if (h.t === 'edge') { const g = segs[h.k]; MT.sel = { t: 'seg', id: g.id }; mtInspClose(); MT.drag = { ...base, type: 'trim', k: h.k, id: g.id, h: h.h, s0: g.s, e0: g.e, T0: segStart(h.k), phT: mtPhNow() }; cv.style.cursor = MT_CUR; }
   else if (h.t === 'seg') { const g = segs[h.k], p = MT.disp.get(g.id); MT.sel = { t: 'seg', id: g.id }; mtInspClose(); MT.drag = { ...base, type: 'pseg', k: h.k, id: g.id, grab: mtTofX(vx) - (p ? p.t0 : segStart(h.k)) }; }
   else if (h.t === 'bound') { MT.drag = { ...base, type: 'bound', i: h.i }; }
   else if (h.t === 'part') { const sc = clipMeta.scenes || [], x = sc[h.i]; MT.drag = { ...base, type: 'ppart', i: h.i, s0: x ? x.s : 0, e0: x ? x.e : 0, pe0: sc[h.i - 1] ? sc[h.i - 1].s : null, ne0: sc[h.i + 1] ? sc[h.i + 1].e : null }; }
   else if (h.t === 'cap') { const c = captions[h.i]; MT.sel = { t: 'cap', i: h.i }; mtInspClose(); MT.drag = { ...base, type: 'cap', i: h.i, mode: h.mode, start0: c.start, end0: c.end, w0: (c.words || []).map(w => ({ ...w })), moved: false }; const k = segs.findIndex(g => c.start >= g.s - 1e-3 && c.start < g.e); }
   else if (h.t === 'title' || h.t === 'titleadd' || h.t === 'subadd') { MT.drag = { ...base, type: 'pclick', what: h.t }; }
-  else { if (h.t === 'empty') { if (MT.sel && MT.sel.t !== 'part') MT.sel = null; } MT.drag = { ...base, type: 'seek' }; mtScrub(vx); }
+  else if (h.t === 'ruler' || h.t === 'ph') { MT.drag = { ...base, type: 'seek' }; mtScrub(vx); }   // la regla o la propia línea blanca: se arrastra la línea
+  else MT.drag = { ...base, type: 'pick', y0: vy };   // un hueco: con un clic la línea va ahí y se suelta lo elegido; arrastrando sale el marco para elegir varias cosas
+  if (MT.drag.type !== 'pick') MT.msel.clear();
   mtDirty();
 }
 function mtDragMove() {
@@ -483,7 +502,14 @@ function mtDragMove() {
   if (d.type === 'seek') { mtScrub(vx); return; }
   if (d.type === 'pan') { MT.sx = mtClamp(d.sx0 - (vx - d.x0), 0, MT.max); MT.sxT = null; return; }
   if (d.type === 'scroll') { MT.sx = mtClamp(d.sx0 + (vx - d.x0) / Math.max(1, MT.vw - d.tw) * MT.max, 0, MT.max); MT.sxT = null; return; }
-  if (d.type === 'pclick') { if (Math.abs(vx - d.x0) > 5) { d.type = 'seek'; mtScrub(vx); } return; }
+  if (d.type === 'pclick') return;
+  if (d.type === 'pick') { if (Math.hypot(vx - d.x0, P.y - d.y0) < 4) return; d.type = 'marq'; if (MT.sel && MT.sel.t !== 'part') MT.sel = null; mtInspClose(); }
+  if (d.type === 'marq') {   // marco de selección: se elige todo lo que toca (trozos de vídeo y subtítulos)
+    const ox = d.x0 + d.sx0 - MT.sx, xa = Math.min(ox, vx), xb = Math.max(ox, vx), ya = Math.min(d.y0, P.y), yb = Math.max(d.y0, P.y), on = l => yb >= ML[l][0] && ya <= ML[l][0] + ML[l][1]; d.r = [xa, ya, xb, yb]; MT.msel.clear();
+    if (on('vid')) for (const g of segs) { const q = MT.disp.get(g.id); if (q && mtX(q.t0 + q.d) > xa && mtX(q.t0) < xb) MT.msel.add('s' + g.id); }
+    if (on('sub')) for (const q of MT.caps) if (q.x1 > xa && q.x0 < xb) MT.msel.add('c' + q.i);
+    mtDirty(); return;
+  }
   if (d.type === 'ppart') { if (Math.abs(vx - d.x0) < 6) return; const sc = clipMeta.scenes; if (!sc || sc.length < 2) { d.type = 'none'; return; } d.type = 'mpart'; mtInspClose(); MT.sel = { t: 'part', i: d.i }; $('mtCv').style.cursor = 'grabbing'; }
   if (d.type === 'mpart') {   // mover una parte de plantilla (como un texto): las de al lado se acortan o se alargan
     const sc = clipMeta.scenes, x = sc && sc[d.i], a = sc && sc[d.i - 1], b = sc && sc[d.i + 1]; if (!x) return; const len = d.e0 - d.s0;
@@ -492,7 +518,7 @@ function mtDragMove() {
     else if (a) { const s1 = mtClamp(d.s0 + dts, d.pe0 + 0.3, d.e0 - 0.3); x.s = a.e = +s1.toFixed(3); }
     scSig = ''; MT.bub = { x: vx, text: mtName(x.f) + ' · ' + (x.e - x.s > 900 ? '' : (Math.min(x.e, vid.duration || x.e) - x.s).toFixed(1).replace('.', ',') + ' s') }; mtDirty(); return;
   }
-  if (d.type === 'pseg') { if (Math.abs(vx - d.x0) < 6) return; if (segs.length < 2) { d.type = 'none'; return; } d.type = 'move'; d.to = d.k; MT.bub = null; mtSnapSet(null); $('mtCv').style.cursor = 'grabbing'; }
+  if (d.type === 'pseg') { if (Math.abs(vx - d.x0) < 6) return; if (segs.length < 2) { d.type = 'none'; return; } d.type = 'move'; d.to = d.k; MT.bub = null; mtSnapSet(null); }
   if (d.type === 'move') {   // cambiar el trozo de sitio: los demás le van haciendo hueco
     const g = segs[d.k]; if (!g) return; const len = g.e - g.s; d.dispT0 = mtTofX(vx) - d.grab; const c = d.dispT0 + len / 2; let to = 0, acc = 0;
     segs.forEach((o, k) => { if (k === d.k) return; const l = o.e - o.s; if (c > acc + l / 2) to++; acc += l; }); d.to = to; return;
@@ -501,8 +527,7 @@ function mtDragMove() {
     const g = segs[d.k]; if (!g) return; const Dv = vid.duration || d.e0;
     if (d.h === 's') { let s = mtClamp(d.s0 + dts, 0, g.e - 0.2); s = mtClamp(mtSnapSrc(d.k, s, d), 0, g.e - 0.2); g.s = s; mtSeekSrc(d.k, s); }
     else { let e = mtClamp(d.e0 + dts, g.s + 0.2, Dv); e = mtClamp(mtSnapSrc(d.k, e, d), g.s + 0.2, Dv); g.e = e; mtSeekSrc(d.k, Math.max(g.s, e - 0.04)); }
-    const len = g.e - g.s, dl = len - (d.e0 - d.s0), T = mtTargets()[d.k], ex = d.h === 's' ? ML.padL + T.t0 * MT.pps - MT.sx : ML.padL + (T.t0 + T.d) * MT.pps - MT.sx;
-    MT.bub = { x: ex, text: len.toFixed(1).replace('.', ',') + ' s' + (Math.abs(dl) >= 0.05 ? '  ' + (dl > 0 ? '+' : '−') + Math.abs(dl).toFixed(1).replace('.', ',') : '') }; mtDirty(); return;
+    mtDirty(); return;   // lo que dura se ve en la cabecera del propio trozo, como en CapCut
   }
   if (d.type === 'bound') {   // límite entre dos partes de plantilla
     const sc = clipMeta.scenes, a = sc && sc[d.i], b = sc && sc[d.i + 1]; if (!a || !b) return;
@@ -531,6 +556,8 @@ function mtUp(ev) {
   const d = MT.drag; MT.drag = null; window.mtHoldHist = false; MT.bub = null; mtDirty(); if (!d) return;
   if (ev && ev.type !== 'pointercancel') { const [vx, vy] = mtPt(ev); MT.ptr = { x: vx, y: vy }; mtHoverSet(mtHit(vx, vy)); }
   if (d.type === 'blade') return;
+  if (d.type === 'pick') { MT.msel.clear(); if (MT.sel && MT.sel.t !== 'part') MT.sel = null; mtScrub(d.x0 + d.sx0 - MT.sx); MT.phSnap = null; mtSnapSet(null); MT.snapAt = performance.now() - 1000; return; }
+  if (d.type === 'marq') { if (MT.msel.size === 1) { const v = [...MT.msel][0], g = v[0] === 's' && segs.find(o => 's' + o.id === v); MT.sel = g ? { t: 'seg', id: g.id } : v[0] === 'c' ? { t: 'cap', i: +v.slice(1) } : null; MT.msel.clear(); } return; }
   if (d.type === 'seek' || d.type === 'pan' || d.type === 'scroll' || d.type === 'pseg') { MT.snapAt = performance.now(); return; }
   if (d.type === 'ppart') { mtInsp(d.i); return; }
   if (d.type === 'none') return;
@@ -543,9 +570,8 @@ function mtUp(ev) {
   if (d.type === 'cap') { if (d.moved) { mtCapFix(); try { renderCapList(); } catch {} pushHistory(); } MT.snapAt = performance.now(); return; }
   pushHistory(); try { renderFlags(); } catch {} MT.snapAt = performance.now();
   if (d.type === 'bound') { vid.play().catch(() => {}); return; }   // al soltar un cambio de plantilla: se ve cómo pasa de una a otra
-  const g = segs[d.k]; if (!g) return; pseg = d.k;
-  if (Math.abs(g.s - d.s0) < 1e-3 && Math.abs(g.e - d.e0) < 1e-3) return;
-  mtSeek(() => { vid.currentTime = d.h === 's' ? g.s : Math.max(g.s, g.e - 1); }); setTimeout(() => vid.play().catch(() => {}), 30);   // al soltar: el principio, o el último segundo
+  // al soltar un borde: la línea blanca sigue donde estaba (y el reproductor vuelve a enseñar ese punto), como en CapCut
+  if (d.phT != null) mtSeekOut(mtClamp(d.phT, 0, Math.max(0, totalDur() - 0.001)));
 }
 function mtCtx(ev) {   // botón derecho
   ev.preventDefault(); if (!loaded || exporting || stPend) return; const [vx, vy] = mtPt(ev), h = mtHit(vx, vy), items = []; let title = 'Línea de tiempo';
@@ -585,13 +611,13 @@ function mtKey(e) {   // atajos, como en CapCut
   else if (lk === 'z' && e.shiftKey) mtFit();
   else if (lk === 'b') mtBladeSet(true); else if (lk === 'a') { if (MT.blade) mtBladeSet(false); }
   else if (lk === 's') mtCut(); else if (lk === 'q') mtTrimSide('s'); else if (lk === 'w') mtTrimSide('e'); else if (lk === 'n') mtSnapToggle();
-  else if (k === 'Delete' || (k === 'Backspace' && MT.sel)) mtDel();
+  else if (k === 'Delete' || (k === 'Backspace' && (MT.sel || MT.msel.size))) mtDel();
   else if (k === ' ') { if (t && t.tagName === 'BUTTON') t.blur(); togglePlay(); }
   else if (k === 'ArrowLeft' || k === 'ArrowRight') { vid.pause(); mtSeekOut(mtClamp(mtPhNow() + (k === 'ArrowLeft' ? -1 : 1) * (e.shiftKey ? 1 : 1 / Math.max(24, srcFpsV())), 0, D - 0.001)); }
   else if (k === 'ArrowUp' || k === 'ArrowDown') mtJump(k === 'ArrowUp' ? -1 : 1);
   else if (k === 'Home') { vid.pause(); mtSeekOut(0); } else if (k === 'End') { vid.pause(); mtSeekOut(D - 0.001); }
   else if (k === '+' || k === '=') mtZoomTo(MT.ppsT * 1.5); else if (k === '-') mtZoomTo(MT.ppsT / 1.5);
-  else if (k === 'Escape') { if (MT.blade) mtBladeSet(false); else if (mtInspI != null) mtInspClose(); else if (MT.sel) { MT.sel = null; mtDirty(); } else return false; }
+  else if (k === 'Escape') { if (MT.blade) mtBladeSet(false); else if (mtInspI != null) mtInspClose(); else if (MT.sel || MT.msel.size) { MT.sel = null; MT.msel.clear(); mtDirty(); } else return false; }
   else return false;
   e.preventDefault(); return true;
 }
@@ -683,7 +709,7 @@ setTimeout(() => {
   const cv = $('mtCv'), cv0 = $('cv'); if (!cv) return;
   try { MT.rm = matchMedia('(prefers-reduced-motion: reduce)').matches; } catch {}
   MT.snap = ezPref('mtSnap') !== '0';
-  { const labs = $('mtLabs'); for (const [l, ic, tip] of [['fmt', '▦', 'Plantillas: el clip por partes'], ['title', 'T', 'Título'], ['sub', '≡', 'Subtítulos'], ['vid', '▶', 'Vídeo']]) { const s = document.createElement('span'); s.textContent = ic; s.title = tip; s.style.top = ML[l][0] + 'px'; s.style.height = ML[l][1] + 'px'; labs.append(s); } }
+  { const labs = $('mtLabs'); for (const [l, ic, tip] of [['fmt', '▦', 'Plantillas: el clip por partes'], ['title', 'T', 'Título'], ['sub', '≡', 'Subtítulos'], ['vid', '▶', 'Vídeo']]) { const s = document.createElement('span'); s.dataset.l = l; s.textContent = ic; s.title = tip; s.style.top = ML[l][0] + 'px'; s.style.height = ML[l][1] + 'px'; labs.append(s); } }
   cv.addEventListener('pointerdown', mtDown); cv.addEventListener('pointermove', mtMove); cv.addEventListener('pointerup', mtUp); cv.addEventListener('pointercancel', mtUp);
   cv.addEventListener('pointerleave', () => { if (!MT.drag) { MT.ptr = null; mtHoverSet(null); } });
   cv.addEventListener('contextmenu', mtCtx);

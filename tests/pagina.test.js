@@ -187,6 +187,31 @@ const exportBlob = p => p.evaluate(async () => {
       check('sin errores en el radar', !errs.length, errs[0]);
       await ctx.close();
     }
+    // línea de tiempo del panel, como la de CapCut (vídeo de referencia de Mustapha, dic 2026)
+    {
+      const p = await openWithClip(b);
+      await p.evaluate(async () => { setAutoOff(true); await stQuickOpen(true); }); await p.waitForTimeout(900);
+      const g0 = await p.evaluate(() => { const r = $('mtCv').getBoundingClientRect(); return { y: r.top, vid: ML.vid[0] + ML.vid[1] / 2, sub: ML.sub[0] + ML.sub[1] / 2, D: totalDur(), caps: captions.length, txt: [mtRulerTxt(65, 5, 30), mtRulerTxt(0.5, 1 / 3, 30), mtRulerTxt(3725, 60, 30), mtTC(1)] }; });
+      const X = t => p.evaluate(t => $('mtCv').getBoundingClientRect().left + mtX(t), t), D = g0.D, yv = g0.y + g0.vid, ys = g0.y + g0.sub, st = () => p.evaluate(() => ({ T: curT(), n: segs.length, s1: segs[1] ? segs[1].s : null, t0: segs[0] && MT.disp.get(segs[0].id) ? MT.disp.get(segs[0].id).t0 : null, ph: MT.phD, sel: MT.sel && MT.sel.t, ms: MT.msel.size, cur: $('mtCv').style.cursor, paused: vid.paused }));
+      check('regla como la de CapCut: 00:00 en las marcas, fotogramas muy de cerca; y cada trozo dice lo que dura', g0.txt[0] === '01:05' && g0.txt[1] === '15f' && g0.txt[2] === '01:02:05' && /^\d\d:\d\d:\d\d:\d\d$/.test(g0.txt[3]) && !g0.caps, g0.txt);
+      await p.mouse.click(await X(D * 0.4), ys); await p.waitForTimeout(500); const a = await st();
+      check('un clic en un hueco lleva la línea blanca ahí', Math.abs(a.T - D * 0.4) < 0.4 && !a.sel, a);
+      await p.keyboard.press('Control+b'); await p.waitForTimeout(400); const xc = await X(a.T);
+      await p.mouse.move(xc + 4, yv); await p.waitForTimeout(150); const hv = await st();
+      await p.mouse.down(); await p.mouse.move(xc + 60, yv, { steps: 5 }); await p.waitForTimeout(200); const mid = await st();
+      await p.mouse.up(); await p.waitForTimeout(900); const end = await st();
+      check('recortar por la izquierda: el trozo de antes va pegado al borde, la línea blanca no se mueve y al soltar todo vuelve a su sitio sin reproducir solo',
+        hv.n === 2 && /^url\(/.test(hv.cur) && mid.t0 > 0.2 && Math.abs(mid.ph - a.T) < 0.05 && end.s1 > a.T + 0.2 && Math.abs(end.t0) < 0.05 && end.paused && Math.abs(end.T - a.T) < 0.3, { hv, mid, end });
+      const T1 = end.T; await p.mouse.move(await X(T1), ys); await p.waitForTimeout(150); const hp = await st();
+      await p.mouse.down(); await p.mouse.move(await X(T1 * 0.5), ys, { steps: 4 }); await p.mouse.up(); await p.waitForTimeout(500); const mv = await st();
+      check('la línea blanca se coge por cualquier punto y se arrastra', hp.cur === 'move' && Math.abs(mv.T - T1 * 0.5) < 0.4, { hp, mv });
+      await p.mouse.move(await X(T1 * 0.8), ys); await p.mouse.down(); await p.mouse.move(await X(T1 * 1.2), yv, { steps: 4 }); await p.waitForTimeout(150); const mq = await st(); await p.mouse.up(); await p.waitForTimeout(200); const mq2 = await st();
+      check('arrastrar desde un hueco saca el marco y elige todo lo que toca; la línea no se mueve', mq.ms === 2 && mq2.ms === 2 && Math.abs(mq2.T - mv.T) < 0.05, { mq, mq2 });
+      await p.mouse.click(await X(T1 * 0.3), yv); await p.waitForTimeout(250); const ck = await st();
+      check('un clic en un trozo lo elige sin mover la línea', ck.sel === 'seg' && ck.ms === 0 && Math.abs(ck.T - mv.T) < 0.05, ck);
+      check('sin errores en la línea de tiempo', !p.errs.length, p.errs[0]);
+      await p.context().close();
+    }
     // cambiar de formato: al volver a uno ya visto no se busca otra vez
     {
       const p = await openWithClip(b);
