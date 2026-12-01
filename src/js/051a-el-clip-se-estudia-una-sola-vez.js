@@ -16,7 +16,7 @@ function scanStart() {
   const safe = (pr, what) => pr.then(ok => ok && !S.dead, e => { console.warn('estudio del clip · ' + what, e); return false; });
   S.framesP = safe(scanFrames(S), 'fotos'); S.pass = safe(scanPass(S), 'pasada');
   S.framesP.then(ok => { S.msF = performance.now() - S.t0; if (ok) scanBg(S); });
-  S.pass.then(ok => { S.ms = performance.now() - S.t0; if (ok) tmNote('estudio del clip', S.ms, `(${(b - a).toFixed(0)} s de clip · fotos en ${((S.msF || S.ms) / 1000).toFixed(2)} s)`); });
+  S.pass.then(ok => { S.ms = performance.now() - S.t0; tmNote('estudio del clip' + (ok ? '' : ' (pasada fallida)'), S.ms, `(${(b - a).toFixed(0)} s de clip · fotos en ${((S.msF || S.ms) / 1000).toFixed(2)} s · velocidad ${(S.rate || []).join('→')}x · ${S.ts.length} muestras de imagen, ${S.tk.length} de cara)`); });
   return S;
 }
 function scanDrop(S) { S.dead = true; if (clipScan === S) clipScan = null; for (const s of S.tk) if (s.c) { s.c.width = 0; s.c = null; } }
@@ -39,7 +39,10 @@ async function scanPass(S) {
     // velocidad: la que haga falta para que la pasada dure unos 2 s (los clips cortos no necesitan correr y salen con más detalle);
     // si aun así el ordenador no llega al final, se repite una vez más despacio
     let got = 0;
-    for (const rate of [Math.min(16, Math.max(1, D / 2)), Math.min(4, Math.max(1, D / 8))]) {
+    const sf = (typeof demuxFps !== 'undefined' && demuxFps) || (typeof fpsEst !== 'undefined' && fpsEst) || 60, top = Math.max(2, Math.min(16, Math.round(480 / sf)));   // 60 fps → 8x; 30 fps → 16x
+    const r1 = Math.min(top, Math.max(1, D / 2)); S.rate = [];
+    for (const rate of [r1, Math.max(1, r1 / 2)]) {
+      S.rate.push(+rate.toFixed(1));
       S.ts = []; for (const s of S.tk) if (s.c) s.c.width = 0; S.tk = []; S.sg = [];
       await tvSeek(tv, a);
       let last = -1e9, nextTk = a;

@@ -30,6 +30,7 @@
   "js/015-exportacion.js",
   "js/016-lectura-de-mp4-grandes-por-trozos-directos-de-ho.js",
   "js/017-elegir-el-compresor-de-video-mas-rapido-que-func.js",
+  "js/017a-banco-de-pruebas-del-compresor.js",
   "js/018-etiquetas-de-los-sliders.js",
   "js/019-mover-iman-al-centro-linea-divisoria-recorte-y-r.js",
   "js/020-fuentes-propias.js",

@@ -178,7 +178,7 @@ async function exportFast(onProg, onStatus) {
   if (!('VideoEncoder' in window) || !('VideoDecoder' in window)) throw new Error('sin WebCodecs');
   onStatus('Preparando la exportación…');
   const G = expGen; EXS = expStill(); OV.key = null; OV.made = OV.used = 0;
-  const PF = { t0: performance.now(), pre: {}, prep: 0, audio: 0, draw: 0, enc: 0, waitEnc: 0, waitDec: 0, end: 0, n: 0 }; let pt = PF.t0;   // en qué se va el tiempo
+  const PF = { t0: performance.now(), pre: {}, tl: [], loop0: 0, prep: 0, audio: 0, draw: 0, enc: 0, waitEnc: 0, waitDec: 0, end: 0, n: 0 }; let pt = PF.t0;   // en qué se va el tiempo
   // todo lo que no depende de lo demás arranca a la vez (antes iba una cosa detrás de otra)
   const mark = k => { PF.pre[k] = Math.round(performance.now() - PF.t0); };
   const SG = exportSegs(), dur = SG.reduce((a, g) => a + g.e - g.s, 0);
@@ -218,6 +218,7 @@ async function exportFast(onProg, onStatus) {
   onStatus(`Exportando a ${fps} fps…`);
   const fdur = 1 / fps;
   let outBase = 0, nextT = 0, idx = 0;
+  PF.loop0 = performance.now();
   // capa de título y subtítulos: lo que ya se midió en este ordenador o, si aún no, se prueba ahora (30 fotogramas de cada forma, alternando)
   const ovP = ovPref(), AB = ovAB; AB.on = !ovP; AB.last = 0;   // la cuenta sigue de una exportación a otra: con clips cortos se decide entre varias
   ovOn = !!(ovP && ovP.m === 'capa'); PF.capaModo = ovP ? ovP.m : 'probando';
@@ -268,7 +269,7 @@ async function exportFast(onProg, onStatus) {
         await encDrain(ve, 10, 'comprimir el vídeo');
         PF.draw += p1 - p0; PF.enc += p2 - p1; PF.waitEnc += performance.now() - p2; PF.n++;
         if (vErr) throw encErr(vErr);
-        abStep();
+        abStep(); { const k = Math.floor((performance.now() - PF.loop0) / 1000); PF.tl[k] = (PF.tl[k] || 0) + 1; }   // fotogramas hechos en cada segundo: se ve si arranca lento o va parejo
         if (idx % 8 === 0) { onProg(Math.min(1, T / dur)); await tick(); }
         continue;
       }
