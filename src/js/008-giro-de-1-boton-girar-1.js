@@ -137,8 +137,16 @@ function draw(t, forExport, src, T) {
     if (k[2]) clipMeta.track = k[2]; else delete clipMeta.track;
   }
 }
-/* ---------- capa de encima al exportar ---------- */
-let ovOn = true;
+/* ---------- capa de encima al exportar ----------
+   Con tarjeta gráfica, pintar el texto con sus sombras en cada fotograma cuesta más que pegar una capa ya pintada; sin ella
+   es al revés (pegar una capa del tamaño del vídeo es lo caro). Por eso no se decide a ojo: en la primera exportación se
+   prueban las dos formas unos segundos cada una, se mide, y ese ordenador se queda con la más rápida (se recuerda 14 días). */
+let ovOn = false;
+const OV_KEY = 'cortex-capaExp1';
+function ovPref() { try { const o = JSON.parse(localStorage.getItem(OV_KEY) || 'null'); return o && Date.now() - o.at < 14 * 864e5 && o.app === !!window.cortexApp ? o : null; } catch { return null; } }
+function ovPrefSet(m, per) { try { localStorage.setItem(OV_KEY, JSON.stringify({ m, per, at: Date.now(), app: !!window.cortexApp })); } catch {} }
+// ¿hay algo que pintar encima? (si no, no hay capa que valga)
+const ovHas = s => !!((s.title.trim() && !trk.title.hide) || (captions.length && !trk.caps.hide) || (texts.length && !trk.text.hide) || (logo && !trk.logo.hide));
 const OV = { cv: null, ctx: null, key: null, made: 0, used: 0 };
 // de qué depende lo que se pinta encima: si esta «firma» no cambia, la capa vale tal cual
 function ovKey(t, T, s, L, dy) {
@@ -368,7 +376,7 @@ function draw0(t, forExport, src, T) {
     else boxes.logo = { x, y, w: lw, h: lh };
   }
   };
-  if (forExport && ovOn) ovDraw(over, ovKey(t, T, s, L, dy)); else over();
+  if (forExport && ovOn && ovHas(s)) ovDraw(over, ovKey(t, T, s, L, dy)); else over();
   ctx.restore();
 
   if (forExport) return;

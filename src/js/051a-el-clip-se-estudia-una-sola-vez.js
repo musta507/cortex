@@ -36,27 +36,34 @@ async function scanPass(S) {
     if (!('requestVideoFrameCallback' in tv)) return false;
     const { a, b } = S, D = b - a, step = Math.max(0.25, D / 240), trStep = Math.max(0.5, D / 90);
     const tw = 512, th = Math.max(2, Math.round(512 * tv.videoHeight / tv.videoWidth));
-    await tvSeek(tv, a);
-    let last = -1e9, nextTk = a;
-    await new Promise(res => {
-      let fin = false; const end = () => { if (!fin) { fin = true; res(); } };
-      const cb = (now, md) => {
-        if (fin) return; const mt = md.mediaTime;
-        if (S.dead) return end();
-        if (exporting) { scanDrop(S); return end(); }
-        if (mt - last >= step) { last = mt; S.ts.push(mt); S.sg.push(frameSig(tv)); }
-        if (mt >= nextTk && mt <= b + 0.05) { const c = document.createElement('canvas'); c.width = tw; c.height = th; c.getContext('2d').drawImage(tv, 0, 0, tw, th); S.tk.push({ t: mt, c }); nextTk = Math.max(nextTk + trStep, mt + trStep * 0.5); }
-        if (mt >= b - 0.04) return end();
-        if (!tv.ended && !tv.paused) tv.requestVideoFrameCallback(cb); else end();
-      };
-      tv.requestVideoFrameCallback(cb); tv.onended = end;
-      try { tv.playbackRate = 16; } catch { tv.playbackRate = 8; }
-      tv.play().catch(end);
-      setTimeout(end, D / 3 * 1000 + 6000);   // por si el ordenador no llega
-    });
-    tv.pause(); tv.playbackRate = 1; tv.onended = null;
-    if (S.dead) return false;
-    const got = S.ts.length ? (S.ts[S.ts.length - 1] - a) / D : 0;   // ¿llegó hasta el final?
+    // velocidad: la que haga falta para que la pasada dure unos 2 s (los clips cortos no necesitan correr y salen con más detalle);
+    // si aun así el ordenador no llega al final, se repite una vez más despacio
+    let got = 0;
+    for (const rate of [Math.min(16, Math.max(1, D / 2)), Math.min(4, Math.max(1, D / 8))]) {
+      S.ts = []; for (const s of S.tk) if (s.c) s.c.width = 0; S.tk = []; S.sg = [];
+      await tvSeek(tv, a);
+      let last = -1e9, nextTk = a;
+      await new Promise(res => {
+        let fin = false; const end = () => { if (!fin) { fin = true; res(); } };
+        const cb = (now, md) => {
+          if (fin) return; const mt = md.mediaTime;
+          if (S.dead) return end();
+          if (exporting) { scanDrop(S); return end(); }
+          if (mt - last >= step) { last = mt; S.ts.push(mt); S.sg.push(frameSig(tv)); }
+          if (mt >= nextTk && mt <= b + 0.05) { const c = document.createElement('canvas'); c.width = tw; c.height = th; c.getContext('2d').drawImage(tv, 0, 0, tw, th); S.tk.push({ t: mt, c }); nextTk = Math.max(nextTk + trStep, mt + trStep * 0.5); }
+          if (mt >= b - 0.04) return end();
+          if (!tv.ended && !tv.paused) tv.requestVideoFrameCallback(cb); else end();
+        };
+        tv.requestVideoFrameCallback(cb); tv.onended = end;
+        try { tv.playbackRate = rate; } catch { tv.playbackRate = Math.min(8, rate); }
+        tv.play().catch(end);
+        setTimeout(end, D / rate * 1000 * 4 + 6000);   // por si el ordenador no llega
+      });
+      tv.pause(); tv.playbackRate = 1; tv.onended = null;
+      if (S.dead) return false;
+      got = S.ts.length ? (S.ts[S.ts.length - 1] - a) / D : 0;   // ¿llegó hasta el final?
+      if (got > 0.9 && S.ts.length >= Math.min(8, D / step * 0.5)) break;
+    }
     S.sigOk = got > 0.9 && S.ts.length >= Math.min(8, D / step * 0.5);
     // si el ordenador no da para ir tan deprisa llegan menos muestras de cara: valen mientras no queden huecos enormes
     // (los huecos normales se rellenan al seguir la cara, y solo donde la cara se mueve)
@@ -162,10 +169,10 @@ async function tmFlush() {
   const rows = tmPend; tmPend = [];
   try {
     if (!rows.length) return;
-    if (!liveDir) { try { liveDir = await kv.get('grabDir'); } catch {} }
-    if (!liveDir || (await liveDir.queryPermission({ mode: 'readwrite' })) !== 'granted') { tmPend = rows.concat(tmPend).slice(-80); return; }   // sin carpeta del grabador no se guarda (ni se pide permiso para esto)
-    const old = ((await rtext(liveDir, 'tiempos.jsonl')) || '').split('\n').filter(Boolean).slice(-300);
-    await wfile(liveDir, 'tiempos.jsonl', old.concat(rows.map(r => JSON.stringify(r))).join('\n') + '\n');
+    let d = liveDir; if (!d) { try { d = await kv.get('grabDir'); } catch {} }
+    if (!d || (await d.queryPermission({ mode: 'readwrite' })) !== 'granted') { tmPend = rows.concat(tmPend).slice(-80); return; }   // sin carpeta del grabador (o sin permiso ya dado) se guarda más tarde: no se pide permiso para esto
+    const old = ((await rtext(d, 'tiempos.jsonl')) || '').split('\n').filter(Boolean).slice(-300);
+    await wfile(d, 'tiempos.jsonl', old.concat(rows.map(r => JSON.stringify(r))).join('\n') + '\n');
   } catch (e) { console.warn('registro de tiempos', e); }
 }
 

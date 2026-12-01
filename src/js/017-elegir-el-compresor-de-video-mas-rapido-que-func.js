@@ -154,6 +154,7 @@ async function encodeAudio(muxer, aenc, mix) {
   } finally { expShut(ae); }
 }
 
+const ovAB = { on: false, t: [0, 0], c: [0, 0], last: 0 };
 // dejarlo todo listo ANTES de que pulses Exportar: índice del archivo, librerías y compresor ya elegido (y probado si hacía falta)
 let expWarmFor = null;
 async function expWarm() {
@@ -217,6 +218,19 @@ async function exportFast(onProg, onStatus) {
   onStatus(`Exportando a ${fps} fps…`);
   const fdur = 1 / fps;
   let outBase = 0, nextT = 0, idx = 0;
+  // capa de título y subtítulos: lo que ya se midió en este ordenador o, si aún no, se prueba ahora (30 fotogramas de cada forma, alternando)
+  const ovP = ovPref(), AB = ovAB; AB.on = !ovP; AB.last = 0;   // la cuenta sigue de una exportación a otra: con clips cortos se decide entre varias
+  ovOn = !!(ovP && ovP.m === 'capa'); PF.capaModo = ovP ? ovP.m : 'probando';
+  const abStep = () => {
+    if (!AB.on) return;
+    const now = performance.now(), w = Math.floor(idx / 30) % 2;
+    if (idx > 30 && AB.last) { AB.t[ovOn ? 1 : 0] += now - AB.last; AB.c[ovOn ? 1 : 0]++; }
+    AB.last = now; ovOn = w === 1;
+    if (AB.c[0] >= 100 && AB.c[1] >= 100) {
+      const per = [AB.t[0] / AB.c[0], AB.t[1] / AB.c[1]], m = per[1] < per[0] * 0.97 ? 'capa' : 'directo';   // si van igual, como siempre (directo)
+      AB.on = false; AB.t = [0, 0]; AB.c = [0, 0]; ovOn = m === 'capa'; ovPrefSet(m, per.map(x => +x.toFixed(2))); PF.capaModo = m; PF.capaPrueba = per.map(x => +x.toFixed(2));
+    }
+  };
   for (const g of SG) {
     // empezar en el fotograma clave anterior al corte
     let i = 0;
@@ -254,6 +268,7 @@ async function exportFast(onProg, onStatus) {
         await encDrain(ve, 10, 'comprimir el vídeo');
         PF.draw += p1 - p0; PF.enc += p2 - p1; PF.waitEnc += performance.now() - p2; PF.n++;
         if (vErr) throw encErr(vErr);
+        abStep();
         if (idx % 8 === 0) { onProg(Math.min(1, T / dur)); await tick(); }
         continue;
       }
@@ -275,7 +290,7 @@ async function exportFast(onProg, onStatus) {
   if (EXS.frozen()) throw Object.assign(new Error('la imagen salió congelada'), { dec: true });   // se repite leyendo el vídeo sin la tarjeta gráfica y, si sigue igual, con otro método
   { const f0 = performance.now(); muxer.finalize(); try { mp4Check(muxer.target.buffer, muxer); } catch (e) { throw encErr(e); } PF.fin = performance.now() - f0; PF.total = performance.now() - PF.t0; }
   return { blob: new Blob([muxer.target.buffer], { type: 'video/mp4' }), ext: 'mp4', fps, codec: venc.mux, mode: venc.hw ? 'rápida con tarjeta gráfica' : 'rápida', dur };
-  } finally { shut = true; poke(); for (const f of q) { try { f.close(); } catch {} } q.length = 0; expShut(ve); expShut(dec); rxFrame = null; if (rx) rx.close(); }   // siempre se sueltan el compresor y el lector (si no, la exportación siguiente se quedaba sin ellos)
+  } finally { ovOn = false; shut = true; poke(); for (const f of q) { try { f.close(); } catch {} } q.length = 0; expShut(ve); expShut(dec); rxFrame = null; if (rx) rx.close(); }   // siempre se sueltan el compresor y el lector (si no, la exportación siguiente se quedaba sin ellos)
 }
 
 let demuxFps = 0;

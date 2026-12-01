@@ -199,14 +199,14 @@ async function expLogSave(ev) {
   try {
     const P = window.__expProf, f = x => +((x || 0) / 1000).toFixed(2);
     const row = { cuando: new Date().toISOString(), ...ev, formato: layoutMode, calidad: $('quality').value, app: !!(window.cortexApp && window.cortexApp.isApp), giro: typeof antiRot === 'function' && antiRot(), sinTarjeta: encNoHw, lectorSinTarjeta: decNoHw,
-      pasos: P ? { preparar: f(P.prep), preparado: P.pre || null, audio: f(P.audio), audioComprimir: f(P.audEnc), dibujar: f(P.draw), comprimir: f(P.enc), esperaCompresor: f(P.waitEnc), esperaLector: f(P.waitDec), cierre: f(P.end), montarArchivo: f(P.fin), total: f(P.total), fotogramas: P.n, fps: P.n && P.total ? +(P.n / (P.total / 1000)).toFixed(1) : 0, capa: P.ov || null, tarjeta: P.hw, codec: P.codec, velocidadPrueba: P.probe, origen: P.src || null } : null, compresores: encMem() };
+      pasos: P ? { preparar: f(P.prep), preparado: P.pre || null, audio: f(P.audio), audioComprimir: f(P.audEnc), dibujar: f(P.draw), comprimir: f(P.enc), esperaCompresor: f(P.waitEnc), esperaLector: f(P.waitDec), cierre: f(P.end), montarArchivo: f(P.fin), total: f(P.total), fotogramas: P.n, fps: P.n && P.total ? +(P.n / (P.total / 1000)).toFixed(1) : 0, capa: P.ov || null, capaModo: P.capaModo || null, capaPrueba: P.capaPrueba || null, tarjeta: P.hw, codec: P.codec, velocidadPrueba: P.probe, origen: P.src || null } : null, compresores: encMem() };
     try { if (!window.__gpu) { const g = document.createElement('canvas').getContext('webgl'), x = g && g.getExtension('WEBGL_debug_renderer_info'); window.__gpu = g ? String(x ? g.getParameter(x.UNMASKED_RENDERER_WEBGL) : g.getParameter(g.RENDERER)).slice(0, 120) : 'sin WebGL'; } row.grafica = window.__gpu; row.nucleos = navigator.hardwareConcurrency; } catch {}
     window.__expLast = row;
     try { const { compresores, ...corto } = row; console.info('[exportar] ' + JSON.stringify(corto)); } catch {}
-    if (!liveDir) { try { liveDir = await kv.get('grabDir'); } catch {} }
-    if (!liveDir || (await liveDir.queryPermission({ mode: 'readwrite' })) !== 'granted') return;   // sin carpeta del grabador (o sin permiso ya dado) no se guarda: no se pide permiso para esto
-    const old = ((await rtext(liveDir, 'exportaciones.jsonl')) || '').split('\n').filter(Boolean).slice(-200);
-    await wfile(liveDir, 'exportaciones.jsonl', old.concat(JSON.stringify(row)).join('\n') + '\n');
+    let d = liveDir; if (!d) { try { d = await kv.get('grabDir'); } catch {} }   // aunque no se haya pasado por «En directo» en esta sesión
+    if (!d || (await d.queryPermission({ mode: 'readwrite' })) !== 'granted') return;   // sin carpeta del grabador (o sin permiso ya dado) no se guarda: no se pide permiso para esto
+    const old = ((await rtext(d, 'exportaciones.jsonl')) || '').split('\n').filter(Boolean).slice(-200);
+    await wfile(d, 'exportaciones.jsonl', old.concat(JSON.stringify(row)).join('\n') + '\n');
   } catch (e) { console.warn('registro de exportación', e); }
 }
 function expBtn(on) {

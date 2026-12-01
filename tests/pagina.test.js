@@ -213,8 +213,8 @@ const exportBlob = p => p.evaluate(async () => {
         return { n, capas: OV.made - made0, peor: worst, caps: captions.length };
       });
       check('al exportar, la capa de título y subtítulos da la misma imagen y se reutiliza entre fotogramas', r.caps > 3 && r.peor <= 12 && r.capas < r.n * 0.6 && r.capas >= 3, r);
-      const e = await p.evaluate(async () => { const o = await doExport(); const P = window.__expProf || {}; return { ok: !!o, n: P.n, capa: P.ov, pre: P.pre, audio: P.audEnc > 0 }; });
-      check('exporta con el audio comprimido a la vez y la capa en uso', e.ok && e.n > 100 && e.capa && e.capa[0] < e.capa[1] && e.audio, e);
+      const e = await p.evaluate(async () => { localStorage.removeItem(OV_KEY); const o = await doExport(); const P = window.__expProf || {}; ovPrefSet('capa', [2, 1]); const o2 = await doExport(); const P2 = window.__expProf || {}; return { ok: !!o && !!o2, n: P.n, modo: P.capaModo, capa: P.ov, modo2: P2.capaModo, capa2: P2.ov, audio: P.audEnc > 0, apagada: ovOn === false }; });
+      check('exporta con el audio a la vez; la capa se prueba sola y luego se usa la forma más rápida de ese ordenador', e.ok && e.n > 100 && e.capa[1] > 20 && e.capa[1] < e.n && e.modo2 === 'capa' && e.capa2[1] === e.n && e.capa2[0] < e.n && e.audio && e.apagada, e);
       check('sin errores al exportar rápido', !p.errs.length, p.errs[0]);
       await p.context().close();
     }
