@@ -66,7 +66,7 @@ async function isoRun(quiet) {
       if (own) busyStep('model', 'ok', runner.name);
       if (own) busyStep('sep', 'work');
       const total = todo.reduce((x, [a, b]) => x + b - a, 0); let done = 0;
-      if (runner.slow) say(`Sin tarjeta gráfica esto va lento (unos ${Math.ceil(total * 7 / 60)} min). Si abres el Grabador Clipzi irá mucho más rápido.`);
+      if (runner.slow) say(`Sin tarjeta gráfica esto va lento (unos ${Math.ceil(total * 7 / 60)} min). Si abres el Grabador Cortex irá mucho más rápido.`);
       const t0 = Date.now();
       for (const [a, b] of todo) {
         const buf = await decodeAudioRange(file, a, b, MDX.RATE, 2);
@@ -179,8 +179,8 @@ function stShow(k) {
   stRender();
 }
 function stHide() { stKey = null; $('stPanel').hidden = true; document.body.classList.remove('st-open'); }
-const stSecOpen = id => { try { return JSON.parse(localStorage.getItem('clipzi-stsec') || '{}')[id] === true; } catch { return false; } };
-function stSecSet(id, v) { let o = {}; try { o = JSON.parse(localStorage.getItem('clipzi-stsec') || '{}'); } catch {} o[id] = v; try { localStorage.setItem('clipzi-stsec', JSON.stringify(o)); } catch {} }
+const stSecOpen = id => { try { return JSON.parse(localStorage.getItem('cortex-stsec') || '{}')[id] === true; } catch { return false; } };
+function stSecSet(id, v) { let o = {}; try { o = JSON.parse(localStorage.getItem('cortex-stsec') || '{}'); } catch {} o[id] = v; try { localStorage.setItem('cortex-stsec', JSON.stringify(o)); } catch {} }
 function stSecToggle(id) { stSecSet(id, !stSecOpen(id)); stRefresh(); }
 let stHistT = null;
 const stCommit = () => { clearTimeout(stHistT); stHistT = setTimeout(() => pushHistory(), 300); };
@@ -523,8 +523,17 @@ async function getLiveDir(ask) {
     if (p !== 'granted' && !ask && liveCanAsk()) { try { p = await liveDir.requestPermission({ mode: 'readwrite' }); } catch {} }
     if (p !== 'granted' && ask) { p = await liveDir.requestPermission({ mode: 'readwrite' }); ldg('al pedir permiso: ' + p); }
     liveDirWhy = p === 'granted' ? '' : p;
+    if (p === 'granted' && !liveDir._viva) {   // ¿la carpeta sigue existiendo? (puede haberse renombrado o movido): se mira una vez
+      try { await liveDir.keys().next(); liveDir._viva = true; }
+      catch (e) { if (e && e.name === 'NotFoundError') { ldg('la carpeta guardada «' + liveDir.name + '» ya no existe'); liveDir = null; liveDirWhy = 'movida'; try { await kv.del('grabDir'); } catch {} liveDirGone(); return null; } }
+    }
     return p === 'granted' ? liveDir : null;
   } catch (e) { liveDirWhy = (e && e.name) || 'error'; if (ask) ldg('fallo al pedir permiso: ' + e.name + ' · ' + e.message); console.warn('carpeta del grabador', e); return null; }
+}
+// la carpeta del grabador ha cambiado de nombre o de sitio: se avisa una vez y se pide elegirla de nuevo
+function liveDirGone() {
+  if (liveDirGone.said) return; liveDirGone.said = true;
+  try { toastLong('La carpeta del grabador ha cambiado de sitio o de nombre (ahora es «Cortex Grabador», en el disco C:). Ve a «En directo» y elígela otra vez: solo hay que hacerlo una vez.', 20000); } catch {}
 }
 const liveCanAsk = () => !!window.cortexApp && !!(navigator.userActivation && navigator.userActivation.isActive);
 // app de PC: al primer clic o tecla se recupera el permiso de la carpeta guardada (sin ventana) y se repinta lo que la pedía
@@ -615,7 +624,7 @@ async function agFromLink(cl) {
     const dlKey = 'agdl:' + url + '|' + (rg ? Math.round(rg.from) : '') + '|' + (rg && rg.to != null ? Math.round(rg.to) : '');
     const old = await agReuseDownload(url, dlKey, !rg);
     if (old) { toast('Este directo ya estaba descargado: uso el archivo que tienes'); btn.disabled = false; runAgent(cl, old.file, old.handle, old.title ? '🔗 ' + old.title : null); return; }
-    const r = await grabFetchSaved(dlKey, url, rg ? String(Math.round(rg.from)) : '', rg && rg.to != null ? String(Math.round(rg.to)) : '', (m, p) => agProg(m.startsWith('Abre') ? 'Abre el Grabador Clipzi' : 'Descargando el vídeo…', p == null ? null : 0.95 * p, m.startsWith('Abre') ? m : url));
+    const r = await grabFetchSaved(dlKey, url, rg ? String(Math.round(rg.from)) : '', rg && rg.to != null ? String(Math.round(rg.to)) : '', (m, p) => agProg(m.startsWith('Abre') ? 'Abre el Grabador Cortex' : 'Descargando el vídeo…', p == null ? null : 0.95 * p, m.startsWith('Abre') ? m : url));
     toast('Descargado: ' + (r.title || r.file.name));
     btn.disabled = false;
     runAgent(cl, r.file, r.handle, r.title ? '🔗 ' + r.title : null);
@@ -629,9 +638,9 @@ const rjsonl = t => (t || '').split('\n').map(l => { try { return l.trim() ? JSO
 async function writeGrabadorFiles() {
   const d = await getLiveDir(false); if (!d) return;
   const py = $('grabPy').textContent.replace(/^\n/, ''), ver = t => +((/GRABADOR_VERSION = (\d+)/.exec(t || '') || [])[1] || 0);
-  const old = await rtext(d, 'clipzi_grabador.py');
-  if (!old || ver(old) <= ver(py)) await wfile(d, 'clipzi_grabador.py', py);   // nunca se pone una versión más vieja encima
-  await wfile(d, 'Grabador Clipzi.bat', $('grabBat').textContent.replace(/^\n/, '').replace(/\r?\n/g, '\r\n'));
+  const old = await rtext(d, 'cortex_grabador.py');
+  if (!old || ver(old) <= ver(py)) await wfile(d, 'cortex_grabador.py', py);   // nunca se pone una versión más vieja encima
+  await wfile(d, 'Grabador Cortex.bat', $('grabBat').textContent.replace(/^\n/, '').replace(/\r?\n/g, '\r\n'));
   await wfile(d, 'Probar con un video.bat', $('grabTest').textContent.replace(/^\n/, '').replace(/\r?\n/g, '\r\n'));
 }
 async function getLive(cl) {

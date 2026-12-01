@@ -85,7 +85,7 @@ function lsMsg(kind) {
   if (!kind) return;
   const p = document.createElement('span');
   if (kind === 'dir') { p.textContent = 'Para ver quién está en directo, Cortex necesita la carpeta del grabador.'; const b = document.createElement('button'); b.textContent = '📁 Elegir la carpeta'; b.onclick = async () => { if (await pickLiveDir()) lsRender(true); }; m.append(p, b); }
-  else if (kind === 'grab') { p.textContent = 'Abre el grabador («Grabador Clipzi.bat» o la app de Cortex) para ver los directos de Kick. Mientras, puedes escribir el canal y empezar.'; m.append(p); }
+  else if (kind === 'grab') { p.textContent = 'Abre el grabador («Grabador Cortex.bat» o la app de Cortex) para ver los directos de Kick. Mientras, puedes escribir el canal y empezar.'; m.append(p); }
   else if (kind === 'old') { p.textContent = 'Tu grabador es de una versión anterior: ciérralo y vuelve a abrirlo para que pueda ver los directos de Kick.'; m.append(p); }
   else { p.textContent = kind; m.append(p); }
 }

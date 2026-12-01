@@ -77,15 +77,15 @@ setTimeout(() => { const g = $('callNSeg'); if (!g) return; g.addEventListener('
   const rz = document.createElement('div'); rz.className = 'se-rz'; rz.title = 'Arrastra para hacer el panel más ancho o más estrecho · doble clic: tamaño normal'; rz.hidden = true; document.body.append(rz);
   const minW = 420, maxW = () => Math.max(minW, innerWidth - 340);
   const set = w => { if (w == null) { document.documentElement.style.removeProperty('--seW'); return; } document.documentElement.style.setProperty('--seW', Math.round(Math.max(minW, Math.min(maxW(), w))) + 'px'); };
-  try { const v = +localStorage.getItem('clipzi-seW'); if (v) set(v); } catch {}
+  try { const v = +localStorage.getItem('cortex-seW'); if (v) set(v); } catch {}
   const show = () => { const e = $('stEd'); rz.hidden = !e || e.hidden || e.classList.contains('full'); };
   setInterval(show, 400);
   let d = null;
   rz.addEventListener('pointerdown', e => { e.preventDefault(); rz.setPointerCapture(e.pointerId); d = { x: e.clientX, w: $('stEd').getBoundingClientRect().width }; rz.classList.add('on'); document.body.classList.add('se-rzing'); });
   rz.addEventListener('pointermove', e => { if (!d) return; set(d.w + (d.x - e.clientX)); });
-  const up = () => { if (!d) return; d = null; rz.classList.remove('on'); document.body.classList.remove('se-rzing'); try { localStorage.setItem('clipzi-seW', Math.round($('stEd').getBoundingClientRect().width)); } catch {} dispatchEvent(new Event('resize')); };
+  const up = () => { if (!d) return; d = null; rz.classList.remove('on'); document.body.classList.remove('se-rzing'); try { localStorage.setItem('cortex-seW', Math.round($('stEd').getBoundingClientRect().width)); } catch {} dispatchEvent(new Event('resize')); };
   rz.addEventListener('pointerup', up); rz.addEventListener('pointercancel', up);
-  rz.addEventListener('dblclick', () => { set(null); try { localStorage.removeItem('clipzi-seW'); } catch {} dispatchEvent(new Event('resize')); });
+  rz.addEventListener('dblclick', () => { set(null); try { localStorage.removeItem('cortex-seW'); } catch {} dispatchEvent(new Event('resize')); });
   addEventListener('resize', () => { const v = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--seW')); if (v > maxW()) set(maxW()); });
 })();
 setTimeout(() => { const hb = $('lvPrepH'); if (hb) { hb.onclick = () => stEdPrep(); setInterval(() => { const ed = $('stEd'); hb.hidden = !!(ed && !ed.hidden); }, 600); }

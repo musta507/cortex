@@ -129,7 +129,7 @@ async function grabWaitReady(dir, say) {
   for (let i = 0; ; i++) {
     const v = JSON.parse(await rtext(dir, 'descargas/vivo.json') || 'null');
     if (v && Date.now() / 1000 - v.t < 15 && (v.v || 0) >= 25) return;
-    say(v && (v.v || 0) < 25 ? 'Hay una versión nueva del Grabador Clipzi: cierra su ventana negra y vuelve a abrir «Grabador Clipzi.bat». Yo espero…' : 'Abre el Grabador Clipzi (doble clic en «Grabador Clipzi.bat») y déjalo abierto. Yo espero…');
+    say(v && (v.v || 0) < 25 ? 'Hay una versión nueva del Grabador Cortex: cierra su ventana negra y vuelve a abrir «Grabador Cortex.bat». Yo espero…' : 'Abre el Grabador Cortex (doble clic en «Grabador Cortex.bat») y déjalo abierto. Yo espero…');
     if (i >= 300) throw new Error('El grabador no se ha abierto');
     await sleep(2000);
   }

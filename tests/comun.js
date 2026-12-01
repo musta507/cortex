@@ -2,7 +2,7 @@
 const fs = require('fs'), path = require('path'), os = require('os'), { execFileSync } = require('child_process');
 const ROOT = path.join(__dirname, '..');
 const TMP = path.join(os.tmpdir(), 'cortex-pruebas'); fs.mkdirSync(TMP, { recursive: true });
-const PC = 'file://' + path.join(ROOT, 'app-files', 'Clipzi.html');
+const PC = 'file://' + path.join(ROOT, 'app-files', 'Cortex.html');
 function video(name, args) {
   const p = path.join(TMP, name);
   if (!fs.existsSync(p)) execFileSync('ffmpeg', ['-v', 'error', '-y', ...args, p]);

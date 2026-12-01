@@ -72,7 +72,7 @@ setTimeout(() => { const f = $('fnFile'); if (f) f.addEventListener('change', as
 async function restoreFonts() {
   try { for (const x of await fontLib()) await registerFont(x.name, x.buf.slice ? x.buf.slice(0) : x.buf).catch(() => {}); } catch {}
   try {
-    const saved = JSON.parse(localStorage.getItem('clipzi-fonts') || '{}');
+    const saved = JSON.parse(localStorage.getItem('cortex-fonts') || '{}');
     for (const [name, b64] of Object.entries(saved)) {
       const bin = atob(b64), u = new Uint8Array(bin.length);
       for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);

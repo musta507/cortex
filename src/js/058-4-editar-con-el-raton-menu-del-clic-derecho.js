@@ -296,7 +296,7 @@ function ezAskKey(then) {
   const pop = $('ezPop');
   pop.innerHTML = `<strong>Pega tu clave de Gemini</strong><span class="hint">Hace falta para que la IA escriba títulos y elija el formato. Se guarda solo en este ordenador.</span><input type="password" autocomplete="off" placeholder="Clave de Gemini"><div class="row"><button type="button" data-a="no">Cancelar</button><button type="button" class="primary" data-a="ok">Guardar</button></div>`;
   const inp = pop.querySelector('input');
-  const save = () => { const v = inp.value.trim(); if (!v) { inp.focus(); return; } try { localStorage.setItem('clipzi-gemini', v); } catch {} if ($('gemKey')) $('gemKey').value = v; ezPopClose(); toast('Clave guardada'); if (then) then(); };
+  const save = () => { const v = inp.value.trim(); if (!v) { inp.focus(); return; } try { localStorage.setItem('cortex-gemini', v); } catch {} if ($('gemKey')) $('gemKey').value = v; ezPopClose(); toast('Clave guardada'); if (then) then(); };
   inp.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter') save(); if (e.key === 'Escape') ezPopClose(); });
   pop.querySelector('[data-a=ok]').onclick = save; pop.querySelector('[data-a=no]').onclick = ezPopClose;
   ezPopState = { changed: false };

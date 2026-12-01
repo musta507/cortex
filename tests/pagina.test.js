@@ -1,4 +1,4 @@
-// Cortex del PC (app-files/Clipzi.html), sin internet: lo que más se ha roto o lo que más importa.
+// Cortex del PC (app-files/Cortex.html), sin internet: lo que más se ha roto o lo que más importa.
 const { chromium } = require('playwright');
 const fs = require('fs'), path = require('path');
 const { TMP, PC, tone, reac, check, result, openWithClip } = require('./comun');
@@ -137,7 +137,7 @@ const exportBlob = p => p.evaluate(async () => {
       check('el buscador (Ctrl+K) encuentra clips y lleva a las secciones', found.includes('pablo1') && await p.evaluate(() => homeSec === 'reacciones' && $('cmdk').hidden), found);
       await p.click('#hnav .hi[data-sec=ajustes]'); await p.fill('#setGem', 'CLAVE-DE-PRUEBA');
       check('Ajustes: la clave puesta ahí vale para toda la app', await p.evaluate(() => getGemKey() === 'CLAVE-DE-PRUEBA' && $('gemKey').value === 'CLAVE-DE-PRUEBA' && /puesta/.test($('setGemSt').textContent)));
-      await p.evaluate(() => localStorage.removeItem('clipzi-gemini'));
+      await p.evaluate(() => localStorage.removeItem('cortex-gemini'));
       await p.click('#hnav .hmin'); check('el menú se encoge y se recuerda', await p.evaluate(() => $('home').classList.contains('navmin') && localStorage.getItem('cortex-navmin') === '1'));
       check('sin errores al juntar', !errs.length, errs[0]);
       await ctx.close();
@@ -186,6 +186,14 @@ const exportBlob = p => p.evaluate(async () => {
       check('Radar: junta TikTok, YouTube y Kick, sin lo de hace más de 24 h, y el que más sube primero', r.join() === 'YouTube,TikTok,Kick', r);
       check('sin errores en el radar', !errs.length, errs[0]);
       await ctx.close();
+    }
+    // el programa cambió de nombre: lo guardado con el nombre antiguo pasa al nuevo y el antiguo no queda en ningún sitio
+    {
+      const p = await openWithClip(b, { init: () => { try { const v = 'clip' + 'zi'; if (!sessionStorage.getItem('ya')) { sessionStorage.setItem('ya', '1'); localStorage.setItem(v + '-gemini', 'clave-de-prueba'); localStorage.setItem(v + '-seW', '512'); localStorage.setItem(v + '-streamers:x', '["a"]'); } } catch {} } });
+      const r = await p.evaluate(() => { const v = 'clip' + 'zi', keys = Object.keys(localStorage); return { gem: localStorage.getItem('cortex-gemini'), seW: localStorage.getItem('cortex-seW'), st: localStorage.getItem('cortex-streamers:x'), viejas: keys.filter(k => k.toLowerCase().includes(v)).length,
+        enPagina: document.documentElement.outerHTML.toLowerCase().includes(v), bat: $('grabBat').textContent.includes('cortex_grabador.py') && /Grabador de Cortex/.test($('grabBat').textContent) }; });
+      check('lo guardado con el nombre antiguo pasa al nuevo (clave de la IA, ajustes) y no queda rastro en la página', r.gem === 'clave-de-prueba' && r.seW === '512' && r.st === '["a"]' && r.viejas === 0 && !r.enPagina && r.bat, { ...r, gem: r.gem ? 'ok' : r.gem });
+      await p.context().close();
     }
     // línea de tiempo del panel, como la de CapCut (vídeo de referencia de Mustapha, dic 2026)
     {
@@ -293,7 +301,7 @@ const exportBlob = p => p.evaluate(async () => {
       check('el clip se estudia una vez por detrás (fotos, cortes y cara) y los formatos lo comparten', a.okF && a.okP && a.n === 6 && a.sig && a.tk && a.shared, a);
       check('con el clip ya estudiado, cambiar de formato no vuelve a mirar nada y es inmediato', a.again === 0 && a.duo < 1200 && a.pod < 1500 && !a.ov, a);
       const g = await p.evaluate(async () => {
-        localStorage.setItem('clipzi-gemini', 'clave-de-prueba'); const key = !!getGemKey();
+        localStorage.setItem('cortex-gemini', 'clave-de-prueba'); const key = !!getGemKey();
         const t0 = performance.now(); await ezSetFormat('horizontal_cam'); const ms = performance.now() - t0, pend = !!fmtRef, chip = !$('bgChip').hidden, cam0 = !!clipMeta.cam;
         for (let i = 0; i < 80 && fmtRef; i++) await new Promise(r => setTimeout(r, 100));
         const cam1 = !!clipMeta.cam, chip1 = !$('bgChip').hidden;
@@ -336,13 +344,13 @@ const exportBlob = p => p.evaluate(async () => {
       check('barra de canales: se ve quién está en directo y se elige cuál seguir', cb[0] === 2 && cb[1] && cb[2], cb);
       const md = await p.evaluate(() => { $('lvModeSt').click(); const a = stOn() && $('livePage').classList.contains('stage'); $('lvModeTr').click(); return [a, !stOn(), $('lvModeSt').textContent.includes('Manual'), $('lvModeTr').textContent.includes('Con IA'), getComputedStyle($('lvTrBox')).display === 'none', lvTrOn() === false]; });
       check('directo: Manual (la pantalla) y Con IA (los momentos), sin transcripción', md.every(Boolean), md);
-      const ia = await p.evaluate(async () => { localStorage.setItem('clipzi-gemini', 'x'); lvFocusSet('westcol'); $('lvModeTr').click(); await lvIaBar(); const hid = getComputedStyle($('lvCrit')).display === 'none' && getComputedStyle($('lvAuto')).display === 'none';
+      const ia = await p.evaluate(async () => { localStorage.setItem('cortex-gemini', 'x'); lvFocusSet('westcol'); $('lvModeTr').click(); await lvIaBar(); const hid = getComputedStyle($('lvCrit')).display === 'none' && getComputedStyle($('lvAuto')).display === 'none';
         const b = [...$('lvIa').querySelectorAll('button')].find(x => /escuche/.test(x.textContent)); b.click(); await new Promise(r => setTimeout(r, 400)); const on = (await getLive(await lvClientOf('westcol'))).ai;
-        ezPref('lvExtra', '1'); lvSoloSync(); const back = getComputedStyle($('lvCrit')).display !== 'none'; ezPref('lvExtra', '0'); lvSoloSync(); localStorage.removeItem('clipzi-gemini'); return [hid, on, back]; });
+        ezPref('lvExtra', '1'); lvSoloSync(); const back = getComputedStyle($('lvCrit')).display !== 'none'; ezPref('lvExtra', '0'); lvSoloSync(); localStorage.removeItem('cortex-gemini'); return [hid, on, back]; });
       check('Con IA: solo lo de la IA (lo demás escondido) y se enciende desde ahí', ia.every(Boolean), ia);
       const ly = await p.evaluate(() => { $('lvModeSt').click(); const o = []; for (const l of ['below', 'over', 'side']) { ezPref('lvLay', l); lvLaySync(); o.push($('livePage').classList.contains('lay-' + l)); } const st = getComputedStyle($('lvStage')).display; ezPref('lvLay', 'below'); lvLaySync(); o.push(getComputedStyle($('lvStage')).position === 'static', st === 'contents'); $('lvModeTr').click(); return o; });
       check('Manual: botones debajo, encima o al lado (lo elige el clipper)', ly.every(Boolean), ly);
-      const cp = await p.evaluate(async () => { const save = liveDir; let asked = 0, picked = 0; const fake = { kind: 'directory', name: 'Clipzi Grabador', st: 'prompt', queryPermission: async () => fake.st, requestPermission: async () => { asked++; fake.st = 'granted'; return 'granted'; } };
+      const cp = await p.evaluate(async () => { const save = liveDir; let asked = 0, picked = 0; const fake = { kind: 'directory', name: 'Cortex Grabador', st: 'prompt', queryPermission: async () => fake.st, requestPermission: async () => { asked++; fake.st = 'granted'; return 'granted'; } };
         liveDir = fake; const sp = window.showDirectoryPicker; window.showDirectoryPicker = async () => { picked++; throw Object.assign(new Error('x'), { name: 'AbortError' }); };
         const noAct = await getLiveDir(false); window.cortexApp = window.cortexApp || {}; window.__fake = fake; const d = await pickLiveDir(); window.showDirectoryPicker = sp; return [noAct === null, d === fake, asked === 1, picked === 0]; });
       await p.evaluate(() => { window.__fake.st = 'prompt'; }); await p.mouse.click(5, 5);

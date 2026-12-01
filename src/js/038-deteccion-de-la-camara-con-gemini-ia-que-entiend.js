@@ -4,14 +4,14 @@ const GEM_LITE = ['gemini-3.5-flash-lite', 'gemini-3.1-flash-lite', 'gemini-3.1-
 // para DECIDIR los clips: el modelo más listo que haya (si no está, uno rápido)
 const GEM_SMART = ['gemini-4-argon', 'gemini-3.1-pro-preview', 'gemini-3.1-pro', ...GEM_MODELS];
 @@solo-pc
-const getGemKey = () => { try { return (localStorage.getItem('clipzi-gemini') || '').trim(); } catch { return ''; } };
+const getGemKey = () => { try { return (localStorage.getItem('cortex-gemini') || '').trim(); } catch { return ''; } };
 @@fin
 @@solo-web
 const CORTEX_PROXY = /^https?:$/.test(location.protocol);
-const getGemKey = () => { if (CORTEX_PROXY) return 'servidor'; try { return (localStorage.getItem('clipzi-gemini') || '').trim(); } catch { return ''; } };
+const getGemKey = () => { if (CORTEX_PROXY) return 'servidor'; try { return (localStorage.getItem('cortex-gemini') || '').trim(); } catch { return ''; } };
 @@fin
 $('gemKey').value = getGemKey();
-$('gemKey').addEventListener('input', () => { try { localStorage.setItem('clipzi-gemini', $('gemKey').value.trim()); } catch {} });
+$('gemKey').addEventListener('input', () => { try { localStorage.setItem('cortex-gemini', $('gemKey').value.trim()); } catch {} });
 // ajusta cada lado del recuadro de Gemini a la línea recta más cercana (bordes exactos)
 function snapToEdges(r, E) {
   const { w, h, gx, gy } = E, T = 16;

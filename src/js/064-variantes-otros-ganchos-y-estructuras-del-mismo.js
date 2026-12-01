@@ -18,7 +18,7 @@ function applyVariant(i, quiet) {
 async function ezVariants(n) {
   if (!getGemKey()) { ezAskKey(() => ezVariants(n)); return; }
   if (!loaded) return;
-  n = Math.max(2, Math.min(5, +n || +(localStorage.getItem('clipzi-nvar') || 3)));
+  n = Math.max(2, Math.min(5, +n || +(localStorage.getItem('cortex-nvar') || 3)));
   vid.pause();
   busy('Probando ganchos y estructuras', [['words', 'Escuchar el clip'], ['ai', `Pensar ${n} variantes`], ['build', 'Montarlas']]);
   try {

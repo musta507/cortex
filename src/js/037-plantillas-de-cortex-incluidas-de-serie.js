@@ -1,4 +1,4 @@
-/* ---------- plantillas de Clipzi (incluidas de serie) ---------- */
+/* ---------- plantillas de Cortex (incluidas de serie) ---------- */
 const PRESETS = [
   { name: 'Título y subtítulos', desc: 'Clip horizontal centrado, título arriba y subtítulos',
     s: { titleStyle: 'plain', layoutMode: 'single', c: { titleY: '-1', titleUpper: false, titleFont: 'Inter|700', titleSize: '54', titleColor: '#ffffff',
@@ -159,13 +159,13 @@ $('presetResetBtn').onclick = async () => {
   setStatus($('tplStatus'), `«${activePreset}» vuelve a su versión original.`, 'ok');
 };
 $('presetExportBtn').onclick = () => {
-  const data = { app: 'clipzi', version: 1, exported: new Date().toISOString(),
+  const data = { app: 'cortex', version: 1, exported: new Date().toISOString(),
     presets: PRESETS.map(p => ({ name: p.name, desc: p.desc, style: cleanForPreset(effectivePreset(p)) })),
     defaultPreset: presetDefault, userTemplates: templates };
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }));
-  a.download = 'clipzi-plantillas.json'; document.body.append(a); a.click(); a.remove();
-  setStatus($('tplStatus'), 'Archivo «clipzi-plantillas.json» descargado. Pásamelo para dejarlas fijas en el código.', 'ok');
+  a.download = 'cortex-plantillas.json'; document.body.append(a); a.click(); a.remove();
+  setStatus($('tplStatus'), 'Archivo «cortex-plantillas.json» descargado. Pásamelo para dejarlas fijas en el código.', 'ok');
 };
 async function loadPresetStore() { renderPresets(); }   // las plantillas se cargan al elegir el tipo de proyecto
 
@@ -192,7 +192,7 @@ async function loadClientStore(id) {
   // logo de este cliente (la primera vez, el que ya tenías)
   if (st.logo === undefined) {
     let src = null, cfg = null;
-    try { src = localStorage.getItem('clipzi-logo'); cfg = JSON.parse(localStorage.getItem('clipzi-logo-cfg') || 'null'); } catch {}
+    try { src = localStorage.getItem('cortex-logo'); cfg = JSON.parse(localStorage.getItem('cortex-logo-cfg') || 'null'); } catch {}
     st.logo = { src, cfg: cfg || { size: '18', op: '85', x: W - 170, y: 240, lock: false } };
     try { await kv.set('client:' + id, st); } catch {}
   }

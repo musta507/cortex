@@ -59,7 +59,7 @@ setTimeout(() => {
 function setRender() {
   const web = typeof CORTEX_PROXY !== 'undefined' && CORTEX_PROXY; $('setKeys').hidden = !!web;
   const st = (id, v) => { $(id).textContent = v ? '· puesta' : '· falta'; $(id).className = v ? 'set-ok' : 'set-no'; };
-  let g = '', e = ''; try { g = (localStorage.getItem('clipzi-gemini') || '').trim(); e = (localStorage.getItem('clipzi-eleven') || '').trim(); } catch {}
+  let g = '', e = ''; try { g = (localStorage.getItem('cortex-gemini') || '').trim(); e = (localStorage.getItem('cortex-eleven') || '').trim(); } catch {}
   if (document.activeElement !== $('setGem')) $('setGem').value = g; if (document.activeElement !== $('setEl')) $('setEl').value = e;
   st('setGemSt', g); st('setElSt', e);
   keysSync();
@@ -69,8 +69,8 @@ function setRender() {
 }
 setTimeout(() => {
   if (!$('setGem')) return;
-  $('setGem').addEventListener('input', () => { const v = $('setGem').value.trim(); try { localStorage.setItem('clipzi-gemini', v); } catch {} for (const id of ['gemKey', 'gemKey2', 'ezKey']) if ($(id)) $(id).value = v; setRender(); });
-  $('setEl').addEventListener('input', () => { const v = $('setEl').value.trim(); try { localStorage.setItem('clipzi-eleven', v); } catch {} if ($('elKey')) $('elKey').value = v; setRender(); });
+  $('setGem').addEventListener('input', () => { const v = $('setGem').value.trim(); try { localStorage.setItem('cortex-gemini', v); } catch {} for (const id of ['gemKey', 'gemKey2', 'ezKey']) if ($(id)) $(id).value = v; setRender(); });
+  $('setEl').addEventListener('input', () => { const v = $('setEl').value.trim(); try { localStorage.setItem('cortex-eleven', v); } catch {} if ($('elKey')) $('elKey').value = v; setRender(); });
   $('setCC').onclick = () => ccCleanOpen(); $('setLog').onclick = () => { try { clipLogDownload(); } catch (e) { toast('Todavía no hay datos de clips'); } };
 @@solo-pc
   $('setLiveHost').append($('liveBox'));   // canales, cuentas y carpeta: se configuran una vez, van en Ajustes
@@ -94,7 +94,7 @@ async function liveGo() {
 }
 // las casillas de clave repartidas por el editor solo salen si la clave falta: una vez puesta, se cambia en Ajustes
 function keysSync() {
-  let g = '', e = ''; try { g = (localStorage.getItem('clipzi-gemini') || '').trim(); e = (localStorage.getItem('clipzi-eleven') || '').trim(); } catch {}
+  let g = '', e = ''; try { g = (localStorage.getItem('cortex-gemini') || '').trim(); e = (localStorage.getItem('cortex-eleven') || '').trim(); } catch {}
   const gl = $('gemKey') && $('gemKey').closest('label'); if (gl && document.activeElement !== $('gemKey')) gl.hidden = !!g;
   if ($('elKeyW') && document.activeElement !== $('elKey') && !$('elKeyW').dataset.web) { const web = typeof elWeb === 'function' && elWeb(); if (!web) { $('elKeyW').hidden = !!e; if ($('elKeyH')) $('elKeyH').hidden = !!e; } }
 }

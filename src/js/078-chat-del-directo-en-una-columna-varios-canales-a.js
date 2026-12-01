@@ -115,7 +115,7 @@ setTimeout(() => { const cs = document.querySelectorAll('.scn-chk'), sync = () =
 function liveRender(state) {
   const st = $('lvStatus'), box = $('lvMoments'), miss = $('lvMiss');
   if (state === 'need-dir') { st.innerHTML = '<p class="hint">Falta elegir la carpeta del grabador (en Ajustes → Directo).</p>'; box.innerHTML = ''; return; }
-  if (state === 'no-rec') { st.innerHTML = '<div class="lv-off">⚫ El grabador aún no ha grabado nada. Abre «Grabador Clipzi.bat» en la carpeta del grabador y déjalo abierto: en cuanto el streamer empiece, aparecerá aquí.</div>'; box.innerHTML = ''; return; }
+  if (state === 'no-rec') { st.innerHTML = '<div class="lv-off">⚫ El grabador aún no ha grabado nada. Abre «Grabador Cortex.bat» en la carpeta del grabador y déjalo abierto: en cuanto el streamer empiece, aparecerá aquí.</div>'; box.innerHTML = ''; return; }
   const S = Object.values(liveSessions).sort((a, b) => b.status.started - a.status.started);
   st.innerHTML = ''; lvChanBar(st, S);
   if (!S.some(s => s.on)) { const p = document.createElement('div'); p.className = 'lv-off'; p.textContent = '⚫ Ahora mismo no hay ningún directo. Deja el grabador abierto: empieza a grabar solo cuando el streamer entra en directo.'; st.append(p); }

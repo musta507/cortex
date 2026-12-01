@@ -1,4 +1,7 @@
 <script>
+// El programa tuvo otro nombre al principio. Lo que quedó guardado con aquel nombre (ajustes, claves, logo…) se pasa al nuevo, una sola vez.
+const VIEJO = 'clip' + 'zi';   // partido a propósito: ese nombre ya no se escribe entero en ningún sitio
+try { for (const k of Object.keys(localStorage)) if (k.startsWith(VIEJO + '-')) { const n = 'cortex-' + k.slice(VIEJO.length + 1); if (localStorage.getItem(n) == null) localStorage.setItem(n, localStorage.getItem(k)); localStorage.removeItem(k); } } catch {}
 const $ = id => document.getElementById(id);
 const cv = $('cv'); let ctx = cv.getContext('2d');   // «let»: la vista previa de las plantillas de título lo cambia un momento para dibujar con lo mismo
 const W = 1080, H = 1920;

@@ -1,24 +1,24 @@
 # -*- coding: utf-8 -*-
 """
-Grabador de Clipzi
+Grabador de Cortex
 ------------------
 Graba los directos de Kick de tus clientes en trozos de 1 minuto, lee el chat,
 mira los clips que crean los espectadores y vigila las cuentas de TikTok de otros
-clippers. Todo lo que encuentra lo deja en la carpeta «directos» para que Clipzi
+clippers. Todo lo que encuentra lo deja en la carpeta «directos» para que Cortex
 te proponga los momentos.
 
-No hace falta tocar nada aquí: Clipzi escribe config.json y tú solo abres
-«Grabador Clipzi.bat» con doble clic.
+No hace falta tocar nada aquí: Cortex escribe config.json y tú solo abres
+«Grabador Cortex.bat» con doble clic.
 """
 import os, sys, json, time, threading, subprocess, shutil, re, glob, wave, traceback, datetime, uuid
 
-GRABADOR_VERSION = 36   # Clipzi solo lo sobrescribe con una versión más nueva
+GRABADOR_VERSION = 37   # Cortex solo lo sobrescribe con una versión más nueva
 BASE = os.path.dirname(os.path.abspath(__file__))
 CFG = os.path.join(BASE, 'config.json')
 DIRS = os.path.join(BASE, 'directos')
 LOGF = os.path.join(BASE, 'grabador.log')
 PY = sys.executable
-SEGLEN = os.environ.get('CLIPZI_SEG', '20')   # duración de cada trozo (segundos): cortos para transcribir casi en vivo
+SEGLEN = os.environ.get('CORTEX_SEG', '20')   # duración de cada trozo (segundos): cortos para transcribir casi en vivo
 _lock = threading.Lock()
 WIN = os.name == 'nt'
 NOWIN = 0x08000000 if WIN else 0   # que no se abran ventanas negras en Windows
@@ -266,7 +266,7 @@ def write_json(path, obj):
     tmp = path + '.tmp'
     with open(tmp, 'w', encoding='utf-8') as f:
         json.dump(obj, f, ensure_ascii=False)
-    for i in range(6):      # en Windows falla si Clipzi lo está leyendo justo en ese instante: se reintenta
+    for i in range(6):      # en Windows falla si Cortex lo está leyendo justo en ese instante: se reintenta
         try:
             os.replace(tmp, path)
             return
@@ -291,7 +291,7 @@ _OFF = {'at': 0, 'set': set()}
 
 
 def is_off(src):
-    """¿Está apagado en Clipzi este criterio («chat», «clipper»…)? Se vuelve a mirar config.json cada 5 s."""
+    """¿Está apagado en Cortex este criterio («chat», «clipper»…)? Se vuelve a mirar config.json cada 5 s."""
     now = time.time()
     if now - _OFF['at'] > 5:
         _OFF['at'] = now
@@ -709,7 +709,7 @@ class Session:
             cmd += ['-i', url, '-map', '0:v:0?', '-map', '0:a:0?', '-c', 'copy', '-f', 'segment', '-segment_time', SEGLEN,
                     '-reset_timestamps', '1', '-segment_list', listf, '-segment_list_type', 'csv', pattern]
             # además, el audio en vivo (16 kHz, mono, sin cabecera) para los subtítulos en directo de Cortex
-            # (sale por una tubería: solo se guarda en disco mientras la transcripción está encendida en Clipzi)
+            # (sale por una tubería: solo se guarda en disco mientras la transcripción está encendida en Cortex)
             cmd += ['-map', '0:a:0?', '-vn', '-ac', '1', '-ar', '16000', '-f', 's16le', '-flush_packets', '1', 'pipe:1']
             errf = open(os.path.join(self.dir, 'ffmpeg.log'), 'a')
             self.proc = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=errf, creationflags=NOWIN)
@@ -740,7 +740,7 @@ class Session:
         self.status()
 
     def pcm_pump(self, proc, run_n):
-        """Recoge el audio en vivo de ffmpeg. Con la transcripción apagada en Clipzi se tira; encendida, se guarda para los subtítulos en directo."""
+        """Recoge el audio en vivo de ffmpeg. Con la transcripción apagada en Cortex se tira; encendida, se guarda para los subtítulos en directo."""
         part, f, rel, t0, nbytes, told = 0, None, '', 0, 0, False
         while True:
             try:
@@ -849,7 +849,7 @@ class Session:
         self.chat_ok = False
 
         def got(d):
-            if is_off('chat'):      # chat apagado en Clipzi: no se cuenta ni se guarda nada
+            if is_off('chat'):      # chat apagado en Cortex: no se cuenta ni se guarda nada
                 return
             msg = find_chat_msg(d)
             if not msg:
@@ -949,9 +949,9 @@ class Session:
             fails = 0
             was_off = False
             while self.alive:
-                if is_off('chat'):      # apagado en Clipzi: se desconecta del chat y espera a que lo vuelvas a encender
+                if is_off('chat'):      # apagado en Cortex: se desconecta del chat y espera a que lo vuelvas a encender
                     if not was_off:
-                        log('💬 Chat apagado en Clipzi: dejo de leer el chat de %s' % self.slug)
+                        log('💬 Chat apagado en Cortex: dejo de leer el chat de %s' % self.slug)
                         was_off = True
                         self.chat_ok = False
                         self.chat_start = 0
@@ -1095,10 +1095,10 @@ class Session:
             return
         warned = set()
         while self.alive or time.time() - self.t0 < 3600 * 12 and time.time() - self.end_time() < 1800:
-            if is_off('clipper'):   # «Otros clippers» apagado en Clipzi: no se miran sus cuentas
+            if is_off('clipper'):   # «Otros clippers» apagado en Cortex: no se miran sus cuentas
                 time.sleep(15)
                 continue
-            # la lista se vuelve a leer cada vez: puedes añadir cuentas en Clipzi sin reiniciar nada
+            # la lista se vuelve a leer cada vez: puedes añadir cuentas en Cortex sin reiniciar nada
             accounts = [a.strip().lstrip('@') for a in (self.cfg.get('clippers') or []) if a.strip()]
             blocked = False
             for acc in accounts:
@@ -1193,7 +1193,7 @@ class Session:
             return None
         return find_in(C, np.concatenate(F), np.concatenate(T))
 
-    # ---------- Clipzi pide un clip: se juntan los trozos (sin volver a comprimir: es instantáneo)
+    # ---------- Cortex pide un clip: se juntan los trozos (sin volver a comprimir: es instantáneo)
     def req_loop(self):
         last_clean = 0
         while self.alive or time.time() - self.end_time() < 3600 * 6:
@@ -1230,7 +1230,7 @@ class Session:
             write_json(outj, {'error': 'ffmpeg: ' + err[-300:]})
             return
         write_json(outj, {'file': 'out/%s.mp4' % rid, 'offset': round(t0 - segs[0]['t0'], 3), 'dur': round(t1 - t0, 3)})
-        log('✂️ Clip listo para Clipzi (%d s)' % round(t1 - t0))
+        log('✂️ Clip listo para Cortex (%d s)' % round(t1 - t0))
 
 
 def clean_out(sess_dir, older):
@@ -1338,7 +1338,7 @@ def perfil_one(rid, q):
         job_add(p)
         with open(outf, 'a', encoding='utf-8') as f:
             for raw in iter(p.stdout.readline, b''):
-                if os.path.exists(stopf):   # Clipzi pide parar: se queda con lo recogido
+                if os.path.exists(stopf):   # Cortex pide parar: se queda con lo recogido
                     try: p.terminate()
                     except Exception: pass
                     break
@@ -1586,7 +1586,7 @@ def downloads_loop():
 
 
 # ---------------------------------------------------------------- directos de Kick para la pantalla «¿A quién clipeas hoy?»
-# Clipzi deja una petición en kick/req/<id>.json y aquí se contesta en kick/out/<id>.json:
+# Cortex deja una petición en kick/req/<id>.json y aquí se contesta en kick/out/<id>.json:
 #   {"kind": "live"}                     los directos en español con más espectadores
 #   {"kind": "canales", "slugs": [...]}  si tus canales están en directo
 #   {"kind": "buscar", "q": "west"}      canales que se llaman así (en directo o no)
@@ -1796,7 +1796,7 @@ def kick_loop():
         time.sleep(0.25)
 
 
-# ---------------------------------------------------------------- aislar la voz (lo pide Clipzi cuando el navegador no tiene tarjeta gráfica)
+# ---------------------------------------------------------------- aislar la voz (lo pide Cortex cuando el navegador no tiene tarjeta gráfica)
 VOZ = os.path.join(BASE, 'voz')
 VOZ_MODEL = os.path.join(BASE, 'modelos', 'UVR-MDX-NET-Voc_FT.onnx')
 VOZ_URL = 'https://github.com/TRvlvr/model_repo/releases/download/all_public_uvr_models/UVR-MDX-NET-Voc_FT.onnx'
@@ -1832,7 +1832,7 @@ def voz_session():
 
 
 def voz_separate(mix, sess, prog=None):
-    """mix: array (2, n) a 44,1 kHz → voz (2, n). Mismo método que Clipzi en el navegador (MDX-Net)."""
+    """mix: array (2, n) a 44,1 kHz → voz (2, n). Mismo método que Cortex en el navegador (MDX-Net)."""
     import numpy as np
     N, HOP, F, T, COMP = 7680, 1024, 3072, 256, 1.021
     CH = HOP * (T - 1); TRIM = N // 2; GEN = CH - 2 * TRIM
@@ -1902,7 +1902,7 @@ def voz_one(rid, q):
         write_json(outj, {'status': 'done', 'p': 1, 'file': 'voz/out/' + rid + '.wav', 'how': _voz.get('how', '')})
         log('✅ Voz aislada')
     except ImportError:
-        write_json(outj, {'status': 'error', 'error': 'Falta la IA de voz en el grabador: cierra su ventana y vuelve a abrir «Grabador Clipzi.bat» para que se instale.'})
+        write_json(outj, {'status': 'error', 'error': 'Falta la IA de voz en el grabador: cierra su ventana y vuelve a abrir «Grabador Cortex.bat» para que se instale.'})
     except Exception as e:
         write_json(outj, {'status': 'error', 'error': str(e)[:300]})
         log('No pude aislar la voz: %s' % str(e)[:200])
@@ -2385,7 +2385,7 @@ def single_instance():
             return s
     print()
     print('  Hay otro grabador abierto y no se cierra. Cierra todas las ventanas negras del grabador')
-    print('  y vuelve a abrir «Grabador Clipzi.bat» (solo una vez).')
+    print('  y vuelve a abrir «Grabador Cortex.bat» (solo una vez).')
     try: input('  Pulsa Enter para salir...')
     except Exception: pass
     sys.exit(1)
@@ -2415,7 +2415,7 @@ def main():
     for fn in (downloads_loop, voz_loop, capcut_loop, disk_loop, kick_loop):   # si alguno falla, se vuelve a poner en marcha solo
         threading.Thread(target=forever(fn), daemon=True).start()
     print('=' * 60)
-    print('  GRABADOR DE CLIPZI  (versión %d)' % GRABADOR_VERSION)
+    print('  GRABADOR DE CORTEX  (versión %d)' % GRABADOR_VERSION)
     print('  Deja esta ventana abierta mientras haya directos o descargues enlaces.')
     print('  Para pararlo: cierra la ventana.')
     print('=' * 60)
@@ -2430,9 +2430,9 @@ def main():
         cfg = load_cfg()
         chans = [c for c in (cfg.get('canales') or []) if (c.get('kick') or '').strip()]
         if not chans and not warned:
-            log('Aún no hay canales. En Clipzi, en cada cliente, pon su canal de Kick.')
+            log('Aún no hay canales. En Cortex, en cada cliente, pon su canal de Kick.')
             warned = True
-        # los canales que ya no están en Clipzi se dejan de grabar
+        # los canales que ya no están en Cortex se dejan de grabar
         want = set(c['kick'].strip().lower().lstrip('@') for c in chans)
         for slug, s in list(sessions.items()):
             if s.alive and slug not in want and not test:

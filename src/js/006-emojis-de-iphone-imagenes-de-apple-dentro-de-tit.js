@@ -84,7 +84,7 @@ const EMOJI_LIST = {"Smileys & Emotion":"1f600,1f603,1f604,1f601,1f606,1f605,1f9
 const EMOJI_CATS = [['Smileys & Emotion', '😀', 'Caras'], ['People & Body', '👋', 'Personas'], ['Animals & Nature', '🐶', 'Animales'], ['Food & Drink', '🍔', 'Comida'],
   ['Activities', '⚽', 'Actividades'], ['Travel & Places', '🚗', 'Viajes'], ['Objects', '💡', 'Objetos'], ['Symbols', '❤️', 'Símbolos'], ['Flags', '🏳️', 'Banderas']];
 let emojiTarget = null, emojiCat = EMOJI_CATS[0][0];
-const RECENT_KEY = 'clipzi-emoji-recent';
+const RECENT_KEY = 'cortex-emoji-recent';
 const recentEmojis = () => { try { return JSON.parse(localStorage.getItem(RECENT_KEY) || '[]'); } catch { return []; } };
 document.addEventListener('focusin', e => {
   const t = e.target;

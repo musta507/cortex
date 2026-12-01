@@ -72,7 +72,7 @@ async function isoRunner(say) {
     catch (e) { console.warn('IA de voz con WebGPU no disponible', e); }
   }
   const g = await isoGrabador().catch(() => null);
-  if (g) return { name: 'Grabador Clipzi del PC', sep: g };
+  if (g) return { name: 'Grabador Cortex del PC', sep: g };
   const s = await isoSession('wasm', say);
   return { name: 'procesador (lento)', slow: true, sep: (L, R, p) => mdxSeparate(L, R, inp => isoRunSess(s, inp), p) };
 }

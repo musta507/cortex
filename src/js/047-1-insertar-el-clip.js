@@ -40,7 +40,7 @@ async function ezInsertFile(f) {
 $('ezPick').onclick = ev => { ev.stopPropagation(); $('ezFile').value = ''; $('ezFile').click(); };
 $('ezInsert').onclick = () => { $('ezFile').value = ''; $('ezFile').click(); };
 $('ezFile').addEventListener('change', e => { const f = e.target.files[0]; if (f) ezInsertFile(f); });
-// insertar desde un enlace: lo descarga el Grabador Clipzi del PC
+// insertar desde un enlace: lo descarga el Grabador Cortex del PC
 /* barra de descarga: va rápida al principio y cada vez más lenta (nunca llega sola al final);
    cuando la descarga termina de verdad, sale disparada hasta el 100 %. Hay 5 diseños (ezPref('dlBar') = 1…5). */
 function dlBar(host, label) {

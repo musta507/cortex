@@ -6,7 +6,7 @@ const db = {
     if (this.h) return this.h;
     this.h = await new Promise((res, rej) => {
 @@solo-pc
-      const r = indexedDB.open('clipzi', 2);
+      const r = indexedDB.open(VIEJO, 2);   // la base de datos interna (no se ve en ningún sitio) conserva su nombre: cambiarlo obligaría a copiar todos los clips guardados
 @@fin
 @@solo-web
       const r = indexedDB.open('cortex-publico', 2);

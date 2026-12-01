@@ -32,7 +32,7 @@ Cortex se entrega como **un solo archivo HTML**, pero se edita por piezas en `sr
 - `src/estilos/estilos.css` — todos los estilos.
 - `src/js/NNN-tema.js` — el código, partido por temas en el orden en que va (el número es el orden).
 - `src/librerias/` — mp4-muxer y MP4Box (van dentro para exportar sin internet).
-- `src/grabador/clipzi_grabador.py` — el grabador (va dentro de la página y también suelto).
+- `src/grabador/cortex_grabador.py` — el grabador (va dentro de la página y también suelto).
 - `src/orden.json` — en qué orden se juntan las piezas.
 
 Las líneas que solo van en la web o solo en el PC están entre `@@solo-web` / `@@solo-pc` y `@@fin`.
@@ -40,7 +40,7 @@ Las líneas que solo van en la web o solo en el PC están entre `@@solo-web` / `
 `node build.js` junta las piezas y escribe:
 
 - `public/index.html` — la web (no se edita a mano),
-- `app-files/Clipzi.html` y `app-files/clipzi_grabador.py` — lo que baja la app de escritorio para actualizarse sola (no se editan a mano).
+- `app-files/Cortex.html` y `app-files/cortex_grabador.py` — lo que baja la app de escritorio para actualizarse sola (no se editan a mano).
 
 Cada montaje lleva su número de versión (`<meta name="cortex-build">`); la app solo se actualiza a uno más nuevo.
 
@@ -53,7 +53,7 @@ Necesita Playwright con Chromium, ffmpeg y Python 3. No toca datos de verdad: to
 ## App de escritorio
 
 `app-escritorio/` tiene el código de la app (Electron). Cada 30 min mira `/app/version.json` y, si hay un Cortex o un
-grabador más nuevos, los deja en `C:\Clipzi Grabador` (guarda el anterior como `.anterior`).
+grabador más nuevos, los deja en `C:\Cortex Grabador` (guarda el anterior como `.anterior`).
 
 ## Cuentas y panel
 

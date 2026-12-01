@@ -64,7 +64,7 @@ async function auTick() {
   if (!auDone) { try { auDone = new Set((await kv.get('auto-done')) || []); } catch { auDone = new Set(); } }
   const last = S.segs && S.segs.length ? S.segs[S.segs.length - 1].t1 : 0, now = performance.now();
   const todo = (S.moments || []).filter(m => m.src === 'clipper' && !auDone.has(m.id) && (m.at || m.t1) >= auFrom && m.t1 <= last - 0.3 && m.t1 - m.t0 >= 4 && (auFail.get(m.id) || 0) < 2).sort((x, y) => (y.at || y.t1) - (x.at || x.t1));   // el más reciente primero: lo nuevo no espera detrás de lo atrasado
-  if (!todo.length) { auUI(`✅ Al día · ${auN} exportado${auN === 1 ? '' : 's'} en C:\\Clipzi Grabador\\exportados · esperando el siguiente clip de los clippers…`); return; }
+  if (!todo.length) { auUI(`✅ Al día · ${auN} exportado${auN === 1 ? '' : 's'} en C:\\Cortex Grabador\\exportados · esperando el siguiente clip de los clippers…`); return; }
   const m = todo[0]; auBusy = true;
   try {
     const g = mergeMoments([m])[0]; g.tight = true; const tA = performance.now();

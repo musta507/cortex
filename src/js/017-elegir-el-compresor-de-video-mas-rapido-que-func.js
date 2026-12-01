@@ -496,7 +496,7 @@ async function exportRealtime(onProg, onStatus, why) {
   return { blob: new Blob(parts, { type: mime.split(';')[0] }), ext: mime.startsWith('video/mp4') ? 'mp4' : 'webm', fps, codec: 'tiempo real' };
 }
 
-const exportName = out => 'clipzi_' + ($('title').value.trim().slice(0, 30).replace(/[^\p{L}\p{N}]+/gu, '_') || 'clip') + '.' + out.ext;
+const exportName = out => 'cortex_' + ($('title').value.trim().slice(0, 30).replace(/[^\p{L}\p{N}]+/gu, '_') || 'clip') + '.' + out.ext;
 $('export').onclick = () => doExport({ auto: true });
 async function doExport(opts = {}) {
   if (!loaded || exporting) return null;

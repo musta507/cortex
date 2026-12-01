@@ -115,7 +115,7 @@ ezVid.addEventListener('play', () => { $('ezPlay').textContent = '❚❚'; const
 ezVid.addEventListener('pause', () => { $('ezPlay').textContent = '▶'; ezTrimUI(); });
 ezVid.addEventListener('seeked', ezTrimUI);
 $('ezAll').onclick = () => { ezA = 0; ezB = ezDur(); ezTrimUI(); };
-$('ezKey').addEventListener('input', () => { const v = $('ezKey').value.trim(); try { localStorage.setItem('clipzi-gemini', v); } catch {} if ($('gemKey')) $('gemKey').value = v; });
+$('ezKey').addEventListener('input', () => { const v = $('ezKey').value.trim(); try { localStorage.setItem('cortex-gemini', v); } catch {} if ($('gemKey')) $('gemKey').value = v; });
 $('ezBack').onclick = () => { ezShow('insert'); };
 document.addEventListener('keydown', e => {
   if (!ezMode || ezStep !== 'trim') return;

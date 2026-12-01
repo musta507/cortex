@@ -62,7 +62,7 @@ async function pickLiveDir(change) {
   // si ya tenías una carpeta guardada, primero se recupera esa (sin abrir el selector); el selector solo para cambiarla
   if (!change) { const saved = await getLiveDir(true); if (saved) return saved; }
   if (!window.showDirectoryPicker) { toast('Este navegador no deja elegir carpetas: usa Google Chrome'); return null; }
-  let d; const opt = { id: 'clipzi-grabador', mode: 'readwrite' }; if (liveDir && liveDir.kind === 'directory') opt.startIn = liveDir;   // se abre ya en tu carpeta: solo hay que pulsar «Seleccionar carpeta»
+  let d; const opt = { id: 'cortex-grabador', mode: 'readwrite' }; if (liveDir && liveDir.kind === 'directory') opt.startIn = liveDir;   // se abre ya en tu carpeta: solo hay que pulsar «Seleccionar carpeta»
   ldg('abro el selector de carpetas' + (opt.startIn ? ' (en tu carpeta)' : ''));
   try { d = await showDirectoryPicker(opt); ldg('carpeta elegida: «' + d.name + '»'); }
   catch (e) {
@@ -74,7 +74,7 @@ async function pickLiveDir(change) {
   pickAborts = 0;
   try { if ((await d.queryPermission({ mode: 'readwrite' })) !== 'granted' && (await d.requestPermission({ mode: 'readwrite' })) !== 'granted') { toastLong('Has elegido la carpeta, pero el navegador no me deja guardar en ella. Cuando salga el aviso «¿Guardar cambios?», pulsa «Guardar cambios» / «Editar archivos».'); return null; } } catch (e) { console.warn(e); }
   liveDir = d; kv.set('grabDir', d).then(() => ldg('carpeta recordada: sí')).catch(e => { ldg('NO se pudo recordar la carpeta: ' + e.name + ' · ' + e.message); liveDiagShow(); console.warn('carpeta', e); toast('He abierto la carpeta, pero el navegador no me deja recordarla: te la pedirá otra vez al recargar. Cierra todas las ventanas de Edge y vuelve a abrirlo.'); });
-  try { await writeGrabadorFiles(); await writeLiveConfig(); toast('Listo: en esa carpeta abre «Grabador Clipzi.bat» con doble clic'); }
+  try { await writeGrabadorFiles(); await writeLiveConfig(); toast('Listo: en esa carpeta abre «Grabador Cortex.bat» con doble clic'); }
   catch (e) { console.warn(e); ldg('no pude escribir en la carpeta: ' + e.name + ' · ' + e.message); liveDiagShow(); toast('No pude escribir en esa carpeta'); }
   return d;
 }
@@ -106,7 +106,7 @@ async function renderLiveBox(cl0) {
   $('lvDir').onclick = async () => { await save(); if (await pickLiveDir(true)) renderLiveBox(cl0); };
   $('lvOpen').onclick = async () => { await save(); openLive(); };
   const d = liveDir || await kv.get('grabDir').catch(() => null);
-  $('lvDirInfo').textContent = d ? `Carpeta del grabador: «${d.name}». Ábrela y haz doble clic en «Grabador Clipzi.bat» antes del directo (déjalo abierto).` : 'Primero elige una carpeta vacía para el grabador: Cortex pondrá ahí el programa.';
+  $('lvDirInfo').textContent = d ? `Carpeta del grabador: «${d.name}». Ábrela y haz doble clic en «Grabador Cortex.bat» antes del directo (déjalo abierto).` : 'Primero elige una carpeta vacía para el grabador: Cortex pondrá ahí el programa.';
   $('lvDir').textContent = d ? '📁 Cambiar de carpeta' : '📁 Elegir la carpeta del grabador';
 }
 async function openLive() {

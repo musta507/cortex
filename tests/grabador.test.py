@@ -2,8 +2,8 @@
 # Trabaja con una copia en una carpeta temporal (nunca toca grabaciones de verdad).
 import sys, os, time, json, importlib.util, threading, tempfile, shutil
 G = tempfile.mkdtemp(prefix='cortex-grabador-')
-shutil.copy(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'src', 'grabador', 'clipzi_grabador.py'), G)
-spec = importlib.util.spec_from_file_location('gr', os.path.join(G, 'clipzi_grabador.py')); gr = importlib.util.module_from_spec(spec); spec.loader.exec_module(gr)
+shutil.copy(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'src', 'grabador', 'cortex_grabador.py'), G)
+spec = importlib.util.spec_from_file_location('gr', os.path.join(G, 'cortex_grabador.py')); gr = importlib.util.module_from_spec(spec); spec.loader.exec_module(gr)
 D = gr.DIRS; os.makedirs(D, exist_ok=True)
 def mk(name, upd, seg=True, segs=()):
     d = os.path.join(D, name); os.makedirs(os.path.join(d, 'seg'), exist_ok=True); os.makedirs(os.path.join(d, 'aud'), exist_ok=True)
@@ -57,7 +57,7 @@ s2 = S2(); s2.wait_disk()
 ok.append(not s2.disk_paused)
 print('5 pausa y sigue:', not s2.disk_paused, '| estado guardado:', json.load(open(os.path.join(reciente, 'status.json'))).get('disco_gb'))
 
-# 6) directos de Kick para «¿A quién clipeas hoy?»: Clipzi deja la petición y el grabador contesta
+# 6) directos de Kick para «¿A quién clipeas hoy?»: Cortex deja la petición y el grabador contesta
 LIST = {'data': [{'session_title': 'APOSTANDO TODO', 'viewer_count': 48200, 'start_time': '2026-11-28 06:00:00', 'thumbnail': {'src': 'https://img/t.webp'}, 'categories': [{'name': 'Just Chatting'}], 'channel': {'slug': 'westcol', 'user': {'username': 'WestCOL', 'profile_pic': 'https://img/a.webp'}}},
                  {'session_title': 'bonus', 'viewer_count': 900, 'categories': [{'name': 'Slots'}], 'channel': {'slug': 'otro', 'user': {'username': 'Otro'}}}]}
 CH = {'westcol': {'slug': 'westcol', 'user': {'username': 'WestCOL'}, 'livestream': {'is_live': True, 'session_title': 'APOSTANDO', 'viewer_count': 48000, 'categories': [{'name': 'Just Chatting'}]}},

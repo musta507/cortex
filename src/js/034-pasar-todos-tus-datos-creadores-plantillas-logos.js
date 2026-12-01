@@ -20,7 +20,7 @@ async function cxDec(v) {
   return v;
 }
 async function cxDump() {
-  const ls = {}; for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (/^(clipzi|cortex)/.test(k)) ls[k] = localStorage.getItem(k); }
+  const ls = {}; for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (/^cortex/.test(k)) ls[k] = localStorage.getItem(k); }
   const kvAll = await db.tx('kv', 'readonly', st => st.getAll()), kvKeys = await db.tx('kv', 'readonly', st => st.getAllKeys());
   const kvOut = []; for (let i = 0; i < kvKeys.length; i++) { const e = await cxEnc(kvAll[i]); if (e !== null) kvOut.push([kvKeys[i], e]); }
   const mus = []; for (const m of (await db.all()) || []) mus.push(await cxEnc(m));
@@ -28,7 +28,7 @@ async function cxDump() {
 }
 async function cxLoad(d) {
   if (!d || d.v !== 1) throw new Error('archivo no válido');
-  for (const [k, v] of Object.entries(d.ls || {})) { try { localStorage.setItem(k, v); } catch {} }
+  for (const [k, v] of Object.entries(d.ls || {})) { try { localStorage.setItem(k.startsWith(VIEJO + '-') ? 'cortex-' + k.slice(VIEJO.length + 1) : k, v); } catch {} }   // un archivo de datos antiguo trae las claves con el nombre de antes
   for (const [k, v] of d.kv || []) { const x = await cxDec(v); await db.tx('kv', 'readwrite', st => st.put(x, k)); }
   for (const m of d.music || []) { try { await db.put(await cxDec(m)); } catch {} }
 }
@@ -62,7 +62,7 @@ function applyLogoCfg(c) {
 }
 function loadLogoCfg() {
   try {
-    const c = JSON.parse(localStorage.getItem('clipzi-logo-cfg') || 'null'); if (!c) return;
+    const c = JSON.parse(localStorage.getItem('cortex-logo-cfg') || 'null'); if (!c) return;
     $('logoSize').value = c.size; $('logoOp').value = c.op; logoPos.x = c.x; logoPos.y = c.y; trk.logo.lock = !!c.lock;
     ['logoSize', 'logoOp'].forEach(id => $(id + 'V').textContent = $(id).value + '%');
   } catch {}

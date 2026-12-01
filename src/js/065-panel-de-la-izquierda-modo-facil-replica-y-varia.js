@@ -72,25 +72,25 @@ function renderSide() {
     const row = el('div', 'fl-tools');
     const sel = document.createElement('select'); sel.setAttribute('aria-label', 'Cuántas versiones');
     for (const k of [3, 5]) { const o = document.createElement('option'); o.value = k; o.textContent = k + ' versiones'; sel.append(o); }
-    try { sel.value = localStorage.getItem('clipzi-nvar') || '3'; } catch {}
-    sel.onchange = () => { try { localStorage.setItem('clipzi-nvar', sel.value); } catch {} };
+    try { sel.value = localStorage.getItem('cortex-nvar') || '3'; } catch {}
+    sel.onchange = () => { try { localStorage.setItem('cortex-nvar', sel.value); } catch {} };
     const go = el('button', 'primary', '🧪 Probar variantes'); go.onclick = () => ezVariants(+sel.value);
     row.append(sel, go); sec.append(row);
   }
   box.append(sec);
 }
 
-/* descargar un enlace con el Grabador Clipzi del PC (YouTube, Kick, Twitch, TikTok…) → {file, handle, title} */
+/* descargar un enlace con el Grabador Cortex del PC (YouTube, Kick, Twitch, TikTok…) → {file, handle, title} */
 async function grabFetch(url, from, to, say, opts) {
 @@solo-web
   if (CORTEX_PROXY) return webFetch(url, from, to, say);
 @@fin
   let dir = await getLiveDir(true);
-  if (!dir) { toast('Elige la carpeta del Grabador Clipzi'); dir = await pickLiveDir(); if (!dir) throw new Error('falta la carpeta del grabador'); }
+  if (!dir) { toast('Elige la carpeta del Grabador Cortex'); dir = await pickLiveDir(); if (!dir) throw new Error('falta la carpeta del grabador'); }
   try { await writeGrabadorFiles(); } catch {}
   const viv = JSON.parse(await rtext(dir, 'descargas/vivo.json') || 'null');
   if (!viv || Date.now() / 1000 - viv.t > 15) {
-    say('Abre el Grabador Clipzi: en su carpeta, doble clic en «Grabador Clipzi.bat» y deja la ventana abierta. Yo espero…', 0);
+    say('Abre el Grabador Cortex: en su carpeta, doble clic en «Grabador Cortex.bat» y deja la ventana abierta. Yo espero…', 0);
     for (let i = 0; ; i++) {
       await sleep(2000);
       const v = JSON.parse(await rtext(dir, 'descargas/vivo.json') || 'null');
@@ -100,7 +100,7 @@ async function grabFetch(url, from, to, say, opts) {
   }
   { const v0 = JSON.parse(await rtext(dir, 'descargas/vivo.json') || 'null');
     if (v0 && (v0.v || 0) < 25) {   // el grabador abierto es de antes: hay que reabrirlo para que use la versión nueva
-      say('Hay una versión nueva del Grabador Clipzi: cierra su ventana negra y vuelve a abrir «Grabador Clipzi.bat». Yo espero…', 0);
+      say('Hay una versión nueva del Grabador Cortex: cierra su ventana negra y vuelve a abrir «Grabador Cortex.bat». Yo espero…', 0);
       for (let i = 0; ; i++) {
         await sleep(2000);
         const v = JSON.parse(await rtext(dir, 'descargas/vivo.json') || 'null');

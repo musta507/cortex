@@ -163,10 +163,10 @@ async function ccBuild() {
 // se lo manda al grabador, que crea el proyecto en la carpeta de CapCut
 async function ccSend(say) {
   say = say || (t => toast(t));
-  const dir = await getLiveDir(true); if (!dir) { say('⚠ Para pasar a CapCut, elige antes la carpeta del grabador (En directo → carpeta) y ten abierto «Grabador Clipzi».'); return false; }
+  const dir = await getLiveDir(true); if (!dir) { say('⚠ Para pasar a CapCut, elige antes la carpeta del grabador (En directo → carpeta) y ten abierto «Grabador Cortex».'); return false; }
   const v = JSON.parse(await rtext(dir, 'descargas/vivo.json') || 'null');
-  if (!v || Date.now() / 1000 - v.t > 20) { say('⚠ Abre «Grabador Clipzi.bat» (el grabador) y vuelve a pulsar: es el que crea el proyecto en CapCut.'); return false; }
-  if ((v.v || 0) < 26) { say('⚠ El grabador está desactualizado: cierra su ventana y vuelve a abrir «Grabador Clipzi.bat».'); try { await writeGrabadorFiles(); } catch {} return false; }
+  if (!v || Date.now() / 1000 - v.t > 20) { say('⚠ Abre «Grabador Cortex.bat» (el grabador) y vuelve a pulsar: es el que crea el proyecto en CapCut.'); return false; }
+  if ((v.v || 0) < 26) { say('⚠ El grabador está desactualizado: cierra su ventana y vuelve a abrir «Grabador Cortex.bat».'); try { await writeGrabadorFiles(); } catch {} return false; }
   say('🎬 Preparando el proyecto de CapCut…');
   const b = await ccBuild(), id = 'c' + Date.now().toString(36), cc = await dir.getDirectoryHandle('capcut', { create: true }), job = await cc.getDirectoryHandle(id, { create: true });
   let n = 0; const names = Object.keys(b.files);

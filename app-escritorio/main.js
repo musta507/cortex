@@ -1,12 +1,16 @@
 // Cortex como aplicación de Windows.
-// - Abre el Cortex de la carpeta del grabador (C:\Clipzi Grabador\Clipzi.html): así se actualiza solo, igual que ahora.
+// - Abre el Cortex de la carpeta del grabador (C:\Cortex Grabador\Cortex.html): así se actualiza solo, igual que ahora.
 //   Si no está, usa la copia que viene dentro de la app.
 // - Arranca el grabador escondido (sin ventana negra) y lo cierra al salir.
 // - Quita los límites del navegador: sin pestañas dormidas, tarjeta gráfica para vídeo (también HEVC), carpetas sin pedir permiso cada vez.
 const { app, BrowserWindow, session, ipcMain, shell, dialog, Menu } = require('electron');
 const path = require('path'), fs = require('fs'), crypto = require('crypto'), { spawn, spawnSync, execFile } = require('child_process');
 
-const GRAB = process.env.CORTEX_GRABADOR || 'C:\\Clipzi Grabador';
+// La carpeta del grabador. El programa tuvo otro nombre al principio y la carpeta y varios archivos lo llevaban:
+// al arrancar se renombran (ver «renameOld», más abajo). Si no se puede en ese momento, se sigue con la de antes y se reintenta otro día.
+const VIEJO = 'Clip' + 'zi';   // partido a propósito: ese nombre ya no se escribe entero en ningún sitio
+const GRAB_NEW = 'C:\\Cortex Grabador', GRAB_OLD = 'C:\\' + VIEJO + ' Grabador';
+let GRAB = process.env.CORTEX_GRABADOR || GRAB_NEW;
 const LOG = path.join(app.getPath('userData'), 'cortex-app.log');
 const log = (...a) => { try { fs.appendFileSync(LOG, new Date().toISOString() + ' ' + a.join(' ') + '\n'); } catch {} };
 // registros que no crecen sin fin: al pasar de 2 MB se guardan como «.old» y se empieza otro
@@ -22,14 +26,89 @@ app.commandLine.appendSwitch('disable-renderer-backgrounding');
 app.commandLine.appendSwitch('disable-background-timer-throttling');
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
 
-if (!app.requestSingleInstanceLock()) { app.quit(); }
+// Una sola Cortex a la vez. Si ya hay otra, se le pide que se muestre; la buena contesta escribiendo «vivo.txt».
+// Si en 4 s no contesta, es una Cortex colgada (sin ventana): se cierra entera y esta arranca de nuevo.
+const PING = path.join(app.getPath('userData'), 'vivo.txt');
+const SECOND = !app.requestSingleInstanceLock();
+// Quitar el nombre antiguo del disco: la carpeta del grabador, los archivos del programa que lo llevaban y los clips exportados con él.
+// No se toca nada más. Todo queda apuntado en el registro de la app.
+function renameOld() {
+  const low = VIEJO.toLowerCase(), has = n => n.toLowerCase().includes(low), nn = n => n.replace(new RegExp(VIEJO, 'ig'), m => (m[0] === 'C' ? 'Cortex' : 'cortex'));
+  if (!process.env.CORTEX_GRABADOR) {
+    try { if (fs.existsSync(GRAB_OLD) && !fs.existsSync(GRAB_NEW)) { fs.renameSync(GRAB_OLD, GRAB_NEW); log('carpeta del grabador renombrada a', GRAB_NEW); } }
+    catch (e) { log('no pude renombrar la carpeta del grabador (' + (e.code || e.message) + '): sigo con la de antes y lo intento la próxima vez'); }
+    GRAB = fs.existsSync(GRAB_NEW) ? GRAB_NEW : fs.existsSync(GRAB_OLD) ? GRAB_OLD : GRAB_NEW;
+  }
+  const sweep = (dir, only) => {
+    let names = []; try { names = fs.readdirSync(dir); } catch { return; }
+    for (const n of names) {
+      if (!has(n) || (only && !only.test(n))) continue;
+      const from = path.join(dir, n), to = path.join(dir, nn(n));
+      try {
+        if (!fs.statSync(from).isFile()) continue;
+        if (/\.(anterior|nuevo)$/i.test(n) || (fs.existsSync(to) && /\.(html|py|bat)$/i.test(n))) { fs.unlinkSync(from); log('quitado (nombre antiguo):', from); }
+        else if (!fs.existsSync(to)) { fs.renameSync(from, to); log('renombrado:', from, '→', nn(n)); }
+      } catch (e) { log('no pude renombrar', from, e.code || e.message); }
+    }
+  };
+  sweep(GRAB); sweep(path.join(GRAB, 'exportados')); sweep(path.join(GRAB, 'descargas'));
+  try { sweep(app.getPath('downloads'), new RegExp('^' + VIEJO + '[_-].*\\.(mp4|mov|webm|json)$', 'i')); } catch {}   // los clips que exportaste a Descargas con el nombre antiguo delante
+  // dos utilidades viejas de una sola vez que llevaban escrita la carpeta antigua (ya no sirven)
+  for (const n of ['Vaciar directos y descargas.bat', 'probar-gemini.html']) { const f = path.join(GRAB, n); try { if (fs.existsSync(f) && has(fs.readFileSync(f, 'utf8'))) { fs.unlinkSync(f); log('quitado (utilidad vieja):', f); } } catch {} }
+}
+if (!SECOND) { try { renameOld(); } catch (e) { log('renameOld', e && e.message); } }
+// En ordenadores con dos gráficas (la del procesador y la potente) se pide la potente, como hacen los editores de vídeo:
+// sin esto Windows suele dar la floja, y dibujar y comprimir el vídeo va mucho más despacio.
+// Con seguro: si así la gráfica se cae o la app no llega a arrancar bien dos veces seguidas, se deja de pedir sola.
+const GPUF = path.join(app.getPath('userData'), 'grafica.json');
+let gpuState = {}; try { gpuState = JSON.parse(fs.readFileSync(GPUF, 'utf8')) || {}; } catch {}
+const gpuSave = o => { try { fs.writeFileSync(GPUF, JSON.stringify(o)); } catch {} };
+const gpuOff = fs.existsSync(path.join(app.getPath('userData'), 'sin-grafica-potente.txt')) || (gpuState.fallos || 0) >= 2;
+let gpuCrashes = 0;
+if (!gpuOff) { app.commandLine.appendSwitch('force_high_performance_gpu'); if (!SECOND) gpuSave({ fallos: (gpuState.fallos || 0) + 1 }); }
+else if (!SECOND) log('gráfica potente: no se pide (' + ((gpuState.fallos || 0) >= 2 ? 'dio problemas al arrancar' : 'desactivada a mano') + ')');
+app.on('child-process-gone', (e, d) => { if (d && d.type === 'GPU') { gpuCrashes++; log('la gráfica se cayó:', d.reason, d.exitCode); } });
+// a los pocos segundos de abrir bien: se apunta que ha ido bien y qué gráfica se está usando de verdad (para diagnosticar la velocidad)
+function gpuReport() {
+  setTimeout(async () => {
+    try {
+      if (!gpuOff) gpuSave({ fallos: gpuCrashes ? 2 : 0 });
+      const f = app.getGPUFeatureStatus(); log('gráfica · funciones:', JSON.stringify(f));
+      const g = await app.getGPUInfo('basic');
+      log('gráfica · tarjetas:', JSON.stringify((g.gpuDevice || []).map(d => ({ fabricante: '0x' + (d.vendorId || 0).toString(16), modelo: '0x' + (d.deviceId || 0).toString(16), activa: !!d.active, driver: d.driverVersion || '' }))), '· potente pedida:', !gpuOff);
+    } catch (e) { log('gráfica:', e.message); }
+  }, 7000);
+}
+function killStuck() {
+  if (process.platform !== 'win32') return;
+  const me = process.pid;
+  const ps = `Get-CimInstance Win32_Process -Filter "Name='Cortex.exe'" | Where-Object { $_.ProcessId -ne ${me} -and $_.ParentProcessId -ne ${me} } | ForEach-Object { taskkill /PID $_.ProcessId /T /F | Out-Null }`;
+  try { spawnSync('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', ps], { windowsHide: true, timeout: 15000 }); } catch {}
+}
+if (SECOND) {
+  const t0 = Date.now();
+  const answered = () => { try { return fs.statSync(PING).mtimeMs >= t0 - 1000; } catch { return false; } };
+  const iv = setInterval(() => {
+    if (answered()) { clearInterval(iv); app.exit(0); }
+    else if (Date.now() - t0 > 4000) {
+      clearInterval(iv);
+      if (process.argv.includes('--cx-otra-vez')) {
+        log('otra Cortex sigue colgada tras cerrarla');
+        app.whenReady().then(() => { dialog.showErrorBox('Cortex', 'Hay una Cortex antigua colgada que no se deja cerrar. Reinicia el ordenador y vuelve a abrir Cortex.'); app.exit(0); });
+        return;
+      }
+      log('otra Cortex colgada: la cierro y arranco de nuevo'); killStuck();
+      app.relaunch({ args: process.argv.slice(1).concat('--cx-otra-vez') }); app.exit(0);
+    }
+  }, 250);
+}
 
 let win = null, grab = null, quitting = false;
 
 function pageToOpen() {
-  const local = path.join(GRAB, 'Clipzi.html');
+  const local = path.join(GRAB, 'Cortex.html');
   if (fs.existsSync(local)) return local;
-  return path.join(__dirname, 'app', 'Clipzi.html');
+  return path.join(__dirname, 'app', 'Cortex.html');
 }
 
 function findPython() {
@@ -42,10 +121,10 @@ function findPython() {
 // el grabador, escondido; la primera vez (sin instalar) se abre el .bat de siempre para que instale lo necesario
 function startGrabador() {
   if (process.platform !== 'win32') return;
-  const py = findPython(), script = path.join(GRAB, 'clipzi_grabador.py');
+  const py = findPython(), script = path.join(GRAB, 'cortex_grabador.py');
   if (!fs.existsSync(script)) { log('sin grabador en', GRAB); return; }
   if (!py || !fs.existsSync(path.join(GRAB, '.instalado'))) {
-    log('primera vez: abro el .bat'); shell.openPath(path.join(GRAB, 'Grabador Clipzi.bat')); return;
+    log('primera vez: abro el .bat'); shell.openPath(path.join(GRAB, 'Grabador Cortex.bat')); return;
   }
   const [cmd, pre] = py;
   // al día lo que lee Kick y TikTok (cambian a menudo), sin esperar
@@ -72,7 +151,12 @@ function createWindow() {
   });
   Menu.setApplicationMenu(null);
   win.once('ready-to-show', () => { win.maximize(); win.show(); });
+  // al cerrar Cortex se cierra todo (también la ventana escondida del radar): si no, la app se quedaba abierta sin ventana
+  win.on('closed', () => { win = null; quitting = true; try { if (rw && !rw.isDestroyed()) rw.destroy(); } catch {} app.quit(); });
   win.loadFile(pageToOpen());
+  win.webContents.once('did-finish-load', gpuReport);
+  // lo que la página apunta sobre tiempos (cambio de formato, exportación) se guarda también en el registro de la app
+  win.webContents.on('console-message', (e, level, message) => { try { if (typeof message === 'string' && /^\[(tiempos|exportar)\]/.test(message)) log(message.slice(0, 2500)); } catch {} });
   // enlaces externos: en el navegador normal
   win.webContents.setWindowOpenHandler(({ url }) => { if (/^https?:/.test(url)) { shell.openExternal(url); return { action: 'deny' }; } return { action: 'allow' }; });
   // F5 / Ctrl+F5 recargan; F12 abre las herramientas por si hay que mirar un fallo
@@ -83,9 +167,80 @@ function createWindow() {
   });
 }
 
-app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
+/* ---------- Radar: buscar en TikTok lo que está petando ----------
+   Una ventana escondida con su propia sesión de TikTok (la cuenta que pongas, aparte de todo lo demás). Abre la búsqueda,
+   el hashtag o la cuenta, baja un poco la página como harías tú y lee lo que TikTok le manda a la propia página.
+   Si TikTok pide iniciar sesión o un captcha, Cortex enseña la ventana para que lo hagas tú. */
+let rw = null, rwQueue = Promise.resolve();
+const wait = ms => new Promise(r => setTimeout(r, ms));
+const TT = process.env.CORTEX_TT_BASE || 'https://www.tiktok.com';   // para probarlo sin TikTok
+function radarWin() {
+  if (rw && !rw.isDestroyed()) return rw;
+  const ses = session.fromPartition('persist:tiktok');
+  try { ses.setUserAgent(ses.getUserAgent().replace(/\s?Electron\/\S+/, '').replace(/\s?cortex\/\S+/i, '')); } catch {}
+  rw = new BrowserWindow({ show: false, width: 1280, height: 900, title: 'TikTok · Cortex', autoHideMenuBar: true, icon: path.join(__dirname, 'icon.png'),
+    webPreferences: { partition: 'persist:tiktok', backgroundThrottling: false, contextIsolation: true, sandbox: true } });
+  rw.webContents.setAudioMuted(true);
+  rw.on('close', e => { if (!quitting && win && !win.isDestroyed()) { e.preventDefault(); rw.hide(); rw.webContents.setAudioMuted(true); } });
+  rw.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  return rw;
+}
+function ttCollect(o, out, d = 0) {
+  if (!o || d > 14 || typeof o !== 'object') return;
+  if (Array.isArray(o)) { for (const x of o) ttCollect(x, out, d + 1); return; }
+  if (o.id && o.createTime && o.author && (o.stats || o.statsV2)) out.set(String(o.id), o);
+  for (const k in o) { const v = o[k]; if (v && typeof v === 'object') ttCollect(v, out, d + 1); }
+}
+function ttNorm(o) {
+  const st = Object.assign({}, o.stats || {}, o.statsV2 || {}), n = x => +String(x == null ? 0 : x).replace(/\D/g, '') || 0;
+  const a = o.author || {}, uid = typeof a === 'string' ? a : (a.uniqueId || o.authorId || ''), v = o.video || {};
+  return { id: String(o.id), url: `https://www.tiktok.com/@${uid}/video/${o.id}`, acc: uid, name: (a.nickname || uid), desc: String(o.desc || '').slice(0, 300), ts: +o.createTime || 0,
+    views: n(st.playCount), likes: n(st.diggCount), comments: n(st.commentCount), shares: n(st.shareCount), dur: +v.duration || 0, thumb: v.cover || v.originCover || v.dynamicCover || '', src: 'tiktok' };
+}
+async function radarRun(q) {
+  const w = radarWin(), wc = w.webContents, items = new Map(), reqs = new Set();
+  const term = String(q.q || '').trim().replace(/^[#@]/, '');
+  const url = q.kind === 'tag' ? `${TT}/tag/${encodeURIComponent(term)}` : q.kind === 'user' ? `${TT}/@${encodeURIComponent(term)}` : `${TT}/search/video?q=${encodeURIComponent(term)}`;
+  const onMsg = async (ev, method, p) => {
+    try {
+      if (method === 'Network.responseReceived' && /\/api\/(search|challenge|post|recommend|creator|user)\//.test(p.response.url)) reqs.add(p.requestId);
+      if (method === 'Network.loadingFinished' && reqs.has(p.requestId)) {
+        reqs.delete(p.requestId);
+        const r = await wc.debugger.sendCommand('Network.getResponseBody', { requestId: p.requestId });
+        ttCollect(JSON.parse(r.base64Encoded ? Buffer.from(r.body, 'base64').toString('utf8') : r.body), items);
+      }
+    } catch {}
+  };
+  try {
+    if (!wc.getURL()) await wc.loadURL('about:blank').catch(() => {});
+    try { if (!wc.debugger.isAttached()) wc.debugger.attach('1.3'); await Promise.race([wc.debugger.sendCommand('Network.enable'), wait(4000)]); } catch (e) { log('radar: ' + e.message); }
+    wc.debugger.on('message', onMsg);
+    await wc.loadURL(url);
+    await wait(4000);
+    try { const ssr = await wc.executeJavaScript(`(()=>{const s=document.querySelector('#__UNIVERSAL_DATA_FOR_REHYDRATION__,#SIGI_STATE');return s?s.textContent:''})()`); if (ssr) ttCollect(JSON.parse(ssr), items); } catch {}
+    // bajar la página como una persona hasta tener bastantes vídeos (o hasta que no salgan más)
+    let still = 0;
+    for (let i = 0; i < Math.min(q.scrolls || 8, 20) && items.size < Math.min(q.max || 120, 300) && still < 3; i++) {
+      const before = items.size;
+      await wc.executeJavaScript('window.scrollBy(0, document.documentElement.scrollHeight)').catch(() => {}); await wait(1700 + Math.random() * 1000);
+      still = items.size === before ? still + 1 : 0;
+    }
+    await wait(800);
+    const st = await wc.executeJavaScript(`(()=>{const t=(document.body&&document.body.innerText)||'';return {captcha:!!document.querySelector('[id*="captcha" i],[class*="captcha" i]'),login:/iniciar sesi[oó]n|inicia sesi[oó]n|log in to|sign up/i.test(t)}})()`).catch(() => ({}));
+    const list = [...items.values()].map(ttNorm);
+    log('radar', q.kind, term, list.length, 'vídeos');
+    return { ok: true, items: list, captcha: !list.length && !!st.captcha, login: !list.length && !!st.login };
+  } catch (e) { log('radar fallo: ' + e.message); return { ok: false, error: e.message }; }
+  finally { try { wc.debugger.removeListener('message', onMsg); } catch {} }
+}
+
+app.on('second-instance', () => {
+  try { fs.writeFileSync(PING, String(Date.now())); } catch {}
+  try { if (win && !win.isDestroyed()) { if (win.isMinimized()) win.restore(); win.focus(); } else if (app.isReady()) createWindow(); } catch (e) { log('second-instance: ' + e.message); }
+});
 
 app.whenReady().then(() => {
+  if (SECOND) return;
   // permisos: cámara/micro, carpetas, portapapeles… todo permitido (es tu propia app)
   session.defaultSession.setPermissionRequestHandler((wc, perm, cb) => cb(true));
   session.defaultSession.setPermissionCheckHandler(() => true);
@@ -100,6 +255,8 @@ app.whenReady().then(() => {
   ipcMain.handle('cx:info', () => ({ version: app.getVersion(), grabador: !!grab, carpeta: GRAB }));
   // solo abre Descargas o la carpeta del grabador (antes abría cualquier ruta, también un programa)
   ipcMain.handle('cx:openFolder', (e, p) => shell.openPath(p === 'descargas' ? app.getPath('downloads') : GRAB));
+  ipcMain.handle('cx:radar', (e, q) => (rwQueue = rwQueue.then(() => radarRun(q || {}), () => radarRun(q || {}))));
+  ipcMain.handle('cx:radarShow', (e, u) => { const w = radarWin(); if (u && /^https:\/\/(www\.)?tiktok\.com\//.test(u)) w.loadURL(u); w.webContents.setAudioMuted(false); w.show(); w.focus(); return true; });
   createWindow();
   startGrabador();
   setTimeout(checkUpdates, 20000); setInterval(checkUpdates, 30 * 60000);
@@ -140,17 +297,17 @@ async function checkUpdates() {
     if (pendingGrab && grab && !recordingNow()) { pendingGrab = false; log('reinicio el grabador para usar la versión nueva'); stopGrabador(); setTimeout(startGrabador, 3000); }
     const v = JSON.parse((await getUpd('version.json')).toString('utf8'));
     // Cortex
-    const hp = path.join(GRAB, 'Clipzi.html'); let cur = ''; try { cur = fs.readFileSync(hp, 'utf8'); } catch {}
+    const hp = path.join(GRAB, 'Cortex.html'); let cur = ''; try { cur = fs.readFileSync(hp, 'utf8'); } catch {}
     if (v.html && v.html.build > buildOf(cur)) {
-      const b = await getUpd('Clipzi.html'), t = b.toString('utf8');
+      const b = await getUpd('Cortex.html'), t = b.toString('utf8');
       if (sha(b) !== v.html.sha256 || buildOf(t) !== v.html.build || !t.includes('</html>')) throw new Error('Cortex nuevo llegó incompleto');
       replaceFile(hp, b); log('Cortex actualizado a', v.html.build);
       if (win) win.webContents.send('cx:update', { que: 'cortex', build: v.html.build });
     }
     // grabador
-    const gp = path.join(GRAB, 'clipzi_grabador.py'); let gcur = ''; try { gcur = fs.readFileSync(gp, 'utf8'); } catch {}
+    const gp = path.join(GRAB, 'cortex_grabador.py'); let gcur = ''; try { gcur = fs.readFileSync(gp, 'utf8'); } catch {}
     if (v.grabador && v.grabador.version > grabVerOf(gcur)) {
-      const b = await getUpd('clipzi_grabador.py'), t = b.toString('utf8');
+      const b = await getUpd('cortex_grabador.py'), t = b.toString('utf8');
       if (sha(b) !== v.grabador.sha256 || grabVerOf(t) !== v.grabador.version) throw new Error('grabador nuevo llegó incompleto');
       replaceFile(gp, b); log('grabador actualizado a la versión', v.grabador.version);
       if (grab) { if (recordingNow()) pendingGrab = true; else { stopGrabador(); setTimeout(startGrabador, 3000); } }
@@ -159,4 +316,4 @@ async function checkUpdates() {
 }
 
 app.on('before-quit', () => { quitting = true; stopGrabador(); });
-app.on('window-all-closed', () => app.quit());
+app.on('window-all-closed', () => { if (!SECOND) app.quit(); });

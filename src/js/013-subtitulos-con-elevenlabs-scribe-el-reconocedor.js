@@ -1,6 +1,6 @@
 /* ---------- subtítulos con ElevenLabs Scribe: el reconocedor en internet (en la web, por el servidor; en el PC, con tu clave) ---------- */
 const elWeb = () => typeof CORTEX_PROXY !== 'undefined' && !!CORTEX_PROXY;
-const getElKey = () => { try { return (localStorage.getItem('clipzi-eleven') || '').trim(); } catch { return ''; } };
+const getElKey = () => { try { return (localStorage.getItem('cortex-eleven') || '').trim(); } catch { return ''; } };
 let elOff = 0;   // si el servidor no lo tiene o falla la conexión, no se vuelve a probar en un rato
 const elReady = () => Date.now() - elOff > 10 * 60e3 && (elWeb() || !!getElKey());
 function wav16k(a) {
@@ -35,7 +35,7 @@ async function elevenWords(audio, a0, lang) {
   for (const w of (j.words || [])) { if (w.type && w.type !== 'word') continue; const t = String(w.text || '').trim(); if (!t || w.start == null) continue; out.push({ text: t, start: +w.start + a0, end: +(w.end != null ? w.end : w.start + 0.3) + a0 }); }
   return out;
 }
-setTimeout(() => { const k = $('elKey'); if (!k) return; if (elWeb()) { $('elKeyW').hidden = $('elKeyH').hidden = true; return; } k.value = getElKey(); k.addEventListener('input', () => { try { localStorage.setItem('clipzi-eleven', k.value.trim()); } catch {} elOff = 0; }); }, 0);
+setTimeout(() => { const k = $('elKey'); if (!k) return; if (elWeb()) { $('elKeyW').hidden = $('elKeyH').hidden = true; return; } k.value = getElKey(); k.addEventListener('input', () => { try { localStorage.setItem('cortex-eleven', k.value.trim()); } catch {} elOff = 0; }); }, 0);
 async function doTranscribe(onMsg) {
   if (!file) return false;
   const say = (m, k) => { setStatus($('tStatus'), m, k); if (onMsg) onMsg(m, k); };

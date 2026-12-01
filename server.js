@@ -36,9 +36,9 @@ const APP_TOKEN = (process.env.CORTEX_APP_TOKEN || 'cortex-app-7f3c91d2a8').trim
 const appFiles = (() => {
   const dir = path.join(__dirname, 'app-files'), o = {};
   try {
-    const h = fs.readFileSync(path.join(dir, 'Clipzi.html')), g = fs.readFileSync(path.join(dir, 'clipzi_grabador.py'));
+    const h = fs.readFileSync(path.join(dir, 'Cortex.html')), g = fs.readFileSync(path.join(dir, 'cortex_grabador.py'));
     const sha = b => crypto.createHash('sha256').update(b).digest('hex');
-    o['Clipzi.html'] = h; o['clipzi_grabador.py'] = g;
+    o['Cortex.html'] = h; o['cortex_grabador.py'] = g;
     o['version.json'] = Buffer.from(JSON.stringify({
       html: { build: +((/<meta name="cortex-build" content="(\d+)"/.exec(h.toString('utf8')) || [])[1] || 0), sha256: sha(h), size: h.length },
       grabador: { version: +((/GRABADOR_VERSION = (\d+)/.exec(g.toString('utf8')) || [])[1] || 0), sha256: sha(g), size: g.length } }));

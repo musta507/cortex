@@ -1,7 +1,7 @@
 <script type="text/plain" id="grabBat">
 @echo off
 chcp 65001 >nul
-title Grabador de Clipzi
+title Grabador de Cortex
 cd /d "%~dp0"
 set "PY="
 py -3 --version >nul 2>&1 && set "PY=py -3"
@@ -26,7 +26,7 @@ rem IA de voz (para aislar la voz): se instala una sola vez
 %PY% -c "import onnxruntime" >nul 2>&1 || (echo  Instalando la IA de voz, solo esta vez... & %PY% -m pip install --quiet onnxruntime-directml >nul 2>&1 || %PY% -m pip install --quiet onnxruntime >nul 2>&1)
 
 if /i "%~1"=="prueba" goto prueba
-%PY% clipzi_grabador.py
+%PY% cortex_grabador.py
 pause
 exit /b
 
@@ -36,7 +36,7 @@ if "%~2"=="" (
   pause
   exit /b
 )
-%PY% clipzi_grabador.py --prueba "%~2"
+%PY% cortex_grabador.py --prueba "%~2"
 pause
 exit /b
 

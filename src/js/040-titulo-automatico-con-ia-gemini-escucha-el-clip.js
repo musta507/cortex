@@ -24,18 +24,18 @@ async function titleAudioB64() {
   titleAudio = { file: key, b64 }; return b64;
 }
 // streamers que ya has clipeado (para elegirlos con un clic)
-const getStreamers = () => { try { return JSON.parse(localStorage.getItem('clipzi-streamers:' + curClient) || '[]'); } catch { return []; } };
+const getStreamers = () => { try { return JSON.parse(localStorage.getItem('cortex-streamers:' + curClient) || '[]'); } catch { return []; } };
 function rememberStreamer(n) {
   n = (n || '').trim(); if (!n) return;
   const l = [n, ...getStreamers().filter(x => x.toLowerCase() !== n.toLowerCase())].slice(0, 20);
-  try { localStorage.setItem('clipzi-streamers:' + curClient, JSON.stringify(l)); } catch {}
+  try { localStorage.setItem('cortex-streamers:' + curClient, JSON.stringify(l)); } catch {}
   renderStreamers();
 }
 function renderStreamers() { $('streamerList').innerHTML = ''; for (const n of getStreamers()) { const o = document.createElement('option'); o.value = n; $('streamerList').append(o); } }
 renderStreamers();
 $('streamer').addEventListener('change', () => { rememberStreamer($('streamer').value); pushHistory(); });
-try { $('ctxSearch').checked = localStorage.getItem('clipzi-ctx') === '1'; } catch {}
-$('ctxSearch').addEventListener('change', () => { try { localStorage.setItem('clipzi-ctx', $('ctxSearch').checked ? '1' : '0'); } catch {} });
+try { $('ctxSearch').checked = localStorage.getItem('cortex-ctx') === '1'; } catch {}
+$('ctxSearch').addEventListener('change', () => { try { localStorage.setItem('cortex-ctx', $('ctxSearch').checked ? '1' : '0'); } catch {} });
 const titleIsDefault = () => { const t = $('title').value.trim(); return !t || t === DEFAULT_TITLE; };
 async function aiTitle(auto) {
   if (titleBusy) return;
@@ -99,7 +99,7 @@ Responde solo JSON: {"title": "...", "highlight": [n, ...], "emoji": "...", "str
   } finally { titleBusy = false; $('aiTitle').disabled = false; }
 }
 $('aiTitle').onclick = () => aiTitle(false);
-$('gemKey2').addEventListener('input', () => { const v = $('gemKey2').value.trim(); try { localStorage.setItem('clipzi-gemini', v); } catch {} $('gemKey').value = v; });
+$('gemKey2').addEventListener('input', () => { const v = $('gemKey2').value.trim(); try { localStorage.setItem('cortex-gemini', v); } catch {} $('gemKey').value = v; });
 $('gemKey').addEventListener('input', () => { $('gemKey2').value = $('gemKey').value.trim(); });
 $('gemKey2').value = getGemKey();
 $('titleKeyWrap').hidden = !!getGemKey();
