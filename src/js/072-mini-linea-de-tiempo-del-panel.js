@@ -14,21 +14,26 @@ const mtDirty = () => { MT.sig = ''; };
 const mtSay = t => { MT.say = { text: t, at: performance.now() }; mtDirty(); };
 // ondas del audio (100 por segundo), como la pista de CapCut
 async function mtWaveLoad() {
+  if (typeof isOff === 'function' && isOff('wave')) return;
   if (!file || (mtWave && mtWave.file === file) || file.size > 4e8) return; const f = file; mtWave = { file: f, p: null };
   try { const a = await decodeAudio16k(f), n = Math.floor(a.length / 160), p = new Float32Array(n); let mx = 1e-4; for (let i = 0; i < n; i++) { let m = 0; for (let j = i * 160; j < (i + 1) * 160; j++) { const v = Math.abs(a[j]); if (v > m) m = v; } p[i] = m; if (m > mx) mx = m; } for (let i = 0; i < n; i++) p[i] = Math.sqrt(p[i] / mx); if (mtWave.file === f) { mtWave.p = p; mtDirty(); } }
   catch (e) { console.warn('ondas', e); }
 }
 // fotogramas pequeños del clip para la pista de vídeo (primero uno de cada pocos, luego se rellena)
 async function mtFramesLoad() {
+  if (typeof isOff === 'function' && isOff('mtfr')) return;
   if (!file || (mtFr && mtFr.file === file)) return; const f = file, D = vid.duration || 0; if (!D || !vid.src) return;
   const n = Math.max(24, Math.min(240, Math.ceil(D * 3))); mtFr = { file: f, n, D, list: new Array(n).fill(null) };
   const tv = document.createElement('video'); tv.muted = true; tv.preload = 'auto'; tv.src = vid.src;
   try { await new Promise((res, rej) => { tv.onloadeddata = res; tv.onerror = rej; setTimeout(res, 4000); }); } catch { return; }
   const fw = 160, fh = Math.max(2, Math.round(fw * (tv.videoHeight || 9) / (tv.videoWidth || 16))), order = [], seen = new Set();
   for (const st of [16, 8, 4, 2, 1]) for (let i = 0; i < n; i += st) if (!seen.has(i)) { seen.add(i); order.push(i); }
+  await bgWait(true);
   for (const i of order) {
     if (file !== f || !mtFr || mtFr.file !== f) break;
     if (ezFrames && ezFrames.file === f && ezFrames.list.filter(Boolean).length > n) break;   // ya los ha hecho la pantalla de recortar
+    if (mtFr.list[i]) continue;   // ya lo dejó hecho la pasada del estudio del clip
+    await bgWait(); if (file !== f || !mtFr || mtFr.file !== f) break; if (mtFr.list[i]) continue;
     await tvSeek(tv, Math.min(D - 0.03, i * D / (n - 1)));
     try { const c = document.createElement('canvas'); c.width = fw; c.height = fh; c.getContext('2d').drawImage(tv, 0, 0, fw, fh); mtFr.list[i] = c; } catch {}
   }

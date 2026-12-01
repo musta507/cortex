@@ -20,6 +20,7 @@ function pxFrame(t) {
   return c;
 }
 async function pxBuild() {
+  if (typeof isOff === 'function' && isOff('px')) return;
   const f = file;
   if (!f || PX.busy || exporting || (PX.file === f && PX.ready)) return;
   if (!('VideoEncoder' in window) || !('VideoDecoder' in window) || typeof OffscreenCanvas === 'undefined') return;

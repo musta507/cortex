@@ -160,21 +160,27 @@ function tAtClient(clientX) { const r = $('tlInner').getBoundingClientRect(); re
 async function buildThumbs() {
   if (!file || thumbsFor === file) return;
   const my = file; thumbsFor = file; thumbs = [];
-  const tv = document.createElement('video'); tv.muted = true; tv.preload = 'auto'; tv.src = vid.src;
-  await new Promise(r => { tv.onloadeddata = r; tv.onerror = r; });
-  const d = tv.duration || vid.duration || 1, [r0, r1] = srcRange();
-  thumbT0 = r0; thumbStep = Math.max(0.5, ((r1 - r0) || d) / 160);
-  const n = Math.ceil(((r1 - r0) || d) / thumbStep);
+  // la rejilla se fija ya (con lo que se sabe del vídeo abierto): así la pasada que estudia el clip puede ir dejando miniaturas
+  // sin que haya que saltar por el vídeo una a una (cada salto frena todo lo demás, sobre todo una exportación)
+  const grid = d => { const [r0, r1] = srcRange(); thumbT0 = r0; thumbStep = Math.max(0.5, ((r1 - r0) || d) / 160); return [r0, r1, Math.ceil(((r1 - r0) || d) / thumbStep)]; };
+  if (vid.duration > 0) grid(vid.duration);
+  if (typeof bgWait === 'function') { await bgWait(true); if (thumbsFor !== my) return; drawTlCanvas(); }
+  let tv = null, d = vid.duration || 1, [r0, r1, n] = grid(d);
   for (let i = 0; i < n; i++) {
-    if (thumbsFor !== my) return;
+    if (thumbsFor !== my) break;
+    if (thumbs[i]) continue;
+    if (typeof bgWait === 'function') { await bgWait(); if (thumbsFor !== my) break; if (thumbs[i]) continue; }
+    if (!tv) { tv = document.createElement('video'); tv.muted = true; tv.preload = 'auto'; tv.src = vid.src; await new Promise(r => { tv.onloadeddata = r; tv.onerror = r; }); if (thumbsFor !== my) break; d = tv.duration || d; }
     tv.currentTime = Math.min(d - 0.05, r0 + (i + 0.5) * thumbStep);
     await new Promise(r => { tv.onseeked = r; setTimeout(r, 800); });
+    if (thumbsFor !== my) break;
     const c = document.createElement('canvas'); c.height = 52; c.width = Math.round(52 * (tv.videoWidth || 16) / (tv.videoHeight || 9));
     try { c.getContext('2d').drawImage(tv, 0, 0, c.width, c.height); } catch {}
     thumbs[i] = c;
     if (i % 6 === 5) drawTlCanvas();
   }
-  drawTlCanvas();
+  if (tv) { try { tv.removeAttribute('src'); tv.load(); } catch {} }   // soltar el lector de vídeo: no hace falta más
+  if (thumbsFor === my) drawTlCanvas();
 }
 
 /* regla y miniaturas: se dibujan solo en la parte visible (rápido con cualquier zoom) */

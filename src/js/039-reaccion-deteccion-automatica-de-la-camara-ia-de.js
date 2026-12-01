@@ -37,6 +37,7 @@ async function loadFaceApi0() {
 // para que un fallo sea un fallo (y no una espera eterna), con un tope de tiempo por si acaso
 let faceMs = 0, faceN = 0;   // lo que tarda cada mirada en este ordenador (media; la primera no cuenta: es la de arranque)
 function faceDet(input, opt) {
+  if (typeof isOff === 'function' && isOff('face')) return Promise.resolve([]);
   return new Promise((ok, no) => {
     const t0 = performance.now(), t = setTimeout(() => no(new Error('la búsqueda de caras no contesta')), 30000);
     const fin = f => v => { clearTimeout(t); if (faceN++ > 0) faceMs = faceMs ? faceMs * 0.8 + (performance.now() - t0) * 0.2 : performance.now() - t0; f(v); };

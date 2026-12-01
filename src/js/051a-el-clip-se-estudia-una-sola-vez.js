@@ -8,6 +8,7 @@ const scanKey = () => loaded && vid.src ? vid.src + '|' + srcRange().map(x => x.
 const scanBusy = () => scanFg > 0 || performance.now() - scanFgT < 200;   // ¿hay alguien esperando algo pedido a mano?
 function scanGet() { const k = scanKey(); return k && clipScan && clipScan.key === k && !clipScan.dead ? clipScan : null; }
 function scanStart() {
+  if (typeof isOff === 'function' && isOff('scan')) return null;
   const k = scanKey(); if (!k) return null;
   if (clipScan && clipScan.key === k && !clipScan.dead) return clipScan;
   const [a, b] = srcRange(); if (!(b - a > 0.3) || b - a > SCAN_MAX || exporting) return null;
@@ -27,6 +28,30 @@ async function scanFrames(S) {
   const one = async idx => { const tv = await openTv(); try { for (const i of idx) { if (S.dead) return; await tvSeek(tv, FT[i]); if (S.dead) return; S.frames[i] = grabFrame(tv); } } finally { try { tv.removeAttribute('src'); tv.load(); } catch {} tv.remove(); } };
   await Promise.all([one([0, 3]), one([2, 5]), one([4, 1])]);
   return S.frames.every(Boolean);
+}
+// de paso, la misma pasada deja hechas las miniaturas de la línea de tiempo y las de recortar (antes cada una saltaba por su cuenta
+// a cientos de puntos del vídeo durante medio minuto, y eso frenaba todo lo demás: el estudio y, sobre todo, exportar)
+function thumbFill(tv, mt) {
+  try {
+    for (const [F, fw] of [[typeof mtFr !== 'undefined' ? mtFr : null, 160], [typeof ezFrames !== 'undefined' ? ezFrames : null, 256]]) {
+      if (!F || F.file !== file || !F.list || !F.D) continue;
+      const i = Math.round(mt * (F.n - 1) / F.D); if (i < 0 || i >= F.n || F.list[i]) continue;
+      const c = document.createElement('canvas'); c.width = fw; c.height = Math.max(2, Math.round(fw * (tv.videoHeight || 9) / (tv.videoWidth || 16))); c.getContext('2d').drawImage(tv, 0, 0, c.width, c.height); F.list[i] = c;
+    }
+    // y las de la línea de tiempo de abajo
+    if (typeof thumbsFor !== 'undefined' && thumbsFor === file && thumbStep > 0) {
+      const i = Math.floor((mt - thumbT0) / thumbStep);
+      if (i >= 0 && i < 400 && !thumbs[i] && Math.abs(mt - (thumbT0 + (i + 0.5) * thumbStep)) < thumbStep * 0.45) {
+        const c = document.createElement('canvas'); c.height = 52; c.width = Math.round(52 * (tv.videoWidth || 16) / (tv.videoHeight || 9)); c.getContext('2d').drawImage(tv, 0, 0, c.width, c.height); thumbs[i] = c;
+        if (i % 8 === 7) try { drawTlCanvas(); } catch {}
+      }
+    }
+  } catch {}
+}
+// lo que es «de adorno» (miniaturas…) espera mientras haya algo importante en marcha: una exportación, un formato pedido a mano o el estudio del clip
+async function bgWait(first) {
+  if (first) for (let k = 0; k < 8; k++) { if (clipScan || !loaded) break; const [a, b] = srcRange(); if (b - a > SCAN_AUTO_MAX) break; await sleep(250); }   // un momento para que arranque el estudio (si toca)
+  while (exporting || scanBusy() || (clipScan && !clipScan.dead && clipScan.ms == null)) await sleep(250);
 }
 // la pasada: el vídeo se reproduce sin sonido lo más deprisa que da el ordenador y se va tomando nota
 // (cambios de imagen para los cortes de escena y una muestra pequeña cada poco para seguir la cara)
@@ -54,11 +79,14 @@ async function scanPass(S) {
           if (exporting) { scanDrop(S); return end(); }
           if (mt - last >= step) { last = mt; S.ts.push(mt); S.sg.push(frameSig(tv)); }
           if (mt >= nextTk && mt <= b + 0.05) { const c = document.createElement('canvas'); c.width = tw; c.height = th; c.getContext('2d').drawImage(tv, 0, 0, tw, th); S.tk.push({ t: mt, c }); nextTk = Math.max(nextTk + trStep, mt + trStep * 0.5); }
+          thumbFill(tv, mt);
           if (mt >= b - 0.04) return end();
           if (!tv.ended && !tv.paused) tv.requestVideoFrameCallback(cb); else end();
         };
         tv.requestVideoFrameCallback(cb); tv.onended = end;
-        try { tv.playbackRate = rate; } catch { tv.playbackRate = Math.min(8, rate); }
+        // arranca a velocidad normal y acelera al llegar el primer fotograma: si saliera ya acelerado, lo que tarda en arrancar
+        // el reproductor (medio segundo) serían varios segundos de clip sin mirar
+        tv.playbackRate = 1; tv.requestVideoFrameCallback(() => { try { tv.playbackRate = rate; } catch { tv.playbackRate = Math.min(8, rate); } });
         tv.play().catch(end);
         setTimeout(end, D / rate * 1000 * 4 + 6000);   // por si el ordenador no llega
       });
@@ -140,7 +168,7 @@ setInterval(() => {
   try {
     if (!loaded || exporting || document.hidden || ptrDown) return;   // mientras arrastras (por ejemplo, recortando el trozo) no se empieza nada
     const k = scanKey(); if (!k) return;
-    if (k !== scanSeen) { scanSeen = k; scanSeenT = performance.now(); return; }
+    if (k !== scanSeen) { if (k.split('|')[0] !== scanSeen.split('|')[0]) window.__loadedAt = performance.now(); scanSeen = k; scanSeenT = performance.now(); return; }
     if (clipScan && clipScan.key === k && !clipScan.dead) return;
     const [a, b] = srcRange(); if (b - a > SCAN_AUTO_MAX || performance.now() - scanSeenT < 900) return;
     scanStart();

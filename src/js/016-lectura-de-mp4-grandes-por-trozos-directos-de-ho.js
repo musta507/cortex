@@ -185,14 +185,17 @@ const expWait = (p, ms, what, extra) => { let t; p = Promise.resolve(p); p.catch
   return Promise.race([p, new Promise((_, rej) => { t = setTimeout(() => rej(expStall(what, extra)), ms); })]).finally(() => clearTimeout(t)); };
 const expShut = o => { try { if (o && o.state !== 'closed') o.close(); } catch {} };
 // esperar a que el compresor vaya al día; si deja de avanzar 12 s, error (antes se quedaba esperando sin fin)
+// esperar a que el compresor tenga hueco. Se espera a SU aviso («dequeue»), no mirando el reloj: en Windows un «espera 2 ms»
+// puede durar 16 ms, y con eso la exportación se quedaba clavada en 30 fotogramas por segundo en cuanto el compresor iba justo
 async function encDrain(ve, max, what) {
-  let last = ve.encodeQueueSize, t0 = performance.now(), n = 0;
-  while (ve.state === 'configured' && ve.encodeQueueSize > max) {
-    if (++n < 300) await tick(); else await sleep(2);
-    const z = ve.encodeQueueSize;
-    if (z < last) { last = z; t0 = performance.now(); n = 0; }
-    else if (performance.now() - t0 > 12000) throw expStall(what || 'comprimir el vídeo', { enc: true });
-  }
+  if (ve.state !== 'configured' || ve.encodeQueueSize <= max) return;
+  await new Promise((res, rej) => {
+    let last = ve.encodeQueueSize, t0 = performance.now(), fin = false, iv = 0;
+    const done = (f, v) => { if (fin) return; fin = true; ve.removeEventListener('dequeue', on); clearInterval(iv); f(v); };
+    const on = () => { const z = ve.encodeQueueSize; if (ve.state !== 'configured' || z <= max) return done(res); if (z < last) { last = z; t0 = performance.now(); } };
+    ve.addEventListener('dequeue', on);
+    iv = setInterval(() => { on(); if (!fin && performance.now() - t0 > 12000) done(rej, expStall(what || 'comprimir el vídeo', { enc: true })); }, 250);   // por si se queda parado o se cierra
+  });
 }
 // registro de exportaciones en la carpeta del grabador (exportaciones.jsonl): cuánto tardó cada una y en qué se fue el tiempo
 async function expLogSave(ev) {

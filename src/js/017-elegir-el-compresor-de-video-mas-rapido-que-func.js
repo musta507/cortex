@@ -2,7 +2,7 @@
    Antes se elegía por lo que el navegador decía soportar; si la tarjeta gráfica luego se atascaba, cada exportación pagaba la espera
    y acababa en un método lento. Ahora cada compresor se prueba una vez (menos de un segundo), se mide su velocidad y se recuerda:
    se usa el más rápido que funciona, y el que falle una vez no se vuelve a intentar en dos semanas. */
-const ENC_KEY = 'cortex-encProbe1';
+const ENC_KEY = 'cortex-encProbe2';   // (2: las medidas de la 1 eran falsas, se repiten)
 const encMem = () => { try { return JSON.parse(localStorage.getItem(ENC_KEY) || '{}'); } catch { return {}; } };
 const encKey = cfg => [cfg.codec, cfg.hardwareAcceleration || 'auto', cfg.width + 'x' + cfg.height, window.cortexApp ? 'app' : 'web'].join('|');
 function encNote(cfg, v) { try { const m = encMem(); m[encKey(cfg)] = { ...v, at: Date.now() }; localStorage.setItem(ENC_KEY, JSON.stringify(m)); } catch {} }
@@ -18,7 +18,7 @@ async function encProbe(cfg) {
       x.fillStyle = '#fff'; x.fillRect((i * 37) % (c.width - 320), (i * 53) % (c.height - 320), 320, 320); x.fillStyle = '#000'; x.font = '700 90px sans-serif'; x.fillText('prueba ' + i, 60, 200 + i * 30);
       if (i === 10) tA = performance.now();   // los primeros fotogramas son el arranque: no cuentan para la velocidad
       const f = new VideoFrame(c, { timestamp: i * 33333, duration: 33333 }); ve.encode(f, { keyFrame: i === 0 }); f.close();
-      const w0 = performance.now(); while (ve.state === 'configured' && ve.encodeQueueSize > 3) { await sleep(1); if (performance.now() - w0 > 3500) throw new Error('se queda parado'); }
+      await expWait(encDrain(ve, 3, 'probar el compresor'), 3500, 'probar el compresor');   // (antes se esperaba mirando el reloj y la velocidad medida salía falsa: 22 fps en una tarjeta que da más de 200)
       if (err) throw err;
     }
     await expWait(ve.flush(), 4000, 'probar el compresor'); if (err) throw err;
@@ -159,6 +159,7 @@ const ovAB = { on: false, t: [0, 0], c: [0, 0], last: 0 };
 let expWarmFor = null;
 async function expWarm() {
   try {
+    if (typeof isOff === 'function' && isOff('warm')) return;
     if (!loaded || exporting || !file || !('VideoEncoder' in window)) return;
     loadScript(MUXER_URL, 'Mp4Muxer').catch(() => {});
     const M = await movieIndex(file); if (!M.vs.length || exporting) return;
@@ -181,21 +182,23 @@ async function exportFast(onProg, onStatus) {
   const PF = { t0: performance.now(), pre: {}, tl: [], loop0: 0, prep: 0, audio: 0, draw: 0, enc: 0, waitEnc: 0, waitDec: 0, end: 0, n: 0 }; let pt = PF.t0;   // en qué se va el tiempo
   // todo lo que no depende de lo demás arranca a la vez (antes iba una cosa detrás de otra)
   const mark = k => { PF.pre[k] = Math.round(performance.now() - PF.t0); };
-  const SG = exportSegs(), dur = SG.reduce((a, g) => a + g.e - g.s, 0);
+  const EX = window.EXD || {};   // ganchos del banco de pruebas (normalmente vacío)
+  let SG = exportSegs(); if (EX.secs && SG.length) SG = [{ s: SG[0].s, e: Math.min(SG[0].e, SG[0].s + EX.secs) }];
+  const dur = SG.reduce((a, g) => a + g.e - g.s, 0);
   // el audio se mezcla A LA VEZ que se exporta el vídeo
-  const mixP = expWait(renderMix(dur), 180000, 'mezclar el audio', { expFatal: true }); mixP.catch(() => {}); mixP.then(() => mark('mezcla'));
+  const mixP = expWait(EX.noMix ? new OfflineAudioContext(2, Math.max(1, Math.ceil(dur * 48000)), 48000).startRendering() : renderMix(dur), 180000, 'mezclar el audio', { expFatal: true }); mixP.catch(() => {}); mixP.then(() => mark('mezcla'));
   const aencP = pickAudioEncoder(); aencP.catch(() => {});
   const libP = loadScript(MUXER_URL, 'Mp4Muxer'); libP.catch(() => {});
   const M = await expWait(movieIndex(file), 60000, 'leer el archivo'); mark('indice');
   const samples = M.vs, vt = M.vt; let config = M.vcfg;
   if (!samples.length || !config) throw new Error('sin fotogramas');
   if (!(await VideoDecoder.isConfigSupported(config)).supported) throw new Error('códec no soportado: ' + config.codec);
-  if (decNoHw) { const soft = { ...config, hardwareAcceleration: 'prefer-software' }; try { if ((await VideoDecoder.isConfigSupported(soft)).supported) config = soft; } catch {} }
+  if (decNoHw || EX.decSw) { const soft = { ...config, hardwareAcceleration: 'prefer-software' }; try { if ((await VideoDecoder.isConfigSupported(soft)).supported) config = soft; } catch {} }
 
   const srcD = vid.duration || (vt.duration / vt.timescale);
   const srcFps = samples.length / srcD; demuxFps = srcFps;
   const fps = fps30() ? Math.min(30, Math.round(srcFps)) : Math.min(60, Math.round(srcFps));
-  const venc = await pickVideoEncoder(fps, expBitrate(), expFast()); mark('compresor');
+  const venc = EX.venc ? EX.venc(fps) : await pickVideoEncoder(fps, expBitrate(), expFast()); mark('compresor');
   if (!venc) throw new Error('sin codificador de vídeo');
 
   expLastVenc = venc;
@@ -261,12 +264,12 @@ async function exportFast(onProg, onStatus) {
         nextT = Math.max(nextT + fdur, T + fdur * 0.5);
         const p0 = performance.now();
         if (rx) rxFrame = await rx.get(T);
-        draw(t, true, f, T); f.close();
+        if (EX.draw) EX.draw(t, f, T); else draw(t, true, f, T); f.close();
         const p1 = performance.now();
-        const vf = new VideoFrame(cv, { timestamp: Math.round(T * 1e6), duration: Math.round(fdur * 1e6), alpha: 'discard' });   // el fotograma es opaco: sin canal de transparencia va por el camino corto
-        EXS.tick(idx); ve.encode(vf, encOpts(venc, idx % (fps * 2) === 0)); vf.close(); idx++;
+        const vf = EX.frame ? EX.frame(Math.round(T * 1e6), Math.round(fdur * 1e6)) : new VideoFrame(cv, { timestamp: Math.round(T * 1e6), duration: Math.round(fdur * 1e6), alpha: 'discard' });   // el fotograma es opaco: sin canal de transparencia va por el camino corto
+        if (!EX.noStill) EXS.tick(idx); ve.encode(vf, encOpts(venc, idx % (fps * 2) === 0)); vf.close(); idx++;
         const p2 = performance.now();
-        await encDrain(ve, 10, 'comprimir el vídeo');
+        await encDrain(ve, EX.depth || 10, 'comprimir el vídeo');
         PF.draw += p1 - p0; PF.enc += p2 - p1; PF.waitEnc += performance.now() - p2; PF.n++;
         if (vErr) throw encErr(vErr);
         abStep(); { const k = Math.floor((performance.now() - PF.loop0) / 1000); PF.tl[k] = (PF.tl[k] || 0) + 1; }   // fotogramas hechos en cada segundo: se ve si arranca lento o va parejo
@@ -288,7 +291,7 @@ async function exportFast(onProg, onStatus) {
   onStatus('Terminando el audio…');
   await audP;
   PF.audio = performance.now() - pt; PF.total = performance.now() - PF.t0; PF.ov = [OV.made, OV.used]; PF.src = `${config.codec} ${config.codedWidth}x${config.codedHeight} ${srcFps.toFixed(1)}fps → ${W}x${H} ${fps}fps ${Math.round(expBitrate() / 1e6)}Mb`; PF.hw = !!venc.hw; PF.codec = venc.cfg.codec; PF.probe = venc.probe || 0; window.__expProf = PF;
-  if (EXS.frozen()) throw Object.assign(new Error('la imagen salió congelada'), { dec: true });   // se repite leyendo el vídeo sin la tarjeta gráfica y, si sigue igual, con otro método
+  if (!EX.noFreeze && EXS.frozen()) throw Object.assign(new Error('la imagen salió congelada'), { dec: true });   // se repite leyendo el vídeo sin la tarjeta gráfica y, si sigue igual, con otro método
   { const f0 = performance.now(); muxer.finalize(); try { mp4Check(muxer.target.buffer, muxer); } catch (e) { throw encErr(e); } PF.fin = performance.now() - f0; PF.total = performance.now() - PF.t0; }
   return { blob: new Blob([muxer.target.buffer], { type: 'video/mp4' }), ext: 'mp4', fps, codec: venc.mux, mode: venc.hw ? 'rápida con tarjeta gráfica' : 'rápida', dur };
   } finally { ovOn = false; shut = true; poke(); for (const f of q) { try { f.close(); } catch {} } q.length = 0; expShut(ve); expShut(dec); rxFrame = null; if (rx) rx.close(); }   // siempre se sueltan el compresor y el lector (si no, la exportación siguiente se quedaba sin ellos)

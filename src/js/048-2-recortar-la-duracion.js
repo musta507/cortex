@@ -31,8 +31,11 @@ async function ezMakeThumbs() {
   const sc = $('ezScrub'); sc.width = fw; sc.height = fh;
   const order = [], seen = new Set();
   for (const st of [16, 8, 4, 2, 1]) for (let i = 0; i < fn; i += st) if (!seen.has(i)) { seen.add(i); order.push(i); }
+  await bgWait(true);
   for (const i of order) {
     if (ezThumbsFor !== file || ezFrames.file !== file) break;
+    if (ezFrames.list[i]) continue;   // ya lo dejó hecho la pasada del estudio del clip
+    await bgWait(); if (ezThumbsFor !== file || ezFrames.file !== file) break; if (ezFrames.list[i]) continue;
     await tvSeek(tv, Math.min(D - 0.03, i * D / (fn - 1)));
     try { const c = document.createElement('canvas'); c.width = fw; c.height = fh; c.getContext('2d').drawImage(tv, 0, 0, fw, fh); ezFrames.list[i] = c; } catch {}
   }

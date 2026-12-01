@@ -215,6 +215,18 @@ const exportBlob = p => p.evaluate(async () => {
       check('al exportar, la capa de título y subtítulos da la misma imagen y se reutiliza entre fotogramas', r.caps > 3 && r.peor <= 12 && r.capas < r.n * 0.6 && r.capas >= 3, r);
       const e = await p.evaluate(async () => { localStorage.removeItem(OV_KEY); const o = await doExport(); const P = window.__expProf || {}; ovPrefSet('capa', [2, 1]); const o2 = await doExport(); const P2 = window.__expProf || {}; return { ok: !!o && !!o2, n: P.n, modo: P.capaModo, capa: P.ov, modo2: P2.capaModo, capa2: P2.ov, audio: P.audEnc > 0, apagada: ovOn === false }; });
       check('exporta con el audio a la vez; la capa se prueba sola y luego se usa la forma más rápida de ese ordenador', e.ok && e.n > 100 && e.capa[1] > 20 && e.capa[1] < e.n && e.modo2 === 'capa' && e.capa2[1] === e.n && e.capa2[0] < e.n && e.audio && e.apagada, e);
+      // las miniaturas de la línea de tiempo se sacaban saltando por un vídeo oculto, también durante una exportación: en el PC de
+      // Mustapha eso dejaba la exportación a 30 fotogramas por segundo (en vez de 130) los primeros 12 s tras abrir un clip
+      const th = await p.evaluate(async () => {
+        const MP = HTMLMediaElement.prototype, ct = Object.getOwnPropertyDescriptor(MP, 'currentTime'); let seeks = 0;
+        Object.defineProperty(MP, 'currentTime', { get: ct.get, set(v) { if (/buildThumbs/.test(new Error().stack || '')) seeks++; ct.set.call(this, v); }, configurable: true });
+        try {
+          thumbs = []; thumbsFor = null; exporting = true; buildThumbs(); await sleep(1500); const during = seeks, antes = thumbs.filter(Boolean).length;
+          exporting = false; const t0 = performance.now(); while (performance.now() - t0 < 20000 && thumbs.filter(Boolean).length < 3) await sleep(200);
+          return { during, antes, hechas: thumbs.filter(Boolean).length };
+        } finally { Object.defineProperty(MP, 'currentTime', ct); exporting = false; }
+      });
+      check('mientras se exporta, las miniaturas de la línea de tiempo esperan (no saltan por el vídeo) y luego se completan', th.during === 0 && th.antes === 0 && th.hechas >= 3, th);
       check('sin errores al exportar rápido', !p.errs.length, p.errs[0]);
       await p.context().close();
     }
