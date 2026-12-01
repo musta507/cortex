@@ -2,8 +2,10 @@
 const FACEAPI_URL = 'https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.15/dist/face-api.esm.js';
 const FACE_MODELS = 'https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.15/model/';
 let faceapi = null, camDetectedFor = null, camDetecting = false;
-async function loadFaceApi() {
-  if (faceapi) return faceapi;
+// se carga una sola vez aunque la pidan varios a la vez (antes, el segundo en pedirla la recibía a medio cargar)
+let faceApiP = null;
+function loadFaceApi() { if (!faceApiP) { faceApiP = loadFaceApi0(); faceApiP.catch(() => { faceApiP = null; }); } return faceApiP; }
+async function loadFaceApi0() {
   // la librería y su modelo se guardan en este ordenador la primera vez: después funciona sin internet
   let m;
   try { const code = await libFetch(FACEAPI_URL, true); m = await import(URL.createObjectURL(new Blob([code], { type: 'text/javascript' }))); }
@@ -14,7 +16,9 @@ async function loadFaceApi() {
     const url = String(u && u.url || u); if (!url.startsWith(FACE_MODELS)) return of(u, o);
     const v = await libFetch(url); return new Response(v, { status: 200, headers: { 'Content-Type': /\.json$/.test(url) ? 'application/json' : 'application/octet-stream' } });
   };
-  try { const of = faceapi.env.getEnv().fetch; faceapi.env.monkeyPatch({ fetch: cached(of) }); } catch (e) { console.warn('detección de caras: lista del modelo sin guardar', e); }
+  // ojo: «monkeyPatch» cambia también cómo se crean los lienzos si no se le dicen; sin estas dos líneas la búsqueda de caras falla siempre
+  const mk = { createCanvasElement: () => document.createElement('canvas'), createImageElement: () => document.createElement('img') };
+  try { const of = faceapi.env.getEnv().fetch; faceapi.env.monkeyPatch({ fetch: cached(of), ...mk }); } catch (e) { console.warn('detección de caras: lista del modelo sin guardar', e); }
   try { const pf = faceapi.tf.env().platform, of2 = pf.fetch.bind(pf); pf.fetch = cached(of2); } catch (e) { console.warn('detección de caras: piezas del modelo sin guardar', e); }
   // tarjeta gráfica si se puede; si no, procesador (más lento pero siempre funciona)
   const tf = faceapi.tf;
@@ -29,9 +33,21 @@ async function loadFaceApi() {
   await faceapi.nets.ssdMobilenetv1.loadFromUri(FACE_MODELS);   // modelo preciso (menos caras falsas que el «tiny»)
   return faceapi;
 }
+// buscar caras en una imagen. La librería devuelve una «promesa» propia que, si falla, no avisa nunca: aquí se envuelve
+// para que un fallo sea un fallo (y no una espera eterna), con un tope de tiempo por si acaso
+let faceMs = 0, faceN = 0;   // lo que tarda cada mirada en este ordenador (media; la primera no cuenta: es la de arranque)
+function faceDet(input, opt) {
+  return new Promise((ok, no) => {
+    const t0 = performance.now(), t = setTimeout(() => no(new Error('la búsqueda de caras no contesta')), 30000);
+    const fin = f => v => { clearTimeout(t); if (faceN++ > 0) faceMs = faceMs ? faceMs * 0.8 + (performance.now() - t0) * 0.2 : performance.now() - t0; f(v); };
+    try { const task = faceapi.detectAllFaces(input, opt); Promise.resolve(typeof task.run === 'function' ? task.run() : task).then(fin(ok), fin(no)); } catch (e) { fin(no)(e); }
+  });
+}
 // los fotogramas de muestra se guardan mientras el clip y su recorte no cambien: cambiar de formato no vuelve a sacarlos
 let sfMemo = null;
 async function sampleFrames(n) {
+  // lo normal: salen del estudio del clip (se sacan una vez y las comparten todos los formatos, con sus caras ya buscadas)
+  if (n <= SCAN_N) { const S = scanGet() || scanStart(); if (S && await S.framesP && !S.dead) return scanPick(S, n); }
   const key = vid.src + '|' + srcRange().map(x => x.toFixed(2)).join('-') + '|' + n;
   if (sfMemo && sfMemo.key === key) return sfMemo.out;
   const out = await sampleFrames0(n); sfMemo = { key, out }; return out;
@@ -50,19 +66,27 @@ async function sampleFrames0(n) {
   try { tv.removeAttribute('src'); tv.load(); } catch {}
   return out;
 }
-async function facesIn(c) { if (!c._faces) c._faces = await facesIn0(c); return c._faces.map(f => ({ ...f })); }   // cada fotograma se mira una sola vez
-async function facesIn0(c) {
+// cada fotograma se mira una sola vez (aunque lo pidan dos a la vez). «bg» = lo pide el estudio por detrás, que cede el paso a lo que se pide a mano
+function facesIn(c, bg) {
+  if (!bg) c._want = true;   // alguien lo está esperando: esta foto ya no cede el paso
+  if (!c._facesP) { c._facesP = facesIn0(c, bg); c._facesP.catch(() => { c._facesP = null; }); }
+  if (bg) return c._facesP;
+  scanFg++; scanFgT = performance.now();
+  return c._facesP.then(l => l.map(f => ({ ...f }))).finally(() => { scanFg--; scanFgT = performance.now(); });
+}
+async function facesIn0(c, bg) {
   const found = [];
   const add = (dets, ox, oy, sx, sy) => { for (const d of dets) { const b = d.box; found.push({ x: (ox + b.x * sx) / c.width, y: (oy + b.y * sy) / c.height, w: b.width * sx / c.width, h: b.height * sy / c.height, s: d.score }); } };
   const opt = new faceapi.SsdMobilenetv1Options({ minConfidence: 0.6, maxResults: 10 });
-  add(await faceapi.detectAllFaces(c, opt), 0, 0, 1, 1);
+  add(await faceDet(c, opt), 0, 0, 1, 1);
   // las cámaras de directo suelen ser pequeñas: miramos también cada cuarto ampliado
   const q = document.createElement('canvas'); q.width = c.width; q.height = c.height; const qx = q.getContext('2d');
   // las cámaras están pegadas a los bordes: miramos esquinas y lados ampliados (caras pequeñas)
   const tw = c.width / 3, th = c.height / 3;
   for (const [ox, oy] of [[0, 0], [c.width - tw, 0], [0, c.height - th], [c.width - tw, c.height - th], [0, th], [c.width - tw, th]]) {
+    if (bg) while (!c._want && scanBusy()) await sleep(50);
     qx.drawImage(c, ox, oy, tw, th, 0, 0, q.width, q.height);
-    add(await faceapi.detectAllFaces(q, opt), ox, oy, 1 / 3, 1 / 3);
+    add(await faceDet(q, opt), ox, oy, 1 / 3, 1 / 3);
   }
   // quitar duplicados
   found.sort((a, b) => b.s - a.s);
@@ -262,19 +286,27 @@ function sideRects(E) {
 }
 /* aviso con animación de IA encima de la vista previa */
 let aiovT0 = 0;
+// la pantalla de «la IA está mirando» solo sale si la cosa tarda: lo que ya está estudiado se aplica sin taparte el clip
+let aiovTimer = 0;
 function aiov(state, title, sub) {
   const ov = $('aiov');
-  if (state === 'hide') { ov.hidden = true; return; }
-  ov.hidden = false; ov.dataset.state = state;
+  if (state === 'hide') { clearTimeout(aiovTimer); aiovTimer = 0; ov.hidden = true; return; }
+  ov.dataset.state = state;
   $('aiovT').textContent = title; $('aiovS').textContent = sub || '';
   $('aiovActions').hidden = state !== 'fail';
-  if (state === 'work' && !aiovT0) aiovT0 = performance.now();
+  if (state === 'work') {
+    if (!aiovT0) aiovT0 = performance.now();
+    if (ov.hidden && !aiovTimer) aiovTimer = setTimeout(() => { aiovTimer = 0; ov.hidden = false; }, 400);
+    return;
+  }
+  clearTimeout(aiovTimer); aiovTimer = 0; ov.hidden = false;
 }
 async function aiovDone(ok, title, sub) {
+  if (ok && $('aiov').hidden) { aiov('hide'); aiovT0 = 0; return; }   // fue tan rápido que ni llegó a salir: no hay nada que anunciar
   const wait = Math.max(0, 350 - (performance.now() - aiovT0)); aiovT0 = 0;   // que se vea el análisis aunque sea rápido
   await sleep(wait);
   aiov(ok ? 'ok' : 'fail', title, sub);
-  if (ok) setTimeout(() => aiov('hide'), 900);
+  if (ok) setTimeout(() => { if ($('aiov').dataset.state === 'ok') aiov('hide'); }, 900);
 }
 $('aiovManual').onclick = () => { aiov('hide'); enterCrop('cam'); };
 $('aiovClose').onclick = () => aiov('hide');

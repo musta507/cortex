@@ -89,7 +89,7 @@ async function scBuildOv(tv, sc, fmt) {
     const step = Math.max(0.4, (sc.e - sc.s) / 40); let prev = P[0] ? P[0].cx : null;
     for (let t = sc.s + 0.05; t < sc.e; t += step) {
       await tvSeek(tv, t); cx.drawImage(tv, 0, 0, c.width, c.height);
-      const d = await faceapi.detectAllFaces(c, opt); let x = null;
+      const d = await faceDet(c, opt); let x = null;
       if (d.length) {
         const area = q => q.box.width * q.box.height, big = Math.max(...d.map(area));
         const cand = d.filter(q => area(q) >= big * 0.45).map(q => (q.box.x + q.box.width / 2) / c.width);

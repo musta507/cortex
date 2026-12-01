@@ -29,11 +29,15 @@ function grabFrame(tv) { const c = document.createElement('canvas'); c.width = 1
 // busca los momentos en los que la imagen cambia de golpe y los ajusta al fotograma exacto
 // parte del original que usa el clip (en clips sacados de un directo largo, solo ese trozo)
 function srcRange() { const D = vid.duration || 0; return segs.length ? [Math.max(0, Math.min(...segs.map(g => g.s))), Math.min(D || 1e9, Math.max(...segs.map(g => g.e)))] : [0, D]; }
-async function findCuts(tv, onProg) {
+async function findCuts(getTv, onProg) {
   const [T0, T1] = srcRange(), D = T1 - T0 || 1, step = Math.max(0.25, D / 240);
-  let ts = [], sg = [];
+  let ts = [], sg = [], tv = null;
+  // lo normal: la pasada ya la dio el estudio del clip (y si ya se buscaron los cortes de este trozo, no se repite nada)
+  const S = scanGet() || scanStart();
+  if (S && await S.pass && S.sigOk && !S.dead) { if (S.cuts) return S.cuts.slice(); ts = S.ts.slice(); sg = S.sg.slice(); onProg(0.7); }
+  if (!ts.length) tv = await getTv();
   // pasada rápida: se reproduce a 8x sin sonido y se toma una muestra cada «step» segundos
-  if ('requestVideoFrameCallback' in tv) {
+  if (!ts.length && 'requestVideoFrameCallback' in tv) {
     await tvSeek(tv, T0);
     let last = -1e9, ok = true;
     await new Promise(res => {
@@ -62,6 +66,7 @@ async function findCuts(tv, onProg) {
   for (let i = 1; i < n; i++) if (diff[i] > thr && !(diff[i - 1] > diff[i]) && !(diff[i + 1] > diff[i])) cand.push({ i, d: diff[i] });
   cand = cand.sort((a, b) => b.d - a.d).slice(0, 7).sort((a, b) => a.i - b.i);
   const fps = demuxFps || fpsEst || 30, cuts = [];
+  if (cand.length && !tv) tv = await getTv();   // solo hace falta abrir el vídeo si hay cortes que afinar
   for (let c = 0; c < cand.length; c++) {
     let a = ts[cand[c].i - 1], b = ts[cand[c].i], ga = sg[cand[c].i - 1], gb = sg[cand[c].i];
     while (b - a > 0.4 / fps) {   // búsqueda binaria hasta el fotograma
@@ -71,7 +76,9 @@ async function findCuts(tv, onProg) {
     cuts.push(a + 1e-4);   // a = último instante con la imagen anterior
     onProg(0.7 + 0.3 * (c + 1) / cand.length);
   }
-  return cuts.filter((t, i) => t > T0 + 0.3 && t < T1 - 0.3 && (!i || t - cuts[i - 1] > 0.8));
+  const out = cuts.filter((t, i) => t > T0 + 0.3 && t < T1 - 0.3 && (!i || t - cuts[i - 1] > 0.8));
+  if (S && scanGet() === S && S.sigOk) S.cuts = out.slice();
+  return out;
 }
 async function geminiAnalyze(imgs) {
   const key = getGemKey(); if (!key) throw new Error('NOKEY');
@@ -176,26 +183,34 @@ function contentFor(kind, box, camRaw, r) {
   // lo demás: lo que proponga Gemini
   return { content: inset(box), fit: r.framing === 'fill' ? 'cover' : 'contain', zk };
 }
-async function geminiZones(st) {
-  aiov('work', 'Analizando el clip con Gemini', 'Buscando cambios de escena…');
-  const tv = await openTv();
-  const D = tv.duration || vid.duration;
-  const cuts = await findCuts(tv, p => aiov('work', 'Analizando el clip con Gemini', `Buscando cambios de escena… ${Math.round(p * 100)}%`));
+// qué hay en cada tramo del clip según Gemini (no toca nada: solo devuelve los encuadres). «quiet» = sin pantalla de espera
+async function geminiZonesCalc(quiet) {
+  const say = quiet ? () => {} : (a, b, c) => aiov(a, b, c);
+  say('work', 'Analizando el clip con Gemini', 'Buscando cambios de escena…');
+  let tv = null; const getTv = async () => tv || (tv = await openTv());
+  const D = vid.duration;
+  const cuts = await findCuts(getTv, p => say('work', 'Analizando el clip con Gemini', `Buscando cambios de escena… ${Math.round(p * 100)}%`));
   const [R0, R1] = srcRange();
   let parts = [R0, ...cuts, R1].map((t, i, a) => i < a.length - 1 ? { s: t, e: a[i + 1] } : null).filter(Boolean);
   // un fotograma de cada tramo para Gemini (si solo hay uno, dos fotogramas para ir sobre seguro)
-  aiov('work', 'Analizando el clip con Gemini', parts.length > 1 ? `${parts.length} tramos: la IA está mirando qué hay en cada uno…` : 'La IA está localizando la cámara y lo que está viendo el streamer…');
+  say('work', 'Analizando el clip con Gemini', parts.length > 1 ? `${parts.length} tramos: la IA está mirando qué hay en cada uno…` : 'La IA está localizando la cámara y lo que está viendo el streamer…');
   const shots = [], edgeFrames = [];
-  for (const pt of parts) {
-    const len = pt.e - pt.s, fr = [];
-    for (const f of [0.3, 0.7]) { await tvSeek(tv, pt.s + len * f); fr.push(grabFrame(tv)); }
-    edgeFrames.push(fr);
-    if (parts.length === 1) shots.push(...fr); else shots.push(fr[0]);
+  // sin cambios de escena (lo más normal): valen dos de las fotos que ya se sacaron al estudiar el clip, sin abrir el vídeo otra vez
+  const S = scanGet(), ready = parts.length === 1 && S && await S.framesP && !S.dead ? [S.frames[1], S.frames[4]] : null;
+  if (ready) { shots.push(...ready); edgeFrames.push(ready); }
+  else {
+    await getTv();
+    for (const pt of parts) {
+      const len = pt.e - pt.s, fr = [];
+      for (const f of [0.3, 0.7]) { await tvSeek(tv, pt.s + len * f); fr.push(grabFrame(tv)); }
+      edgeFrames.push(fr);
+      if (parts.length === 1) shots.push(...fr); else shots.push(fr[0]);
+    }
   }
-  tv.removeAttribute('src'); tv.load(); tv.remove();
+  if (tv) { tv.removeAttribute('src'); tv.load(); tv.remove(); }
   const res = await geminiAnalyze(shots.map(c => c.toDataURL('image/jpeg', 0.85).split(',')[1]));
   const per = parts.length === 1 ? [res.find(r => r && r.found) || res[0]] : parts.map((_, i) => res[i] || {});
-  aiov('work', 'Analizando el clip con Gemini', 'Ajustando los bordes al píxel…');
+  say('work', 'Analizando el clip con Gemini', 'Ajustando los bordes al píxel…');
   await sleep(20);
   // tramos con el mismo diseño se juntan
   const items = per.map((r, i) => ({ ...parts[i], r: r || {}, cam: r && r.found ? box2(r.webcam_box_2d) : null, face: box2(r && r.face_box_2d), cbox: box2(r && r.content_box_2d), kind: (r && r.content_type) || 'game', frames: edgeFrames[i] }));
@@ -217,16 +232,24 @@ async function geminiZones(st) {
     return { s: m.s, e: m.e, cr: { cam: c.cam, camFx: c.camFx, content: ct.content, fit: ct.fit, zk: ct.zk, kind: m.kind }, wide: c.wide };
   });
   zs[0].s = 0; zs[zs.length - 1].e = D;
+  return { zs, D };
+}
+function geminiZonesApply(r, st, quiet) {
+  const { zs } = r;
   setRange('offX', 0); setRange('offY', 0); setRange('zoom', 100);
   if (zs.length === 1) { zones = []; Object.assign(crops, JSON.parse(JSON.stringify(zs[0].cr))); }
-  else { zones = zs.map(z => ({ s: z.s, e: z.e, cr: z.cr })); Object.assign(crops, JSON.parse(JSON.stringify(zs[0].cr))); }
+  else { zones = zs.map(z => ({ s: z.s, e: z.e, cr: JSON.parse(JSON.stringify(z.cr)) })); Object.assign(crops, JSON.parse(JSON.stringify(zs[0].cr))); }
   camDetectedFor = file;
   const first = zs[0].cr.kind;
   const msg = zs.length > 1 ? `${zs.length} tramos con encuadres distintos · el encuadre cambia solo en el fotograma exacto. Verás las marcas en el clip de la línea de tiempo.`
     : `Detectado: ${KIND_TXT[first] || first}. Si no es exacto, doble clic arriba o abajo para ajustarlo.`;
   setStatus(st, '(Gemini) ' + msg, 'ok');
-  pushHistory(); tlSig = '';
+  tlSig = '';
+  if (quiet) return true;
+  pushHistory();
   aiovDone(true, zs.length > 1 ? `${zs.length} tramos detectados` : 'Detectado: ' + (KIND_TXT[first] || first).split(' · ')[0], zs.length > 1 ? 'Cada tramo tiene su propio encuadre' : (KIND_TXT[first] || '').split(' · ')[1] || 'Cámara arriba, contenido abajo');
   return true;
 }
+async function geminiZones(st) { const r = await scanMemo('gZones', () => geminiZonesCalc(false)); return r ? geminiZonesApply(r, st) : null; }
+
 

@@ -74,7 +74,8 @@ Responde solo JSON: {"format":"...","why":"...","image":"..."}` });
 }
 async function ezApplyFormat(fmt, extra = {}) {
   fmt = fixFmt(fmt);
-  try { return await ezApplyFormat0(fmt, extra); } finally { if (!$('subsGen').checked) { trk.caps.hide = true; clipMeta.noSubs = true; syncTrackUI(); } }
+  scanFg++; scanFgT = performance.now();   // lo que se hace por detrás cede el paso mientras dura
+  try { return await ezApplyFormat0(fmt, extra); } finally { scanFg--; scanFgT = performance.now(); if (!$('subsGen').checked) { trk.caps.hide = true; clipMeta.noSubs = true; syncTrackUI(); } }
 }
 // lo que ya se encontró en este clip para cada formato (cámaras, encuadres…): al volver a un formato sale al instante, con tus ajustes
 const fmtMemo = new Map(), FMT_DET = new Set(['reaccion', 'duo', 'llamada', 'varias', 'horizontal_cam']);
@@ -97,12 +98,13 @@ async function ezApplyFormat0(fmt, extra = {}) {
   clipMeta.imgPrompt = fmt === 'dividida' ? (extra.image || clipMeta.imgPrompt || 'algo que represente lo que dice') : '';
   activePreset = pr.name; renderPresets();
   if (allWords.length) buildCaptions();
+  if (extra.again) scanForget();
   const back = !extra.again && FMT_DET.has(fmt) && fmtBack(fmt);
   if (!back) {
     if (fmt === 'reaccion') { camDetectedFor = null; await autoDetectCam(true); }
     if (fmt === 'duo' || fmt === 'llamada' || fmt === 'varias') await duoDetect();
-    if (fmt === 'horizontal_cam') await detectCamOnly();
-    if (FMT_DET.has(fmt)) { fmtMemo.set(fmtSig(fmt), 1); fmtKeep(); }
+    if (fmt === 'horizontal_cam') { if (fmtFast && getGemKey()) detectCamOnlyBg(); else await detectCamOnly(); }
+    if (FMT_DET.has(fmt) && !fmtPending(fmt)) { fmtMemo.set(fmtSig(fmt), 1); fmtKeep(); }   // si la IA aún está afinando, se apunta cuando termine
   }
   // podcast: si ya se siguió la cara en este mismo trozo, no se vuelve a mirar el clip entero
   if (fmt === 'podcast') { const tr = clipMeta.track, r = srcRange(); if (tr && tr.p && tr.r && Math.abs(tr.r[0] - r[0]) < 0.05 && Math.abs(tr.r[1] - r[1]) < 0.05) tr.on = true; else await faceTrack(true); } else if (clipMeta.track) clipMeta.track.on = false;
@@ -421,10 +423,13 @@ function previewFlag(f) {
 async function ezSetFormat0(fmt) {
   busy('Cambiando el formato', [['fmt', (EZ_FMTS.find(x => x[0] === fmt) || [])[2] || fmt]]); busyStep('fmt', 'work');
   $('ezBusy').hidden = true;
-  try { await ezApplyFormat(fmt); } finally { busy(false); }
+  const t0 = performance.now(), was = clipMeta.fmt || '';
+  if (fmtRef) { fmtRef.off = true; fmtRef = null; bgChip(false); }   // lo que se estuviera afinando del formato anterior ya no cuenta
+  fmtFast = true;
+  try { await ezApplyFormat(fmt); } finally { fmtFast = false; busy(false); tmNote(`cambio de formato ${was || '—'} → ${fmt}`, performance.now() - t0); }
   if (fmtNeedsImage()) toast('Ahora pega la imagen con Ctrl+V o haz clic en el hueco');
 }
-async function ezSetFormat(fmt) { await ezSetFormat0(fmt); await ttApplyDef(); pushHistory(); }
+async function ezSetFormat(fmt) { try { await ezSetFormat0(fmt); await ttApplyDef(); pushHistory(); } finally { fmtArm(); } }
 function ezRetrimOpen() { const [a, b] = srcRange(); ezA = a; ezB = b; ezRetrim = true; ezShow('trim'); }
 
 

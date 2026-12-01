@@ -20,20 +20,31 @@ async function openAgentClip(e) {
   if (clipMeta.needTrack) { clipMeta.needTrack = false; await faceTrack(true); }
   return true;
 }
+// dónde está la cámara del streamer (solo con Gemini). Devuelve el recorte o null si no la ve
+async function camOnlyCalc(say) {
+  const fr = await sampleFrames(2);
+  const res = await gemRetry(() => geminiAnalyze(fr.map(c => c.toDataURL('image/jpeg', 0.85).split(',')[1])), say || (() => {}));
+  const r = res.find(x => x && x.found), b = r && box2(r.webcam_box_2d);
+  if (!b) return null;
+  const cam = snapToEdges(b, persistentEdges(fr));
+  const ix = cam.w * 0.04, iy = cam.h * 0.04;
+  return { x: cam.x + (cam.x > 0.002 ? ix : 0), y: cam.y + (cam.y > 0.002 ? iy : 0), w: cam.w - (cam.x > 0.002 ? ix : 0) - (cam.x + cam.w < 0.998 ? ix : 0), h: cam.h - (cam.y > 0.002 ? iy : 0) - (cam.y + cam.h < 0.998 ? iy : 0) };
+}
+function camOnlyApply(cam) { clipMeta.cam = cam; setRange('zoom', 100); setRange('offX', 0); setRange('offY', 0); }
 async function detectCamOnly() {
   if (!getGemKey()) { toast('Para recortar la cámara hace falta la clave de Gemini'); return; }
   try {
     aiov('work', 'Recortando la cámara del streamer', 'La IA está buscando su cámara…');
-    const fr = await sampleFrames(2);
-    const res = await gemRetry(() => geminiAnalyze(fr.map(c => c.toDataURL('image/jpeg', 0.85).split(',')[1])), m => aiov('work', 'Recortando la cámara del streamer', m));
-    const r = res.find(x => x && x.found), b = r && box2(r.webcam_box_2d);
-    if (!b) { await aiovDone(false, 'No he encontrado la cámara', 'Puedes dejarlo en horizontal o cambiar de formato.'); return; }
-    const cam = snapToEdges(b, persistentEdges(fr));
-    const ix = cam.w * 0.04, iy = cam.h * 0.04;
-    clipMeta.cam = { x: cam.x + (cam.x > 0.002 ? ix : 0), y: cam.y + (cam.y > 0.002 ? iy : 0), w: cam.w - (cam.x > 0.002 ? ix : 0) - (cam.x + cam.w < 0.998 ? ix : 0), h: cam.h - (cam.y > 0.002 ? iy : 0) - (cam.y + cam.h < 0.998 ? iy : 0) };
-    setRange('zoom', 100); setRange('offX', 0); setRange('offY', 0);
+    const cam = await scanMemo('gCam', () => camOnlyCalc(m => aiov('work', 'Recortando la cámara del streamer', m)));
+    if (!cam) { await aiovDone(false, 'No he encontrado la cámara', 'Puedes dejarlo en horizontal o cambiar de formato.'); return; }
+    camOnlyApply(cam);
     pushHistory(); renderReview(); await aiovDone(true, 'Cámara recortada', 'Solo se ve su cámara');
   } catch (e) { console.warn(e); await aiovDone(false, 'No se pudo recortar la cámara', 'Revisa tu clave de Gemini o tu conexión.'); }
+}
+// al cambiar de formato a mano: el formato sale ya (con la imagen entera) y la cámara se recorta cuando contesta la IA
+function detectCamOnlyBg() {
+  refineLater('horizontal_cam', scanMemo('gCam', () => camOnlyCalc()), cam => { camOnlyApply(cam); try { renderReview(); } catch {} },
+    { chip: 'La IA está buscando la cámara…', done: 'Cámara recortada', none: 'No he encontrado la cámara: se queda la imagen entera' });
 }
 async function enterReview(bid) {
   reviewBatch = bid; await loadBatches();

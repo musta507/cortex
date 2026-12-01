@@ -24,22 +24,28 @@ let tracking = false;
 async function faceTrack(quiet) {
   if (!loaded || tracking) return false;
   const [a, b] = srcRange(); if (!(b > a)) return false;
-  tracking = true;
+  tracking = true; scanFg++; scanFgT = performance.now();
   const T = 'Siguiendo la cara';
   try {
     aiov('work', T, 'Cargando el detector de caras…');
     await loadFaceApi();
+    let raw = null, found = 0;
+    // lo normal: las muestras ya salieron de la pasada del estudio del clip (y a menudo las caras ya están buscadas)
+    const S = scanGet() || scanStart();
+    if (S) { aiov('work', T, 'Mirando el clip…'); if (await S.pass && S.tkOk && !S.dead) { try { const r = await scanTrack(S, k => aiov('work', T, `Mirando dónde está la cara… ${Math.round(k * 100)} %`)); raw = r.raw; found = r.found; } catch (e) { console.warn('seguimiento (estudio)', e); raw = null; } } }
+    if (!raw) {   // camino de siempre: saltando de punto en punto
+    raw = []; found = 0;
     const tv = document.createElement('video'); tv.muted = true; tv.preload = 'auto'; tv.src = vid.src;
     await new Promise((res, rej) => { tv.onloadeddata = res; tv.onerror = () => rej(new Error('vídeo')); });
     const c = document.createElement('canvas'); c.width = 640; c.height = Math.round(640 * tv.videoHeight / tv.videoWidth);
     const cx = c.getContext('2d', { willReadFrequently: true });
     const opt = new faceapi.SsdMobilenetv1Options({ minConfidence: 0.45, maxResults: 6 });
-    const step = Math.max(0.5, (b - a) / 90), raw = [];
-    let prev = null, found = 0;
+    const step = Math.max(0.5, (b - a) / 90);
+    let prev = null;
     for (let t = a; t <= b + 1e-3; t += step) {
       await tvSeek(tv, Math.min(b - 0.03, t));
       cx.drawImage(tv, 0, 0, c.width, c.height);
-      const d = await faceapi.detectAllFaces(c, opt);
+      const d = await faceDet(c, opt);
       let x = null;
       if (d.length) {
         const area = q => q.box.width * q.box.height, big = Math.max(...d.map(area));
@@ -52,6 +58,7 @@ async function faceTrack(quiet) {
       aiov('work', T, `Mirando dónde está la cara… ${Math.min(100, Math.round((t - a) / (b - a) * 100))} %`);
     }
     tv.removeAttribute('src'); tv.load();
+    }
     const p = found >= Math.max(2, raw.length * 0.2) ? smoothTrack(raw, +$('zoom').value / 100) : null;
     if (!p) { aiov('hide'); if (!quiet) toast('No he visto bien la cara: el encuadre se queda fijo'); return false; }
     clipMeta.track = { on: true, r: [a, b], p };
@@ -62,7 +69,7 @@ async function faceTrack(quiet) {
     console.warn('Seguimiento de cara', e); aiov('hide');
     if (!quiet) toast('No se pudo seguir la cara' + (/descarg|fetch|load/i.test(e.message) ? ': hace falta internet la primera vez' : ''));
     return false;
-  } finally { tracking = false; }
+  } finally { tracking = false; scanFg--; scanFgT = performance.now(); }
 }
 async function toggleTrack() {
   const tr = clipMeta.track, [a, b] = srcRange();

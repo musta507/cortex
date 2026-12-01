@@ -1791,4 +1791,11 @@ body.on-home .wrap>header,body.on-home #revPanel,body.on-home #rail,body.on-home
 .ag-st{font-size:11.5px;font-weight:600;padding:2px 8px;border-radius:99px;flex:none}
 .ag-st.todo{color:var(--warn);background:rgba(251,191,36,.12)}.ag-st.ok{color:var(--ok);background:rgba(52,211,153,.12)}.ag-st.off{color:var(--muted);background:rgba(255,255,255,.06)}
 .ag-why{font-size:11.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+
+/* aviso pequeño de que la IA sigue afinando por detrás (no tapa ni bloquea el clip) */
+.bgchip{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);z-index:5;pointer-events:none;display:inline-flex;align-items:center;gap:8px;max-width:90%;padding:7px 13px 7px 11px;border-radius:999px;background:rgba(12,12,15,.82);border:1px solid rgba(255,255,255,.14);color:#F5F5F7;font-size:12.5px;font-weight:500;white-space:nowrap;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
+.bgchip[hidden]{display:none}
+.bgchip::before{content:"";width:12px;height:12px;border-radius:50%;border:2px solid rgba(255,255,255,.3);border-top-color:#fff;animation:bgspin .8s linear infinite;flex:none}
+@keyframes bgspin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.bgchip::before{animation:none}}
 </style>

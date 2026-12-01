@@ -54,9 +54,12 @@ async function autoDetectCam(force) {
   if (!force && camDetectedFor === file) return;
   camDetecting = true;
   const st = $('camStatus');
+  let gz = null;   // al cambiar de formato a mano no se espera a Gemini: primero lo de tu ordenador y su respuesta afina después
+  const gzWait = async () => { if (!gz) return false; aiov('work', 'Analizando el clip con IA', 'La IA está localizando la cámara…'); const r = await gz.catch(e => { console.warn('Gemini:', e); return null; }); gz = null; return r ? geminiZonesApply(r, st) : false; };
   try {
     setStatus(st, 'Buscando la cámara del streamer…');
-    if (getGemKey()) {
+    if (getGemKey() && fmtFast) { gz = scanMemo('gZones', () => geminiZonesCalc(true)); gz.catch(() => {}); }
+    else if (getGemKey()) {
       try {
         if (await geminiZones(st)) return;
         aiov('work', 'Analizando el clip con IA', 'Gemini no la ha visto clara; probando la detección local…');
@@ -120,6 +123,7 @@ async function autoDetectCam(force) {
     }
     else if (rects.length) { rects.sort((a, b) => b.area * b.cov - a.area * a.cov); cam = { ...rects[0], edges: rects[0].real }; }
     else if (vrects.length) { vrects.sort((a, b) => b.cov - a.cov); cam = { ...vrects[0], edges: 1 }; }
+    if (!cam && await gzWait()) return;
     if (!cam) { camDetectedFor = file; setStatus(st, 'No he encontrado la cámara. Márcala con doble clic en la parte de arriba.', 'err');
       await aiovDone(false, 'No he encontrado la cámara', 'Puede que no se vea bien la cara o que la cámara se mueva. Márcala a mano.'); return; }
     if (!face) {   // cara para centrar/zoom: la mejor que caiga dentro del recuadro
@@ -128,13 +132,15 @@ async function autoDetectCam(force) {
     }
     if (!face) face = { x: cam.x + cam.w * 0.4, y: cam.y + cam.h * 0.3, w: cam.w * 0.2, h: cam.h * 0.3 };
     applyCamResult(cam, face, 'local');
+    if (gz) { const g = gz; gz = null; refineLater('reaccion', g, r => geminiZonesApply(r, st, true)); }
   } catch (e) {
     console.warn('Detección de cámara:', e);
+    try { if (await gzWait()) return; } catch {}
     setStatus(st, 'No se pudo usar la detección automática. Marca la cámara con doble clic arriba.', 'err');
     await aiovDone(false, 'No se pudo usar la IA', 'Revisa tu conexión a internet (la IA se descarga la primera vez) o marca la cámara a mano.');
   } finally { camDetecting = false; }
 }
-$('camDetect').onclick = () => autoDetectCam(true);
+$('camDetect').onclick = () => { scanForget(); autoDetectCam(true); };
 
 /* ====== AGENTE DE CLIPS: le das un directo y saca los clips como un clipper profesional ====== */
 const AG_FORMATS = {

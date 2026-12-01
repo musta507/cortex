@@ -33,6 +33,21 @@ Answer only JSON: {"cams":[{"box_2d":[ymin,xmin,ymax,xmax],"face_box_2d":[ymin,x
   const cams = (o && Array.isArray(o.cams) ? o.cams : []).map(c => { const t = box2(c.box_2d), f = box2(c.face_box_2d); return t && t.w > 0.02 && t.h > 0.02 ? { t, fx: f ? f.x + f.w / 2 : t.x + t.w / 2, fy: f ? f.y + f.h / 2 : t.y + t.h * 0.4 } : null; }).filter(Boolean).slice(0, 5);
   return { cams, content: box2(o && o.content_box_2d) };
 }
+// además de lo normal, el centro de arriba y de abajo ampliados (ahí suelen ir las tiras de cámaras pequeñas). Una sola vez por foto
+function facesMid(c) {
+  if (!c._midP) {
+    c._midP = (async () => {
+      const out = [], q = document.createElement('canvas'); q.width = c.width; q.height = c.height; const qx = q.getContext('2d'), tw = c.width / 3, th = c.height / 3;
+      for (const [ox, oy] of [[tw, 0], [tw, c.height - th]]) {
+        qx.drawImage(c, ox, oy, tw, th, 0, 0, q.width, q.height);
+        for (const d of await faceDet(q, new faceapi.SsdMobilenetv1Options({ minConfidence: 0.6, maxResults: 10 }))) { const b = d.box; out.push({ x: (ox + b.x / 3) / c.width, y: (oy + b.y / 3) / c.height, w: b.width / 3 / c.width, h: b.height / 3 / c.height, s: d.score }); }
+      }
+      return out;
+    })();
+    c._midP.catch(() => { c._midP = null; });
+  }
+  return c._midP;
+}
 async function mcFaces(frames) {
   await loadFaceApi();
   const all = [];
@@ -41,13 +56,7 @@ async function mcFaces(frames) {
     if (i >= 2 && performance.now() - t0 > 15000) break;   // nunca se queda pensando: con dos fotogramas ya vale
     aiov('work', 'Buscando las cámaras', `Fotograma ${i + 1} de ${frames.length}…`);
     const c = frames[i]; for (const f of await facesIn(c)) all.push({ ...f, i });
-    if (c._mcx) { for (const f of c._mcx) all.push({ ...f, i }); continue; } c._mcx = [];
-    // además, el centro de arriba y de abajo ampliados (ahí suelen ir las tiras de cámaras pequeñas)
-    const q = document.createElement('canvas'); q.width = c.width; q.height = c.height; const qx = q.getContext('2d'), tw = c.width / 3, th = c.height / 3;
-    for (const [ox, oy] of [[tw, 0], [tw, c.height - th]]) {
-      qx.drawImage(c, ox, oy, tw, th, 0, 0, q.width, q.height);
-      for (const d of await faceapi.detectAllFaces(q, new faceapi.SsdMobilenetv1Options({ minConfidence: 0.6, maxResults: 10 }))) { const b = d.box; const f = { x: (ox + b.x / 3) / c.width, y: (oy + b.y / 3) / c.height, w: b.width / 3 / c.width, h: b.height / 3 / c.height, s: d.score }; c._mcx.push(f); all.push({ ...f, i }); }
-    }
+    for (const f of await facesMid(c)) all.push({ ...f, i });
   }
   const groups = [];
   for (const f of all) {
@@ -70,29 +79,43 @@ async function mcFaces(frames) {
   });
   return { cams, content: null };
 }
-async function mcDetect() {
-  if (!loaded) return false;
-  let r = { cams: [], content: null };
-  const work = async () => {
-    aiov('work', 'Buscando las cámaras', 'Mirando el clip…');
-    const frames = await sampleFrames(5);
-    if (getGemKey()) { try { aiov('work', 'Buscando las cámaras', 'La IA está localizando cada cámara y lo que ven…'); r = await Promise.race([mcGemini(frames[2] || frames[0]), new Promise((_, no) => setTimeout(() => no(new Error('la IA tarda demasiado')), 12000))]); } catch (e) { console.warn('varias cámaras · Gemini', e); } }
-    if (r.cams.length < 2) r = await mcFaces([frames[0], frames[2], frames[4]].filter(Boolean));
-  };
-  // pase lo que pase, en 40 s como mucho se queda con lo que haya (y si no hay nada, 3 cámaras abajo para ajustarlas a mano)
-  try { await Promise.race([work(), new Promise(ok => setTimeout(ok, 40000))]); } catch (e) { console.warn('varias cámaras', e); }
-  if (!r || !r.cams) r = { cams: [], content: null };
-  aiov('hide'); aiovT0 = 0;
+// poner en su sitio lo encontrado (cámaras y lo que ven)
+function mcApply(r, quiet, later) {
   // en orden de lectura y sin pisarse en la misma fila
-  const cams = r.cams.sort((a, b) => Math.abs(a.t.y - b.t.y) > Math.min(a.t.h, b.t.h) * 0.6 ? a.t.y - b.t.y : a.t.x - b.t.x);
+  const cams = r.cams.slice().sort((a, b) => Math.abs(a.t.y - b.t.y) > Math.min(a.t.h, b.t.h) * 0.6 ? a.t.y - b.t.y : a.t.x - b.t.x);
   for (let i = 1; i < cams.length; i++) { const a = cams[i - 1].t, b = cams[i].t; if (Math.abs(a.y - b.y) < Math.min(a.h, b.h) * 0.6 && a.x + a.w > b.x) { const m = (a.x + a.w + b.x) / 2; a.w = m - a.x; b.w = b.x + b.w - m; b.x = m; } }
   crops.mcT = cams.length >= 2 ? cams : [];
   crops.mcC = r.content && r.content.w * r.content.h > 0.15 ? r.content : mcContentFrom(cams.map(c => c.t));
   // si las cámaras están arriba en el directo, se proponen arriba también (C); si no, debajo (A)
   if (cams.length >= 2 && $('mcLay').value !== 'B') { const top = cams.every(c => c.t.y + c.t.h < 0.4); $('mcLay').value = top ? 'C' : 'A'; }
   mcSet(Math.max(2, Math.min(5, cams.length || crops.n || 3)), true);
-  toast(cams.length >= 2 ? `${cams.length} cámaras encontradas · arrastra cada una para encuadrarla, la rueda acerca o aleja` : 'No he encontrado bien las cámaras: he puesto 3 abajo. Ajusta cada una con el ratón o elige cuántas hay');
+  try { mcOptsSync(); } catch {}
+  if (!quiet) toast(cams.length >= 2 ? `${cams.length} cámaras encontradas · arrastra cada una para encuadrarla, la rueda acerca o aleja`
+    : later ? 'He puesto 3 cámaras abajo por ahora: la IA las sigue buscando' : 'No he encontrado bien las cámaras: he puesto 3 abajo. Ajusta cada una con el ratón o elige cuántas hay');
   return cams.length >= 2;
+}
+async function mcDetect() {
+  if (!loaded) return false;
+  let r = { cams: [], content: null }, gem = null;
+  const fast = fmtFast && !!getGemKey();   // cambio de formato a mano: primero lo de tu ordenador, y Gemini afina después
+  const work = async () => {
+    aiov('work', 'Buscando las cámaras', 'Mirando el clip…');
+    const frames = await sampleFrames(6);
+    if (getGemKey()) {
+      const ask = scanMemo('gMc', () => Promise.race([mcGemini(frames[2] || frames[0]), new Promise((_, no) => setTimeout(() => no(new Error('la IA tarda demasiado')), 12000))]).then(x => x && x.cams.length >= 2 ? x : null));
+      if (fast) gem = ask;
+      else { try { aiov('work', 'Buscando las cámaras', 'La IA está localizando cada cámara y lo que ven…'); const x = await ask; if (x) r = { cams: x.cams.map(c => ({ ...c, t: { ...c.t } })), content: x.content }; } catch (e) { console.warn('varias cámaras · Gemini', e); } }
+    }
+    if (r.cams.length < 2) r = await mcFaces([frames[0], frames[2], frames[4]].filter(Boolean));
+  };
+  // pase lo que pase, en 40 s como mucho se queda con lo que haya (y si no hay nada, 3 cámaras abajo para ajustarlas a mano)
+  try { await Promise.race([work(), new Promise(ok => setTimeout(ok, 40000))]); } catch (e) { console.warn('varias cámaras', e); }
+  if (!r || !r.cams) r = { cams: [], content: null };
+  aiov('hide'); aiovT0 = 0;
+  const ok = mcApply(r, false, !!gem);
+  if (gem) refineLater('varias', gem, x => mcApply({ cams: x.cams.map(c => ({ ...c, t: { ...c.t } })), content: x.content }, true),
+    { chip: 'La IA está afinando las cámaras…', done: 'Cámaras afinadas con la IA · arrastra cada una si quieres encuadrarla' });
+  return ok;
 }
 // controles: cuántas cámaras y cómo colocarlas (en el editor completo y en el panel «Tu clip»)
 function mcOptsHTML() {
@@ -103,7 +126,7 @@ function mcOptsHTML() {
 function mcOptsWire(box) {
   box.addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b) return;
-    if (b.dataset.n) mcSet(+b.dataset.n); else if (b.dataset.l) mcSetLay(b.dataset.l); else if (b.classList.contains('mc-find')) { camDetectedFor = null; mcDetect().then(() => pushHistory()); }
+    if (b.dataset.n) mcSet(+b.dataset.n); else if (b.dataset.l) mcSetLay(b.dataset.l); else if (b.classList.contains('mc-find')) { camDetectedFor = null; scanForget(); mcDetect().then(() => pushHistory()); }
     mcOptsSync();
   });
 }

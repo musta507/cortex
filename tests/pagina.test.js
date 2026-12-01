@@ -195,6 +195,52 @@ const exportBlob = p => p.evaluate(async () => {
       check('volver a un formato es inmediato y conserva tus ajustes', r.n === 0 && r.ms < 1500 && r.x === 0.123 && r.fmt === 'varias', r);
       await p.context().close();
     }
+    // rapidez al cambiar de formato: el buscador de caras funciona, el clip se estudia una sola vez por detrás y Gemini afina sin hacer esperar
+    {
+      const p = await openWithClip(b);
+      await p.route(/generativelanguage/, async r => { await new Promise(z => setTimeout(z, 700)); const many = /small webcam rectangle/.test(r.request().postData() || '');
+        const ans = many ? { cams: [{ box_2d: [800, 100, 980, 300], face_box_2d: [830, 160, 930, 240] }, { box_2d: [800, 400, 980, 600], face_box_2d: [830, 460, 930, 540] }], content_box_2d: [0, 0, 780, 1000] }
+          : { frames: [1, 2].map(() => ({ found: true, webcam_box_2d: [20, 20, 320, 320], face_box_2d: [80, 120, 220, 220], content_type: 'game', content_box_2d: [0, 0, 1000, 1000], framing: 'fill', zoom: 1 })) };
+        r.fulfill({ contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify(ans) }] } }] }) }); });
+      await p.evaluate(async () => { setAutoOff(true); await stQuickOpen(true); });
+      const a = await p.evaluate(async () => {
+        const patch = /createCanvasElement/.test(String(loadFaceApi0));   // sin esto, la librería de caras falla siempre (fallo del 24 nov)
+        // una librería que falla «a su manera» (su promesa propia no avisa): faceDet tiene que devolver el fallo, no quedarse esperando
+        const real = faceapi; faceapi = { detectAllFaces: () => ({ then() { return new Promise(() => {}); }, run: async () => { throw new Error('rota'); } }) };
+        const cv = document.createElement('canvas'); cv.width = cv.height = 32;
+        const noHang = await Promise.race([faceDet(cv).then(() => 'bien', () => 'fallo'), new Promise(r => setTimeout(() => r('colgado'), 1500))]); faceapi = real;
+        // IA de caras de mentira (rápida) para probar el resto sin internet
+        let looks = 0; window.loadFaceApi = async () => { faceapi = faceapi || { SsdMobilenetv1Options: function () {}, tf: { getBackend: () => 'prueba' } }; return faceapi; }; window.faceDet = async () => { looks++; await new Promise(r => setTimeout(r, 5)); return []; };
+        const S = scanGet() || scanStart(); const okF = await S.framesP, okP = await S.pass;
+        const f3 = await sampleFrames(3), f6 = await sampleFrames(6);
+        for (let i = 0; i < 100 && !(S.frames.every(c => c._facesP) && S.trackP && S.frames[4]._midP); i++) await new Promise(r => setTimeout(r, 100));
+        await Promise.all(S.frames.map(c => c._facesP)); await S.trackP; await S.frames[4]._midP; const before = looks;
+        const t0 = performance.now(); await ezSetFormat('duo'); const duo = performance.now() - t0, after = looks;
+        const t1 = performance.now(); await ezSetFormat('podcast'); const pod = performance.now() - t1;
+        return { patch, noHang, okF, okP, n: S.frames.filter(Boolean).length, sig: S.sigOk, tk: S.tkOk, shared: f3.every(c => f6.includes(c)) && f6.every((c, i) => c === S.frames[i]), duo: Math.round(duo), again: after - before, pod: Math.round(pod), ov: !$('aiov').hidden };
+      });
+      check('el buscador de caras no se rompe ni deja a Cortex esperando', a.patch && a.noHang === 'fallo', a);
+      check('el clip se estudia una vez por detrás (fotos, cortes y cara) y los formatos lo comparten', a.okF && a.okP && a.n === 6 && a.sig && a.tk && a.shared, a);
+      check('con el clip ya estudiado, cambiar de formato no vuelve a mirar nada y es inmediato', a.again === 0 && a.duo < 1200 && a.pod < 1500 && !a.ov, a);
+      const g = await p.evaluate(async () => {
+        localStorage.setItem('clipzi-gemini', 'clave-de-prueba'); const key = !!getGemKey();
+        const t0 = performance.now(); await ezSetFormat('horizontal_cam'); const ms = performance.now() - t0, pend = !!fmtRef, chip = !$('bgChip').hidden, cam0 = !!clipMeta.cam;
+        for (let i = 0; i < 80 && fmtRef; i++) await new Promise(r => setTimeout(r, 100));
+        const cam1 = !!clipMeta.cam, chip1 = !$('bgChip').hidden;
+        // «varias»: si tocas el encuadre antes de que conteste la IA, lo tuyo manda
+        await ezSetFormat('varias'); const pend2 = !!fmtRef; crops.cam = { ...crops.cam, x: 0.321 }; const mc0 = JSON.stringify(crops.mcT || []);
+        for (let i = 0; i < 80 && fmtRef; i++) await new Promise(r => setTimeout(r, 100));
+        const kept = crops.cam.x === 0.321 && JSON.stringify(crops.mcT || []) === mc0;
+        // y sin tocar nada, la respuesta de la IA sí se aplica (ya la tiene guardada: no vuelve a preguntar)
+        await ezSetFormat('horizontal'); fmtMemo.clear(); await ezSetFormat('varias');
+        for (let i = 0; i < 80 && fmtRef; i++) await new Promise(r => setTimeout(r, 100));
+        return { key, ms: Math.round(ms), pend, chip, cam0, cam1, chip1, pend2, kept, cams: (crops.mcT || []).length };
+      });
+      check('con Gemini, el formato sale al momento y la IA afina después sin bloquear', g.key && g.ms < 1200 && g.pend && g.chip && !g.cam0 && g.cam1 && !g.chip1, g);
+      check('si tocas el encuadre mientras la IA afina, lo tuyo manda; si no, se aplica', g.pend2 && g.kept && g.cams === 2, g);
+      check('sin errores con el cambio rápido de formato', !p.errs.length, p.errs[0]);
+      await p.context().close();
+    }
     // vídeo de abajo (biblioteca de reacciones)
     {
       const p = await openWithClip(b);
