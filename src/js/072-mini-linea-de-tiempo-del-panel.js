@@ -104,7 +104,9 @@ function mtTargets() {   // sitio de cada trozo (en segundos), contando lo que s
 }
 function mtEase(dt) {
   if (MT.file !== file) { MT.file = file; MT.disp.clear(); MT.ghosts = []; MT.fx = []; MT.sel = null; MT.msel.clear(); MT.first = true; MT.fit = true; MT.sx = 0; MT.sxT = null; MT.anchor = null; MT.pps = 0; mtInspClose(); }
-  const T = mtTargets(), d = MT.drag, k1 = MT.rm ? 1 : 1 - Math.exp(-dt / 75), k2 = MT.rm ? 1 : 1 - Math.exp(-dt / 120), eps = 0.6 / Math.max(1, MT.pps || 1);
+  // al dividir, recortar, borrar o duplicar no hay animación: cada cosa aparece ya en su sitio (como en CapCut, y sin gastar nada).
+  // Solo se deslizan los trozos mientras arrastras uno para cambiarlo de sitio
+  const T = mtTargets(), d = MT.drag, live = !MT.rm && d && d.type === 'move', k1 = live ? 1 - Math.exp(-dt / 75) : 1, k2 = 1, eps = 0.6 / Math.max(1, MT.pps || 1);
   const rigid = d && d.type === 'trim'; let moving = false; const seen = new Set();
   segs.forEach((g, k) => {
     seen.add(g.id); let p = MT.disp.get(g.id);
@@ -120,7 +122,7 @@ function mtEase(dt) {
     for (const [key, tv, kk] of [['a', 1, k2], ['lift', tl, k1], ['sl', ts, k1], ['hv', thv, k1]]) { if (Math.abs(tv - p[key]) > 0.01) { p[key] += (tv - p[key]) * kk; moving = true; } else p[key] = tv; }
   });
   MT.first = false; MT.spawn.clear();
-  for (const [id, p] of MT.disp) if (!seen.has(id)) { MT.disp.delete(id); if (p.a > 0.05 && p.g) MT.ghosts.push({ ...p, lift: 0, sl: 0, hv: 0 }); }
+  for (const [id, p] of MT.disp) if (!seen.has(id)) MT.disp.delete(id);
   MT.ghosts = MT.ghosts.filter(q => { q.a -= dt / (MT.rm ? 1 : 170); return q.a > 0; }); if (MT.ghosts.length) moving = true;
   MT.fx = MT.fx.filter(f => MT.now - f.at < 420); if (MT.fx.length) moving = true;
   let span = totalDur() || 0; for (const p of MT.disp.values()) span = Math.max(span, p.t0 + p.d); MT.span = span;
@@ -371,7 +373,7 @@ function mtCut() {   // partir el trozo en la línea blanca (las dos mitades sig
   if (L.t - g.s < 0.1 || g.e - L.t < 0.1) { mtSay('La línea está pegada al borde de un trozo: muévela un poco'); return; }
   const a = { id: newId(), s: g.s, e: L.t }, b = { id: newId(), s: L.t, e: g.e }, p = MT.disp.get(g.id);
   if (p) { MT.disp.delete(g.id); MT.spawn.set(a.id, { t0: p.t0, d: a.e - a.s, a: 1, anc: 's' }); MT.spawn.set(b.id, { t0: p.t0 + a.e - a.s, d: b.e - b.s, a: 1, anc: 's' }); }
-  segs.splice(L.i, 1, a, b); pseg = L.i + 1; MT.sel = { t: 'seg', id: b.id }; MT.fx.push({ type: 'cut', l: a.id, r: b.id, at: performance.now() }); mtInspClose(); pushHistory(); mtDirty();
+  segs.splice(L.i, 1, a, b); pseg = L.i + 1; MT.sel = { t: 'seg', id: b.id }; mtInspClose(); pushHistory(); mtDirty();
 }
 function mtTrimSide(side) {   // Q: quitar lo de antes de la línea · W: quitar lo de después (solo en el trozo donde está)
   mtPhSync();
@@ -718,8 +720,8 @@ setTimeout(() => {
   cv.addEventListener('wheel', e => {
     const [vx] = mtPt(e);
     if (e.ctrlKey || e.metaKey) { e.preventDefault(); mtZoomTo(MT.ppsT * Math.exp(-mtClamp(e.deltaY, -240, 240) * 0.0022), vx); return; }
-    const dx = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY; if (MT.max <= 0) return;   // nada que mover: la rueda sigue moviendo la página
-    e.preventDefault(); MT.anchor = null; MT.sxT = mtClamp((MT.sxT == null ? MT.sx : MT.sxT) + dx * (e.deltaMode === 1 ? 30 : 1), 0, MT.max);
+    e.preventDefault(); const dx = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY; if (MT.max <= 0) return;   // nada que mover: no pasa nada (la página no se baja)
+    MT.anchor = null; MT.sxT = mtClamp((MT.sxT == null ? MT.sx : MT.sxT) + dx * (e.deltaMode === 1 ? 30 : 1), 0, MT.max);
   }, { passive: false });
   const inp = $('mtCapIn'); inp.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter') { e.preventDefault(); mtCapCommit(); try { $('seTl').focus({ preventScroll: true }); } catch {} } else if (e.key === 'Escape') { e.preventDefault(); mtCapCommit(true); try { $('seTl').focus({ preventScroll: true }); } catch {} } });
   inp.addEventListener('blur', () => mtCapCommit()); inp.addEventListener('pointerdown', e => e.stopPropagation());
@@ -727,6 +729,7 @@ setTimeout(() => {
   $('mtZr').oninput = () => { const f = Math.min(mtFitPps(), mtMinPps()); mtZoomTo(f * Math.pow(mtMaxPps() / f, +$('mtZr').value / 100)); };
   $('tlBlade').onclick = () => mtBladeSet(!MT.blade);
   $('seTl').addEventListener('pointerdown', () => { MT.fit = false; }, true);
+  $('seTl').addEventListener('wheel', e => { if (e.target !== cv) e.preventDefault(); }, { passive: false });   // la rueda sobre los botones o el borde del panel tampoco baja la página
   $('tlCut').onclick = mtCut; $('tlTrimL').onclick = () => mtTrimSide('s'); $('tlTrimR').onclick = () => mtTrimSide('e'); $('tlDel').onclick = mtDel; $('tlDup').onclick = mtDup; $('tlScene').onclick = mtScene; $('tlSnap').onclick = mtSnapToggle; $('mtHelpB').onclick = e => { e.stopPropagation(); mtHelp(e); };
   $('tlUndo').onclick = () => goHistory(-1).then(mtDirty); $('tlRedo').onclick = () => goHistory(1).then(mtDirty);
   $('stEd').addEventListener('keydown', mtKey);

@@ -209,6 +209,16 @@ const exportBlob = p => p.evaluate(async () => {
       check('arrastrar desde un hueco saca el marco y elige todo lo que toca; la línea no se mueve', mq.ms === 2 && mq2.ms === 2 && Math.abs(mq2.T - mv.T) < 0.05, { mq, mq2 });
       await p.mouse.click(await X(T1 * 0.3), yv); await p.waitForTimeout(250); const ck = await st();
       check('un clic en un trozo lo elige sin mover la línea', ck.sel === 'seg' && ck.ms === 0 && Math.abs(ck.T - mv.T) < 0.05, ck);
+      // sin animaciones al cortar o borrar: cada trozo está ya en su sitio en el siguiente fotograma
+      const an = await p.evaluate(async () => { const fr = () => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))); MT.sel = null; seekOut(totalDur() * 0.25); await new Promise(r => setTimeout(r, 400)); const n0 = segs.length; mtCut(); await fr();
+        const ok = () => { let acc = 0; return segs.every(g => { const q = MT.disp.get(g.id), good = q && Math.abs(q.t0 - acc) < 1e-6 && Math.abs(q.d - (g.e - g.s)) < 1e-6 && q.a === 1; acc += g.e - g.s; return good; }); };
+        const cut = segs.length === n0 + 1 && ok() && !MT.fx.length && !MT.ghosts.length; mtTrimSide('s'); await fr(); const trim = ok(); MT.sel = { t: 'seg', id: segs[0].id }; mtDel(); await fr(); return { cut, trim, del: ok() && !MT.ghosts.length, n: segs.length }; });
+      check('dividir, borrar a la izquierda y eliminar: sin animación, todo en su sitio al instante', an.cut && an.trim && an.del, an);
+      // el panel a pantalla completa cabe entero: la rueda encima de la línea de tiempo no baja la página
+      const sc = await p.evaluate(() => { const e = $('stEd'); return { full: e.classList.contains('full'), sh: e.scrollHeight, ch: e.clientHeight }; });
+      await p.mouse.move(await X(1), yv); for (let i = 0; i < 5; i++) { await p.mouse.wheel(0, 240); await p.waitForTimeout(40); } await p.waitForTimeout(300);
+      const sc2 = await p.evaluate(() => $('stEd').scrollTop);
+      check('el panel del clip cabe entero en la pantalla y la rueda sobre la línea de tiempo no lo baja', sc.sh <= sc.ch + 1 && sc2 === 0, { sc, sc2 });
       check('sin errores en la línea de tiempo', !p.errs.length, p.errs[0]);
       await p.context().close();
     }
