@@ -26,7 +26,7 @@ function lcDraw(SS, hide) {
   if (chSig !== LC.chSig) {
     LC.chSig = chSig; ch.innerHTML = '';
     if (SS.length > 1) for (const s of SS) {
-      const b = document.createElement('button'), slug = s.status.slug; b.textContent = slug; b.className = hide.has(slug) ? '' : 'on'; b.title = 'Ver u ocultar el chat de ' + slug;
+      const b = document.createElement('button'), slug = s.status.slug; b.textContent = lvNick(slug); b.className = hide.has(slug) ? '' : 'on'; b.title = 'Ver u ocultar el chat de ' + slug;
       b.onclick = () => { const h = lcHidden(); h.has(slug) ? h.delete(slug) : h.add(slug); ezPref('chatHide', JSON.stringify([...h])); LC.sig = ''; lcTick(); };
       ch.append(b);
     }
@@ -122,7 +122,7 @@ function liveRender(state) {
   for (const s of (lvChanBarOn ? [] : S.filter(s => s.on || Date.now() / 1000 - s.status.updated < 3600 * 3))) {
     const p = document.createElement('div'); p.className = 'lv-pill' + (s.on ? ' on' : '');
     const mins = Math.round(((s.segs.length ? s.segs[s.segs.length - 1].t1 : s.status.started) - s.status.started) / 60);
-    p.textContent = `${s.on ? '🔴' : '⚫'} ${s.status.slug}${s.status.client ? ' (' + s.status.client + ')' : ''} · ${s.on ? 'grabando' : 'terminado'} · ${mins} min grabados · ${critOff().has('chat') || s.status.chat_off ? 'chat apagado' : (s.status.chat || 0) + ' mensajes del chat'}${s.status.test ? ' · PRUEBA' : ''}${s.status.error === 'chat' ? ' · ⚠️ no puedo leer el chat' : ''}${s.status.disco === 'lleno' ? ' · 💾 PARADO: disco lleno' : s.status.disco === 'bajo' ? ' · 💾 queda poco disco (' + s.status.disco_gb + ' GB)' : ''}`;
+    p.textContent = `${s.on ? '🔴' : '⚫'} ${lvShow(s.status.slug)}${s.status.client ? ' (' + s.status.client + ')' : ''} · ${s.on ? 'grabando' : 'terminado'} · ${mins} min grabados · ${critOff().has('chat') || s.status.chat_off ? 'chat apagado' : (s.status.chat || 0) + ' mensajes del chat'}${s.status.test ? ' · PRUEBA' : ''}${s.status.error === 'chat' ? ' · ⚠️ no puedo leer el chat' : ''}${s.status.disco === 'lleno' ? ' · 💾 PARADO: disco lleno' : s.status.disco === 'bajo' ? ' · 💾 queda poco disco (' + s.status.disco_gb + ' GB)' : ''}`;
     st.append(p);
   }
   { const f = lvTrSess(); liveMini(f && f.on ? f : S.find(s => s.on)); }
@@ -176,7 +176,7 @@ function liveRender(state) {
     c.innerHTML = `<div class="lv-top"><div class="lv-bs">${badges}</div><span class="hint"></span></div><strong class="lv-t"></strong><div class="lv-info"></div><div class="lv-bar"><i></i></div><div class="lv-act"><button class="primary lv-see">▶ Ver el momento</button><button class="lv-ed">✂️ Editar</button><button class="lv-x">Descartar</button></div>`;
     { const h = c.querySelector('.hint'), cp = g.items.find(x => x.src === 'clipper'), at = when(g);
       const ago = document.createElement('span'); ago.dataset.ago = at; ago.textContent = agoTxt(at);
-      h.append(cp ? 'subido ' : '', ago, ` · ${s.status.slug}`);
+      h.append(cp ? 'subido ' : '', ago, ` · ${lvNick(s.status.slug)}`);
       // el momento exacto del directo
       const ex = document.createElement('div'); ex.className = 'lv-when';
       ex.innerHTML = '<b></b><span></span>'; ex.firstChild.textContent = `${clockOf(g.t0 - s.status.started)} → ${clockOf(g.t1 - s.status.started)}`; ex.lastChild.textContent = ` del directo · ${Math.round(g.t1 - g.t0)} s` + (cp ? ' · mismo corte que su clip' : '');

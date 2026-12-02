@@ -62,7 +62,7 @@ const trNorm = x => String(x).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,
 const trVocabKey = S => 'trVocab:' + String(S.status.slug || '').toLowerCase();
 function trVocab(S) {
   const saved = ezPref(trVocabKey(S));
-  const list = (saved != null ? saved : [S.status.slug, S.status.client].filter(Boolean).join(', ')).split(/[,\n]/).map(x => x.trim()).filter(x => x.length >= 3);
+  const list = (saved != null ? saved : [lvNick(S.status.slug), S.status.client].filter(Boolean).join(', ')).split(/[,\n]/).map(x => x.trim()).filter(x => x.length >= 3);
   return list.map(x => ({ o: x, n: trNorm(x) })).filter(v => v.n.length >= 3);
 }
 function lev(a, b, max) {

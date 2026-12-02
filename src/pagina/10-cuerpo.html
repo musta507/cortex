@@ -604,19 +604,20 @@
 @@fin
 @@solo-pc
           <div class="ls" id="ls">
-            <p class="ls-sub">Elige un streamer que esté en directo y Cortex empieza a grabarlo y a avisarte de los buenos momentos.</p>
-            <div class="ls-bar" id="lsBar"><span class="ls-plat" title="Por ahora, solo Kick"><b>K</b>Kick</span><svg class="ls-ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg><input type="text" id="lsQ" placeholder="Busca un streamer o pega el enlace de su canal…" autocomplete="off" spellcheck="false" aria-label="Buscar streamer"><button class="primary" id="lsGo">Empezar</button><div class="ls-dd" id="lsDd" role="listbox" hidden></div></div>
+            <p class="ls-sub">Elige un streamer que esté en directo en Kick, Twitch o YouTube y Cortex empieza a grabarlo y a avisarte de los buenos momentos.</p>
+            <div class="ls-bar" id="lsBar"><span class="ls-plat" title="Kick, Twitch y YouTube"><b class="kick"></b><b class="tw"></b><b class="yt"></b></span><svg class="ls-ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg><input type="text" id="lsQ" placeholder="Busca un streamer o pega el enlace de su canal…" autocomplete="off" spellcheck="false" aria-label="Buscar streamer"><button class="primary" id="lsGo">Empezar</button><div class="ls-dd" id="lsDd" role="listbox" hidden></div></div>
             <div class="ls-msg" id="lsMsg" hidden></div>
             <h3 class="ls-h" id="lsMineH">Tus canales <em>los que ya sigues · se graban solos cuando entran</em></h3>
             <div class="ls-grid" id="lsMine"></div>
-            <h3 class="ls-h">En directo ahora <em>en español, por espectadores</em><span class="ls-chips" id="lsCats"></span><button class="ls-rf" id="lsRf" title="Actualizar">↻ Actualizar</button></h3>
+            <h3 class="ls-h">En directo ahora <em>en español, por espectadores</em><button class="ls-rf" id="lsRf" title="Actualizar">↻ Actualizar</button></h3>
+            <div class="ls-fil"><span class="ls-chips" id="lsPlats" role="group" aria-label="Plataforma"></span><span class="ls-chips" id="lsCats" role="group" aria-label="Categoría"></span></div>
             <div class="ls-grid" id="lsLive"></div>
           </div>
 @@fin
           <div class="agent" id="liveBox">
             <div class="agent-h"><strong>Directo: canales y grabador</strong><span class="hint">Mientras el streamer está en directo, Cortex te avisa de los buenos momentos (picos del chat ×2, ×3…, clips de otros clippers y lo que oye la IA), te escribe la transcripción en vivo para que subrayes y saques clips, y puedes pedirle clips a la IA con tus palabras. Con un clic lo tienes editado.</span></div>
             <div class="lv-chans" id="lvChans"></div>
-            <label class="f">Canal de Kick<input type="text" id="lvKick" placeholder="por ejemplo: westcol" autocomplete="off"></label>
+            <label class="f">Canal <em>el nombre en Kick, o el enlace del canal de Twitch o YouTube</em><input type="text" id="lvKick" placeholder="por ejemplo: westcol o twitch.tv/ibai" autocomplete="off"></label>
             <div class="field"><span class="lbl">Cuentas de TikTok de otros clippers de este streamer <em>una por línea</em></span><textarea id="lvClippers" rows="4" placeholder="@clipper1&#10;@clipper2"></textarea></div>
             <label class="toggle"><input type="checkbox" id="lvAI"><span></span>La IA también escucha el directo (aprox. 0,3–1 céntimo por minuto)</label>
             <label class="toggle" title="Por defecto «Con IA» solo enseña lo que encuentra la IA. Esto vuelve a enseñar lo demás"><input type="checkbox" id="lvExtra"><span></span>En «Con IA», enseñar también las otras detecciones (otros clippers, chat, clips de Kick), pedir clips a la IA, el modo automático y el formato</label>

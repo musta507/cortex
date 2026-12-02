@@ -1,7 +1,22 @@
 /* ---------- canales del directo dentro del panel: ver cuál está en directo, elegir cuál sigues y añadir uno ---------- */
 let liveWant = [], lvFocus = '', lvChanBarOn = true;
 try { lvFocus = localStorage.getItem('cortex-lvFocus') || ''; } catch {}
-const lvSlug = k => String(k || '').trim().replace(/^@/, '').replace(/^https?:\/\/(www\.)?kick\.com\//i, '').split(/[/?#]/)[0].toLowerCase();
+// Un canal se guarda con su plataforma delante: «westcol» es de Kick (como siempre), «tw.ibai» de Twitch y «yt.auronplay» de YouTube.
+// Se puede escribir el nombre o pegar el enlace del canal.
+function lvSlug(k) {
+  const s = String(k || '').trim().replace(/^@/, ''); let m;
+  if ((m = /^(?:https?:\/\/)?(?:www\.|m\.)?twitch\.tv\/([^/?#\s]+)/i.exec(s))) return 'tw.' + m[1].toLowerCase();
+  if ((m = /^(?:https?:\/\/)?(?:www\.|m\.)?youtube\.com\/(?:@|c\/|user\/|channel\/)([^/?#\s]+)/i.exec(s))) return 'yt.' + m[1].toLowerCase();
+  return s.replace(/^(?:https?:\/\/)?(?:www\.)?kick\.com\//i, '').split(/[/?#\s]/)[0].toLowerCase();
+}
+const LV_PLAT = { kick: 'Kick', tw: 'Twitch', yt: 'YouTube' };
+function lvPlat(s) { s = String(s || ''); return s.startsWith('tw.') ? 'tw' : s.startsWith('yt.') ? 'yt' : 'kick'; }
+function lvNick(s) { return String(s || '').replace(/^(tw|yt)\./, ''); }
+function lvSlugOk(s) { return /^[a-z0-9_.\-]{2,40}$/.test(lvNick(s)) && /[a-z0-9]/.test(lvNick(s)); }
+// dónde se ve el canal: para abrirlo y para enseñarlo («twitch.tv/ibai»)
+function lvHost(s) { const p = lvPlat(s), n = lvNick(s); return p === 'tw' ? 'twitch.tv/' + n : p === 'yt' ? 'youtube.com/' + (/^uc[\w-]{22}$/.test(n) ? 'channel/' : '@') + n : 'kick.com/' + n; }
+function lvUrl(s) { return 'https://' + (lvPlat(s) === 'kick' ? '' : 'www.') + lvHost(s) + (lvPlat(s) === 'yt' ? '/live' : ''); }
+function lvShow(s) { return lvNick(s) + (lvPlat(s) === 'kick' ? '' : ' · ' + LV_PLAT[lvPlat(s)]); }
 function lvFocusSet(slug) {
   lvFocus = slug; try { localStorage.setItem('cortex-lvFocus', slug); } catch {}
   liveRender(); try { const S = lvTrSess(); if (S) lvTrRender(S); } catch {} try { stMode(); } catch {}
@@ -19,12 +34,13 @@ function lvChanBar(st, S) {
     b.setAttribute('role', 'tab'); b.setAttribute('aria-selected', slug === curSlug ? 'true' : 'false');
     let info = '';
     if (s && on) { const mins = Math.round(((s.segs && s.segs.length ? s.segs[s.segs.length - 1].t1 : s.status.started) - s.status.started) / 60); info = mins >= 60 ? `${Math.floor(mins / 60)} h ${mins % 60} min` : `${mins} min`; }
-    b.innerHTML = '<i class="lv-dot"></i><span></span><em></em>'; b.children[1].textContent = slug; b.children[2].textContent = info;
-    b.title = on ? `Seguir el directo de ${slug}: transcripción, pantalla y momentos` : `${slug} no está en directo ahora. El grabador empieza solo cuando entre.`;
-    b.onclick = () => { if (!on && !s) { const c = lvTrSess(); toast(`${slug} no está en directo ahora${c && c.on ? ': sigues a ' + c.status.slug : ''}. Cuando entre, aparecerá en rojo y podrás pulsarlo.`); return; } lvFocusSet(slug); };
+    b.innerHTML = '<i class="lv-dot"></i><span></span><em></em>'; b.children[1].textContent = lvShow(slug); b.children[2].textContent = info;
+    const nick = lvNick(slug);
+    b.title = on ? `Seguir el directo de ${nick}: transcripción, pantalla y momentos` : `${nick} no está en directo ahora. El grabador empieza solo cuando entre.`;
+    b.onclick = () => { if (!on && !s) { const c = lvTrSess(); toast(`${nick} no está en directo ahora${c && c.on ? ': sigues a ' + lvNick(c.status.slug) : ''}. Cuando entre, aparecerá en rojo y podrás pulsarlo.`); return; } lvFocusSet(slug); };
     bar.append(b);
   }
-  const add = document.createElement('button'); add.type = 'button'; add.className = 'lv-chip add'; add.innerHTML = '＋<span> Añadir canal</span>'; add.title = 'Graba y sigue otro canal de Kick';
+  const add = document.createElement('button'); add.type = 'button'; add.className = 'lv-chip add'; add.innerHTML = '＋<span> Añadir canal</span>'; add.title = 'Graba y sigue otro canal de Kick, Twitch o YouTube';
   add.onclick = () => lvChanAdd(add); bar.append(add);
   const cfg = document.createElement('button'); cfg.type = 'button'; cfg.className = 'lv-chip ghost'; cfg.innerHTML = '⚙<span> Ajustes del directo</span>'; cfg.title = 'Cuentas de clippers, IA que escucha, quitar canales y carpeta del grabador';
   cfg.onclick = () => $('lvCfg').click(); bar.append(cfg);
@@ -33,20 +49,20 @@ function lvChanBar(st, S) {
 function lvChanAdd(btn) {
   const old = document.querySelector('.lv-addpop'); if (old) { old.remove(); return; }
   const p = document.createElement('div'); p.className = 'lv-addpop';
-  p.innerHTML = '<input type="text" placeholder="Canal de Kick, por ejemplo: westcol" autocomplete="off" spellcheck="false"><button type="button" class="primary">Añadir</button>';
+  p.innerHTML = '<input type="text" placeholder="westcol, o el enlace de Twitch o YouTube" autocomplete="off" spellcheck="false"><button type="button" class="primary">Añadir</button>';
   const r = btn.getBoundingClientRect(); p.style.left = Math.max(12, Math.min(innerWidth - 340, r.left)) + 'px'; p.style.top = (r.bottom + 8) + 'px';
   document.body.append(p); const inp = p.firstChild, go = p.lastChild; inp.focus();
   const close = () => { p.remove(); document.removeEventListener('pointerdown', out, true); };
   const out = e => { if (!p.contains(e.target) && e.target !== btn) close(); };
   document.addEventListener('pointerdown', out, true);
   const save = async () => {
-    const slug = lvSlug(inp.value); if (!slug) { inp.focus(); return; }
-    if (liveWant.includes(slug)) { close(); lvFocusSet(slug); toast(`${slug} ya estaba en tus canales`); return; }
+    const slug = lvSlug(inp.value); if (!lvSlugOk(slug)) { inp.focus(); if (slug) toast('Escribe el nombre del canal de Kick, o pega el enlace del canal de Twitch o YouTube'); return; }
+    if (liveWant.includes(slug)) { close(); lvFocusSet(slug); toast(`${lvNick(slug)} ya estaba en tus canales`); return; }
     go.disabled = true;
     try {
       await lvChanEnsure(slug);
       close(); liveRender(); livePoll();
-      toast(`${slug} añadido: el grabador lo grabará en cuanto entre en directo`);
+      toast(`${lvShow(slug)} añadido: el grabador lo grabará en cuanto entre en directo`);
     } catch (e) { console.warn(e); go.disabled = false; toast('No se pudo añadir el canal'); }
   };
   go.onclick = save;
@@ -57,8 +73,8 @@ function lvChanAdd(btn) {
 async function lvChanEnsure(slug) {
   for (const c of clients) if (lvSlug((await getLive(c)).kick) === slug) { if (!liveWant.includes(slug)) liveWant.push(slug); return c; }
   let cl = null; for (const c of clients) { if (!lvSlug((await getLive(c)).kick)) { cl = c; break; } }   // si hay un hueco vacío se usa ese
-  if (!cl) { cl = { id: 'c' + Date.now().toString(36), name: slug, created: Date.now(), tg: groupOf(clients[0].id), chan: true }; clients.push(cl); }
-  else if (cl !== clients[0]) cl.name = slug;
+  if (!cl) { cl = { id: 'c' + Date.now().toString(36), name: lvNick(slug), created: Date.now(), tg: groupOf(clients[0].id), chan: true }; clients.push(cl); }
+  else if (cl !== clients[0]) cl.name = lvNick(slug);
   await saveClients();
   const L = await getLive(cl); await saveLive(cl, { ...L, kick: slug });
   if (!liveWant.includes(slug)) liveWant.push(slug);

@@ -1554,7 +1554,10 @@ body.se-rzing{cursor:ew-resize;user-select:none}
 .ls-bar{position:relative;display:flex;align-items:center;gap:12px;height:60px;padding:0 10px 0 12px;border-radius:16px;background:#111114;border:1px solid rgba(255,255,255,.12);box-shadow:0 10px 40px rgba(0,0,0,.5);transition:border-color .15s,box-shadow .15s}
 .ls-bar.foc{border-color:rgba(255,255,255,.34);box-shadow:0 0 0 4px rgba(255,255,255,.06),0 10px 40px rgba(0,0,0,.5)}
 .ls-plat{display:flex;align-items:center;gap:8px;padding:8px 12px;border-radius:10px;background:#1a1a1f;font-weight:600;font-size:13.5px;flex:none}
-.ls-plat b{width:18px;height:18px;border-radius:5px;background:#53fc18;color:#000;display:grid;place-items:center;font-size:11px}
+.ls-plat{gap:5px;padding:10px 11px}
+.ls-plat b,.ls-pd,.ls-chip.pf i{width:9px;height:9px;border-radius:50%;background:#53fc18;flex:none;display:inline-block}
+.ls-plat b.tw,.ls-pd.tw,.ls-chip.pf.tw i{background:#9146ff}.ls-plat b.yt,.ls-pd.yt,.ls-chip.pf.yt i{background:#ff3d3d}
+.ls-pd{width:7px;height:7px;margin-right:6px;vertical-align:1px}
 .ls-ic{width:19px;height:19px;fill:none;stroke:#8E8E96;stroke-width:2;stroke-linecap:round;flex:none}
 #lsQ{flex:1;min-width:0;background:none;border:0;outline:0;box-shadow:none;color:#fff;font:500 17px var(--f-body);padding:0}
 #lsQ::placeholder{color:#6b6b74}
@@ -1573,7 +1576,11 @@ body.se-rzing{cursor:ew-resize;user-select:none}
 .ls-h{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:15px;font-weight:600;margin:30px 0 12px}
 .ls-h[hidden]{display:none}
 .ls-h em{font-style:normal;font-weight:500;color:#8E8E96;font-size:13px}
-.ls-chips{display:flex;gap:8px;margin-left:8px;flex-wrap:wrap}
+.ls-chips{display:flex;gap:8px;flex-wrap:wrap}
+.ls-fil{display:flex;align-items:center;gap:10px 22px;flex-wrap:wrap;margin:-2px 0 14px}
+.ls-chip.pf{display:inline-flex;align-items:center;gap:7px;font-size:13px;padding:6px 13px}
+.ls-chip.pf em{font-style:normal;font-size:12px;opacity:.6;font-variant-numeric:tabular-nums}.ls-chip.pf em:empty{display:none}
+.ls-chips:empty{display:none}
 .ls-chip{width:auto;padding:5px 11px;border-radius:999px;border:1px solid rgba(255,255,255,.1);background:transparent;font-size:12.5px;color:#A1A1AA;font-weight:500}
 .ls-chip.on{background:#fff;color:#111;border-color:#fff}
 .ls-rf{margin-left:auto;width:auto;padding:5px 10px;background:transparent;border:0;color:#A1A1AA;font-size:13px;font-weight:500}.ls-rf:hover{color:#fff}

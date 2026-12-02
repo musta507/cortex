@@ -83,10 +83,10 @@ let lvChanId = null;
 async function renderLiveBox(cl0) {
   const cl = clientOf(lvChanId) || cl0; lvChanId = cl.id;
   const box = $('lvChans'); box.innerHTML = '';
-  const slug = k => (k || '').trim().replace(/^@/, '').replace(/^https?:\/\/(www\.)?kick\.com\//i, '').split(/[/?#]/)[0];
+  const slug = k => lvSlug(k);
   for (const c of clients) {
     const k = slug((await getLive(c)).kick); if (!k && c !== cl) continue;
-    const b = document.createElement('button'); b.type = 'button'; b.className = 'lv-chip' + (c === cl ? ' on' : ''); b.textContent = k || 'Canal nuevo';
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'lv-chip' + (c === cl ? ' on' : ''); b.textContent = k ? lvNick(k) + (lvPlat(k) === 'kick' ? '' : ' · ' + LV_PLAT[lvPlat(k)]) : 'Canal nuevo';
     b.onclick = async () => { await save(); lvChanId = c.id; renderLiveBox(cl0); }; box.append(b);
   }
   const add = document.createElement('button'); add.type = 'button'; add.className = 'lv-chip add'; add.textContent = '＋ Otro canal';
@@ -99,7 +99,7 @@ async function renderLiveBox(cl0) {
   }
   const L = await getLive(cl);
   $('lvKick').value = L.kick; $('lvClippers').value = L.clippers; $('lvAI').checked = !!L.ai;
-  const save = async () => { if (!clients.includes(cl)) return; const kick = $('lvKick').value.trim(); if (cl.chan && slug(kick) && cl.name !== slug(kick)) { cl.name = slug(kick); await saveClients(); } await saveLive(cl, { kick, clippers: $('lvClippers').value, ai: $('lvAI').checked }); };
+  const save = async () => { if (!clients.includes(cl)) return; const kick = $('lvKick').value.trim(); if (cl.chan && slug(kick) && cl.name !== lvNick(slug(kick))) { cl.name = lvNick(slug(kick)); await saveClients(); } await saveLive(cl, { kick, clippers: $('lvClippers').value, ai: $('lvAI').checked }); };
   ['lvKick', 'lvClippers'].forEach(id => $(id).oninput = () => { clearTimeout(save.t); save.t = setTimeout(save, 500); });
   $('lvAI').onchange = save;
   $('lvKick').onchange = async () => { clearTimeout(save.t); await save(); renderLiveBox(cl0); };
@@ -157,19 +157,25 @@ async function livePoll() {
     let dd; try { dd = await d.getDirectoryHandle('directos'); } catch { liveRender('no-rec'); return; }
     // solo los canales de Kick que tienen puestos tus clientes
     const want = new Set();
-    for (const c of clients) { const L = await getLive(c); const k = (L.kick || '').trim().replace(/^@/, '').replace(/^https?:\/\/(www\.)?kick\.com\//i, '').split(/[/?#]/)[0].toLowerCase(); if (k) want.add(k); }
+    for (const c of clients) { const k = lvSlug((await getLive(c)).kick); if (k) want.add(k); }
     liveWant = [...want];
     for (const k of Object.keys(liveSessions)) if (!want.has(String((liveSessions[k].status || {}).slug || k.replace(/_\d{8}_\d{4}$/, '')).toLowerCase())) delete liveSessions[k];
     try { const viv = JSON.parse((await rtext(d, 'descargas/vivo.json')) || 'null'); liveGrabOn = !!viv && Date.now() / 1000 - viv.t < 20; } catch { liveGrabOn = false; }
     const found = [];
     for await (const [name, h] of dd.entries()) if (h.kind === 'directory' && want.has(name.replace(/_\d{8}_\d{4}$/, '').toLowerCase())) found.push([name, h]);
-    found.sort((a, b) => b[0].localeCompare(a[0]));
+    // de cada canal, sus dos grabaciones más nuevas (y las que ya estaban abiertas). Antes se leían solo las 6 primeras carpetas
+    // por orden alfabético: con varios canales, los que iban antes en el abecedario no salían nunca aunque estuvieran en directo.
+    const stamp = n => (/_(\d{8}_\d{4})$/.exec(n) || ['', ''])[1], per = {}, pick = [];
+    found.sort((a, b) => stamp(b[0]).localeCompare(stamp(a[0])) || b[0].localeCompare(a[0]));
+    for (const f of found) { const k = f[0].replace(/_\d{8}_\d{4}$/, '').toLowerCase(); per[k] = (per[k] || 0) + 1; if (per[k] <= 2 || liveSessions[f[0]]) pick.push(f); }
     const now = Date.now() / 1000;
-    for (const [name, h] of found.slice(0, 6)) {
+    for (const [name, h] of pick.slice(0, 24)) {
       const st = JSON.parse((await rtext(h, 'status.json')) || 'null'); if (!st) continue;
       if (now - st.updated > 3600 * 12 && !liveSessions[name]) continue;
       const S = liveSessions[name] = liveSessions[name] || { name, h, aiDone: new Set(), aiBusy: false };
+      const same = S.first && S.status && S.status.updated === st.updated;
       S.status = st; S.on = st.live && now - st.updated < 200;
+      if (same && !S.on) continue;   // una grabación ya terminada y sin cambios no se vuelve a leer entera
       S.segs = rjsonl(await rtext(h, 'segments.jsonl'));
       const ia = rjsonl(await rtext(h, 'moments_ia.jsonl'));
       ia.filter(x => x.done).forEach(x => x.done.forEach(f => S.aiDone.add(f)));
@@ -191,7 +197,7 @@ async function livePoll() {
 function liveNotify(S, m) {
   if (!lvExtra() && m.src !== 'ia') return;   // escondido: sin avisos de lo que no se enseña
   const who = { chat: '💬 El chat ha explotado', kick: '🎬 Un espectador ha hecho un clip', clipper: '📱 ' + (m.who || 'Un clipper') + ' ha subido este momento', ia: '🤖 La IA ha visto un momento' }[m.src] || 'Nuevo momento';
-  toast(`📡 ${S.status.slug}: ${who}`);
+  toast(`📡 ${lvNick(S.status.slug)}: ${who}`);
   if ($('livePage').hidden) { document.title = `(${liveNew}) ` + document.title.replace(/^\(\d+\) /, ''); }
   try { ensureAudio(); const o = actx.createOscillator(), g = actx.createGain(); o.frequency.value = 880; g.gain.value = 0.06; o.connect(g); g.connect(actx.destination); o.start(); g.gain.exponentialRampToValueAtTime(0.0001, actx.currentTime + 0.25); o.stop(actx.currentTime + 0.3); } catch {}
 }

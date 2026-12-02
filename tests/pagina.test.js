@@ -159,6 +159,63 @@ const exportBlob = p => p.evaluate(async () => {
       check('sin errores en «¿A quién clipeas hoy?»', !errs.length, errs[0]);
       await ctx.close();
     }
+    // Kick, Twitch y YouTube juntos: filtros por plataforma, nombres con su plataforma y un grabador antiguo que solo sabe de Kick
+    {
+      const ctx = await b.newContext({ viewport: { width: 1440, height: 900 } }); const p = await ctx.newPage(); const errs = []; p.on('pageerror', e => errs.push(e.message));
+      await ctx.route(/^https?:/, r => r.abort()); await p.goto(PC); await p.waitForTimeout(1200);
+      const sl = await p.evaluate(() => [lvSlug('WestCOL'), lvSlug('@westcol'), lvSlug('https://kick.com/westcol?a=1'), lvSlug('https://www.twitch.tv/Ibai'), lvSlug('twitch.tv/ibai/videos'), lvSlug('tw.ibai'), lvSlug('https://www.youtube.com/@AuronPlay/live'),
+        lvUrl('westcol'), lvUrl('tw.ibai'), lvUrl('yt.auronplay'), lvShow('tw.ibai'), lvShow('westcol'), lvSlugOk('yt.auron.play'), lvSlugOk('tw.'), lvSlugOk('hola que tal')].join(' '));
+      check('canales con su plataforma: nombre o enlace de Kick, Twitch y YouTube', sl === 'westcol westcol westcol tw.ibai tw.ibai tw.ibai yt.auronplay https://kick.com/westcol https://www.twitch.tv/ibai https://www.youtube.com/@auronplay/live ibai · Twitch westcol true false false', sl);
+      await p.evaluate(() => { const mk = (slug, v, cat, plat) => ({ slug, name: lvNick(slug), live: true, viewers: v, title: 't', cat, plat, started: new Date(Date.now() - 6e5).toISOString() });
+        const K = [mk('westcol', 48200, 'Just Chatting', 'kick'), mk('spreen', 18400, 'Minecraft', 'kick')], T = [mk('tw.ibai', 52000, 'Just Chatting', 'tw'), mk('tw.rubius', 21000, 'Minecraft', 'tw'), mk('tw.illojuan', 30100, 'GTA V', 'tw')], Y = [mk('yt.auronplay', 31000, '', 'yt')];
+        window.__asked = []; ksAsk = async q => { window.__asked.push(q.kind + ':' + (q.plat || '')); return q.kind === 'live' ? (q.plat === 'yt' && window.__ytDown ? { items: [], nota: 'YouTube no contesta ahora.' } : window.__viejo ? { items: K.map(x => ({ ...x, plat: undefined })) } : { items: q.plat === 'tw' ? T : q.plat === 'yt' ? Y : K }) : q.kind === 'canales' ? { items: [] } : { items: T.filter(x => lvNick(x.slug).includes(lvNick(lvSlug(q.q)))) }; };
+        openLive = async () => { window.__opened = 1; }; });
+      await p.click('#hnav .hi[data-sec=directo]'); await p.waitForTimeout(600);
+      const all = await p.evaluate(() => ({ n: $('lsLive').children.length, first: $('lsLive').firstChild.querySelector('strong').textContent, chips: $('lsPlats').textContent, asked: window.__asked.filter(x => x.startsWith('live')).sort().join(' '), msg: $('lsMsg').hidden }));
+      await p.click('#lsPlats .tw'); await p.waitForTimeout(200);
+      const tw = await p.evaluate(() => ({ n: $('lsLive').children.length, c: $('lsLive').firstChild.querySelector('.c').textContent, dots: $('lsLive').querySelectorAll('.ls-pd.tw').length, saved: localStorage.getItem('cortex-lsPlat') }));
+      check('«En directo ahora»: Kick, Twitch y YouTube juntos por espectadores, y el filtro de plataforma', all.n === 6 && all.first === 'ibai' && all.chips === 'Todas6Kick2Twitch3YouTube1' && all.asked === 'live:kick live:tw live:yt' && all.msg && tw.n === 3 && tw.c === 'Twitch · Just Chatting' && tw.dots === 3 && tw.saved === 'tw', { all, tw });
+      // buscar un nombre suelto: lo que encuentra el grabador y, además, usarlo tal cual en las otras plataformas
+      await p.click('#lsQ'); await p.keyboard.type('rubius'); await p.waitForTimeout(600);
+      const dd = await p.evaluate(() => [...$('lsDd').querySelectorAll('.ls-r small')].map(x => x.textContent.split(' · ')[0]).join(' '));
+      await p.keyboard.press('ArrowDown'); await p.keyboard.press('ArrowDown'); await p.keyboard.press('Enter'); await p.waitForTimeout(400);
+      const pk = await p.evaluate(async () => [window.__opened, lvFocus, (await lsMineSlugs()).join(',')]);
+      check('buscador: el canal en Twitch y el mismo nombre en Kick y YouTube; se entra en el elegido', dd === 'twitch.tv/rubius kick.com/rubius youtube.com/@rubius' && pk[0] === 1 && pk[1] === 'yt.rubius' && pk[2].split(',').includes('yt.rubius'), { dd, pk });
+      // YouTube no contesta: se dice en su filtro y lo demás sigue; grabador antiguo: se avisa y no se mezclan los de Kick como si fueran de Twitch
+      const dn = await p.evaluate(async () => { window.__ytDown = 1; LS.by = {}; LS.live = null; await lsRender(true); await sleep(200); $('lsPlats').querySelector('.yt').click(); return [$('lsLive').textContent, $('lsPlats').querySelector('.yt em').textContent]; });
+      const old = await p.evaluate(async () => { window.__ytDown = 0; window.__viejo = 1; LS.plat = ''; LS.by = {}; LS.live = null; await lsRender(true); await sleep(200); return [$('lsLive').children.length, !$('lsMsg').hidden && /grabador nuevo/.test($('lsMsg').textContent), [...$('lsLive').querySelectorAll('.ls-pd.tw')].length]; });
+      check('si YouTube no contesta se dice y, con un grabador antiguo, se avisa y solo salen los de Kick', /YouTube no contesta/.test(dn[0]) && dn[1] === '!' && old[0] === 2 && old[1] && old[2] === 0, { dn, old });
+      check('sin errores con las tres plataformas', !errs.length, errs[0]);
+      await ctx.close();
+    }
+    // el panel con varios canales: se lee la grabación más nueva de CADA canal (antes solo las 6 primeras carpetas por orden alfabético,
+    // y un canal que iba antes en el abecedario salía como «no está en directo» aunque se estuviera grabando)
+    {
+      const ctx = await b.newContext({ viewport: { width: 1440, height: 900 } }); const p = await ctx.newPage(); const errs = []; p.on('pageerror', e => errs.push(e.message));
+      await ctx.route(/^https?:/, r => r.abort()); await p.goto(PC); await p.waitForTimeout(1200);
+      const r = await p.evaluate(async () => {
+        const now = Date.now() / 1000, files = {}, reads = { n: 0 };
+        const dir = (name, st) => { files[name] = { 'status.json': JSON.stringify(st), 'segments.jsonl': JSON.stringify({ f: 'seg/r1_00001.mp4', t0: st.started, t1: st.started + 20 }) + '\n' }; };
+        for (let i = 1; i <= 5; i++) dir('zelika_2026112' + i + '_2100', { slug: 'zelika', started: now - 86400 * (9 - i), updated: now - 86400 * (9 - i) + 3600, live: false });
+        for (let i = 1; i <= 4; i++) dir('westcol_2026112' + i + '_2200', { slug: 'westcol', started: now - 86400 * (9 - i), updated: now - 86400 * (9 - i) + 3600, live: false });
+        dir('absi_20261202_0045', { slug: 'absi', started: now - 600, updated: now - 5, live: true });
+        dir('tw.ibai_20261202_0050', { slug: 'tw.ibai', plat: 'tw', started: now - 300, updated: now - 5, live: true });
+        const fh = (d, n) => ({ kind: 'file', getFile: async () => { reads.n++; return new File([files[d][n]], n); } });
+        const dh = d => ({ kind: 'directory', name: d, getFileHandle: async n => { if (!(n in files[d])) throw new DOMException('no', 'NotFoundError'); return fh(d, n); }, getDirectoryHandle: async () => { throw new DOMException('no', 'NotFoundError'); } });
+        const root = { kind: 'directory', getFileHandle: async () => { throw new DOMException('no', 'NotFoundError'); }, getDirectoryHandle: async n => { if (n !== 'directos') throw new DOMException('no', 'NotFoundError');
+          return { kind: 'directory', entries: async function* () { for (const d of Object.keys(files).sort().reverse()) yield [d, dh(d)]; }, getDirectoryHandle: async d => dh(d) }; } };
+        getLiveDir = async () => root; liveAI = () => {}; critOff = () => new Set(['ia', 'chat', 'clipper', 'kick']);
+        for (const s of ['absi', 'westcol', 'zelika', 'tw.ibai']) { const c = { id: 'c' + s, name: lvNick(s), created: 1, chan: true }; clients.push(c); await kv.set('client:' + c.id, { live: { kick: s, clippers: '', ai: false } }); }
+        $('home').hidden = true; $('livePage').hidden = false; liveWant = [];
+        await livePoll(); const on = Object.values(liveSessions).filter(x => x.on).map(x => x.status.slug).sort().join(',');
+        const chips = [...document.querySelectorAll('.lv-cbar .lv-chip.live span')].map(x => x.textContent).sort().join(',');
+        const n1 = reads.n; await livePoll(); const n2 = reads.n - n1;
+        return { on, chips, total: Object.keys(liveSessions).length, n2 };
+      });
+      check('varios canales: el que está en directo sale en directo aunque haya muchas grabaciones de otros', r.on === 'absi,tw.ibai' && r.chips === 'absi,ibai · Twitch' && r.total === 2 && r.n2 <= 10, r);
+      check('sin errores con varios canales', !errs.length, errs[0]);
+      await ctx.close();
+    }
     // iconos en vez de emojis (sin tocar lo que escribe la gente)
     {
       const ctx = await b.newContext({ viewport: { width: 1440, height: 900 } }); const p = await ctx.newPage(); const errs = []; p.on('pageerror', e => errs.push(e.message));

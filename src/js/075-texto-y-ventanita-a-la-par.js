@@ -75,7 +75,9 @@ function lvMiniLoad(force) {
   if (!lvMiniSlug) return;
   if (lvHls && !force) { lvMiniCheck(); $('lvMiniSnd').textContent = lvMiniSound ? '🔊' : '🔇'; $('lvMiniSnd').title = lvMiniSound ? 'Quitar el sonido' : 'Activar el sonido'; return; }
   const mute = !lvMiniSound || lvMiniQuiet(); lvMiniMutedNow = lvMiniSound ? mute : null;
-  $('lvMiniF').src = 'https://player.kick.com/' + encodeURIComponent(lvMiniSlug) + '?autoplay=true&muted=' + (mute ? 'true' : 'false');
+  // Kick tiene un reproductor que se puede incrustar; el de Twitch y el de YouTube no funcionan dentro de la app: su vídeo llega por el grabador
+  if (lvPlat(lvMiniSlug) === 'kick') { $('lvMiniF').removeAttribute('srcdoc'); $('lvMiniF').src = 'https://player.kick.com/' + encodeURIComponent(lvMiniSlug) + '?autoplay=true&muted=' + (mute ? 'true' : 'false'); }
+  else $('lvMiniF').srcdoc = '<body style="margin:0;height:100vh;display:grid;place-items:center;background:#0b0b0e;color:#a1a1aa;font:500 13px system-ui,sans-serif;text-align:center;padding:0 16px">El vídeo aparece aquí en cuanto el grabador empieza a grabar.<br>Si no sale, ábrelo en ' + LV_PLAT[lvPlat(lvMiniSlug)] + ' con el botón ↗.</body>';
   $('lvMiniSnd').textContent = lvMiniSound ? '🔊' : '🔇'; $('lvMiniSnd').title = lvMiniSound ? 'Quitar el sonido' : 'Activar el sonido';
 }
 function liveMini(s) {
@@ -84,7 +86,7 @@ function liveMini(s) {
   const slug = String(s.status.slug || '').toLowerCase();
   if (slug && slug !== lvMiniSlug) { lvMiniSlug = slug; lvMiniLoad(); }
   if (s.on) lvMiniHls(s);
-  $('lvMiniT').textContent = '🔴 ' + (s.status.slug || 'En directo'); $('lvMiniOpen').href = 'https://kick.com/' + encodeURIComponent(slug);
+  $('lvMiniT').textContent = '🔴 ' + (lvShow(s.status.slug) || 'En directo'); $('lvMiniOpen').href = lvUrl(slug);
   w.hidden = false;
 }
 setTimeout(() => {

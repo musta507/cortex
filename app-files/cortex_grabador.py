@@ -2,7 +2,7 @@
 """
 Grabador de Cortex
 ------------------
-Graba los directos de Kick de tus clientes en trozos de 1 minuto, lee el chat,
+Graba los directos de Kick, Twitch y YouTube de tus clientes en trozos cortos, lee el chat,
 mira los clips que crean los espectadores y vigila las cuentas de TikTok de otros
 clippers. Todo lo que encuentra lo deja en la carpeta «directos» para que Cortex
 te proponga los momentos.
@@ -12,7 +12,7 @@ No hace falta tocar nada aquí: Cortex escribe config.json y tú solo abres
 """
 import os, sys, json, time, threading, subprocess, shutil, re, glob, wave, traceback, datetime, uuid
 
-GRABADOR_VERSION = 37   # Cortex solo lo sobrescribe con una versión más nueva
+GRABADOR_VERSION = 38   # Cortex solo lo sobrescribe con una versión más nueva
 BASE = os.path.dirname(os.path.abspath(__file__))
 CFG = os.path.join(BASE, 'config.json')
 DIRS = os.path.join(BASE, 'directos')
@@ -529,6 +529,17 @@ def kick_centrifugo(channel_id, chatroom_id):
     return url, token
 
 
+def twitch_chat_line(line):
+    """Una línea del chat de Twitch → (usuario, mensaje), o nada si no es un mensaje."""
+    m = re.match(r'^(?:@\S+ )?:([^!\s]+)!\S+ PRIVMSG #\S+ :(.*)$', line or '')
+    if not m:
+        return None
+    txt = m.group(2).strip()
+    if txt.startswith('\x01ACTION ') and txt.endswith('\x01'):
+        txt = txt[8:-1]
+    return (m.group(1), txt) if txt else None
+
+
 def find_chat_msg(d):
     """Saca (usuario, texto) de un mensaje del chat de Kick, venga en el formato que venga."""
     if not isinstance(d, (dict, list)):
@@ -542,18 +553,95 @@ def find_chat_msg(d):
 HYPE = re.compile(r'(ja){2,}|j{2,}a|(xd)+|kek|lul|lmao|🤣|😂|💀|omg|clip|clipea|no mames|nooo+|qu[eé]+ (pas|fu)|wtf|aja{2,}', re.I)
 
 
+# ---------------------------------------------------------------- plataformas
+# Un canal lleva su plataforma delante: «westcol» es de Kick (como siempre), «tw.ibai» de Twitch y «yt.auronplay» de YouTube.
+PLAT_NAME = {'kick': 'Kick', 'tw': 'Twitch', 'yt': 'YouTube'}
+YT_IDS = {}          # canales de YouTube sin @nombre: su identificador en minúsculas → el de verdad (distingue mayúsculas)
+YT_IDS_F = os.path.join(BASE, 'kick', 'yt_ids.json')
+_yt_ids_loaded = [False]
+
+
+def yt_ids_load():
+    if not _yt_ids_loaded[0]:
+        _yt_ids_loaded[0] = True
+        try:
+            with open(YT_IDS_F, encoding='utf-8') as f:
+                YT_IDS.update(json.load(f))
+        except Exception:
+            pass
+
+
+def yt_id_keep(cid):
+    """Guarda el identificador de un canal de YouTube y devuelve su forma en minúsculas (la que usa Cortex)."""
+    yt_ids_load()
+    low = cid.lower()
+    if YT_IDS.get(low) != cid:
+        YT_IDS[low] = cid
+        try:
+            os.makedirs(os.path.dirname(YT_IDS_F), exist_ok=True)
+            write_json(YT_IDS_F, YT_IDS)
+        except Exception:
+            pass
+    return low
+
+
+def plat_of(slug):
+    s = str(slug or '')
+    return 'tw' if s.startswith('tw.') else 'yt' if s.startswith('yt.') else 'kick'
+
+
+def plat_id(slug):
+    s = str(slug or '')
+    return s[3:] if s[:3] in ('tw.', 'yt.') else s
+
+
+def norm_slug(v):
+    """Lo que llega de Cortex (nombre, @nombre o el enlace del canal) → el nombre del canal con su plataforma delante."""
+    s = str(v or '').strip().lstrip('@')
+    m = re.match(r'^(?:https?://)?(?:www\.|m\.)?twitch\.tv/([A-Za-z0-9_]{2,30})', s, re.I)
+    if m:
+        return 'tw.' + m.group(1).lower()
+    m = re.match(r'^(?:https?://)?(?:www\.|m\.)?youtube\.com/channel/(UC[\w-]{22})', s, re.I)
+    if m:
+        return 'yt.' + yt_id_keep(m.group(1))
+    m = re.match(r'^(?:https?://)?(?:www\.|m\.)?youtube\.com/(?:@|c/|user/)([^/?#\s]+)', s, re.I)
+    if m:
+        return 'yt.' + m.group(1).lower()
+    s = re.sub(r'^(?:https?://)?(?:www\.)?kick\.com/', '', s, flags=re.I)
+    return re.split(r'[/?#\s]', s)[0].lower()
+
+
+def page_url(slug):
+    """La página del directo de un canal."""
+    p, n = plat_of(slug), plat_id(slug)
+    if p == 'tw':
+        return 'https://www.twitch.tv/%s' % n
+    if p == 'yt':
+        yt_ids_load()
+        if re.match(r'^uc[\w-]{22}$', n):
+            return 'https://www.youtube.com/channel/%s/live' % YT_IDS.get(n, n)
+        return 'https://www.youtube.com/@%s/live' % n
+    return 'https://kick.com/%s' % n
+
+
 def kick_info(slug):
     return http_json('https://kick.com/api/v2/channels/%s' % slug)
 
 
 def kick_stream_url(slug, test_file=None):
+    """La dirección del vídeo en directo de un canal (de Kick, Twitch o YouTube), o nada si no está en directo."""
     if test_file:
         return test_file if os.path.exists(test_file) else None
-    url = 'https://kick.com/%s' % slug
-    code, out, err = run([PY, '-m', 'streamlink', '--stream-url', url, 'best'], timeout=60)
-    if code == 0 and out.strip().startswith('http'):
-        return out.strip().splitlines()[-1]
-    code, out, err = run([PY, '-m', 'yt_dlp', '-g', '-f', 'best', url], timeout=90)
+    url, p = page_url(slug), plat_of(slug)
+    if p != 'yt':
+        code, out, err = run([PY, '-m', 'streamlink', '--stream-url', url, 'best'], timeout=60)
+        if code == 0 and out.strip().startswith('http'):
+            return out.strip().splitlines()[-1]
+    # YouTube: el directo viene ya con imagen y sonido juntos; se pide como mucho a 1080
+    cmd = [PY, '-m', 'yt_dlp', '-g', '--no-warnings', '--no-playlist', '--playlist-items', '1', '-f', 'best[height<=1080]/best' if p == 'yt' else 'best', url]
+    if p == 'yt':
+        cmd[4:4] = ['--match-filter', 'is_live']
+    code, out, err = run(cmd, timeout=90)
     if code == 0:
         for line in out.splitlines():
             if line.startswith('http'):
@@ -561,10 +649,25 @@ def kick_stream_url(slug, test_file=None):
     return None
 
 
+def live_now(slug):
+    """¿Está en directo? True, False o None si la plataforma no contesta (entonces se prueba a sacar el vídeo)."""
+    p = plat_of(slug)
+    if p == 'tw':
+        return twitch_live(plat_id(slug))
+    if p == 'yt':
+        it = youtube_channel(slug)
+        return bool(it and it.get('live'))
+    info = kick_info(slug)
+    return bool(info.get('livestream')) if info else None
+
+
 # ---------------------------------------------------------------- una sesión = un directo que se está grabando
 class Session:
+    plat = 'kick'
+
     def __init__(self, ch, test_file=None):
-        self.slug = ch['kick'].strip().lower().lstrip('@')
+        self.slug = norm_slug(ch['kick'])
+        self.plat = plat_of(self.slug)
         self.client = ch.get('client', '')
         self.cfg = ch
         self.test = test_file
@@ -642,7 +745,7 @@ class Session:
 
     def status(self, **kw):
         free = disk_free_gb()
-        st = {'slug': self.slug, 'client': self.client, 'started': self.t0, 'updated': time.time(), 'live': self.alive,
+        st = {'slug': self.slug, 'plat': getattr(self, 'plat', 'kick'), 'client': self.client, 'started': self.t0, 'updated': time.time(), 'live': self.alive,
               'segments': len(self.segs), 'chat': self.nchat, 'chat_off': is_off('chat'), 'error': self.err, 'test': bool(self.test),
               'disco_gb': round(free, 1) if free is not None else None,
               'disco': '' if free is None or free >= GB_AVISO else ('lleno' if getattr(self, 'disk_paused', False) else 'bajo')}
@@ -845,13 +948,16 @@ class Session:
         except ImportError:
             log('Falta «websockets»: no se lee el chat')
             return
+        if self.plat == 'yt':
+            log('💬 %s es de YouTube: de momento no se lee su chat (el vídeo se graba igual).' % plat_id(self.slug))
+            return
         chatf = os.path.join(self.dir, 'chat.jsonl')
         self.chat_ok = False
 
-        def got(d):
+        def got(d, direct=None):
             if is_off('chat'):      # chat apagado en Cortex: no se cuenta ni se guarda nada
                 return
-            msg = find_chat_msg(d)
+            msg = direct or find_chat_msg(d)
             if not msg:
                 return
             user, txt = msg
@@ -945,6 +1051,33 @@ class Session:
                             got(d)
             return 'closed'
 
+        async def twitch_irc():
+            # el chat de Twitch se puede leer sin cuenta, como espectador anónimo
+            import random
+            async with websockets.connect('wss://irc-ws.chat.twitch.tv:443', open_timeout=20, ping_interval=None, max_size=2 ** 22) as ws:
+                await ws.send('NICK justinfan%d' % random.randint(10000, 99999))
+                await ws.send('JOIN #%s' % plat_id(self.slug))
+                quiet = 0
+                while self.alive and not is_off('chat'):
+                    try:
+                        raw = await asyncio.wait_for(ws.recv(), timeout=10)
+                        quiet = 0
+                    except asyncio.TimeoutError:
+                        quiet += 10
+                        if quiet >= 420:      # Twitch manda una señal cada 5 minutos: si no llega nada en 7, se reconecta
+                            raise
+                        continue
+                    if isinstance(raw, bytes):
+                        raw = raw.decode('utf-8', 'ignore')
+                    for line in raw.split('\r\n'):
+                        if line.startswith('PING'):
+                            await ws.send('PONG' + line[4:])
+                            continue
+                        msg = twitch_chat_line(line)
+                        if msg:
+                            got(None, msg)
+            return 'closed'
+
         async def main():
             fails = 0
             was_off = False
@@ -965,6 +1098,23 @@ class Session:
                     log('💬 Chat encendido otra vez: vuelvo a leer el chat de %s' % self.slug)
                     was_off = False
                     fails = 0
+                if self.plat == 'tw':
+                    try:
+                        res = await twitch_irc()
+                    except Exception as e:
+                        res = 'err:%s' % e
+                    if not self.alive:
+                        break
+                    if is_off('chat'):
+                        continue
+                    fails = 1 if self.chat_ok else fails + 1
+                    if not self.chat_ok:
+                        self.err = 'chat'
+                        if fails in (1, 3, 10):
+                            log('Todavía no puedo leer el chat de %s (%s). Sigo grabando el vídeo igual.' % (self.slug, str(res)[:150]))
+                    self.chat_ok = False
+                    await asyncio.sleep(min(120, 8 * fails))
+                    continue
                 if not self.chatroom:
                     info = kick_info(self.slug) or {}
                     self.chatroom = (info.get('chatroom') or {}).get('id')
@@ -1639,6 +1789,7 @@ def _knorm(it):
         'thumb': _kpic(src.get('thumbnail')) if live else '',
         'cat': cat if live else '',
         'lang': src.get('language') or '',
+        'plat': 'kick',
     }
 
 
@@ -1691,6 +1842,348 @@ def kick_search(q):
             add(n)
     res.sort(key=lambda x: (not x['live'], x['slug'] != slug, -x['viewers']))
     return res[:12]
+
+
+# ---------------------------------------------------------------- Twitch: quién está en directo en español
+# Se pregunta a la misma dirección que usa la web de Twitch, con el identificador público de su web (no es una clave tuya).
+TW_GQL = 'https://gql.twitch.tv/gql'
+TW_CID = 'kimne78kx3ncx6brgo4mv6wki5h1ko'
+_tw_said = {}
+
+
+def _once(key, msg, every=1800):
+    """Lo mismo no se apunta en el registro más de una vez cada media hora."""
+    now = time.time()
+    if now - _tw_said.get(key, 0) > every:
+        _tw_said[key] = now
+        log(msg)
+
+
+def tw_gql(query, variables=None, timeout=15):
+    """Pregunta a Twitch. Devuelve la respuesta entera ({'data':…, 'errors':…}) o None si no contesta."""
+    body = {'query': query, 'variables': variables or {}}
+    head = {'Client-Id': TW_CID, 'Accept': 'application/json', 'Content-Type': 'application/json'}
+    try:
+        from curl_cffi import requests as cr
+        r = cr.post(TW_GQL, json=body, impersonate='chrome', timeout=timeout, headers=head)
+        if r.status_code != 200:
+            _once('tw-http', 'Twitch contesta %s: %s' % (r.status_code, r.text[:160]))
+            return None
+        return r.json()
+    except ImportError:
+        pass
+    except Exception as e:
+        _once('tw-err', 'Twitch no contesta: %s' % str(e)[:160])
+        return None
+    try:
+        import urllib.request
+        head['User-Agent'] = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/124 Safari/537.36'
+        req = urllib.request.Request(TW_GQL, data=json.dumps(body).encode('utf-8'), headers=head)
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            return json.loads(r.read().decode('utf-8', 'ignore'))
+    except Exception as e:
+        _once('tw-err', 'Twitch no contesta: %s' % str(e)[:160])
+        return None
+
+
+_TW_USER = 'login displayName profileImageURL(width: 70) broadcastSettings { title%s }'
+_TW_STREAM = 'id viewersCount createdAt previewImageURL(width: 440, height: 248) game { name displayName }'
+# Twitch ha ido cambiando cómo se pide el idioma: se prueban las formas conocidas y se recuerda la que funciona
+_TW_FILTERS = ('first: 40, options: {sort: VIEWER_COUNT, broadcasterLanguages: [ES]}',
+               'first: 40, languages: [ES]',
+               'first: 40, options: {sort: VIEWER_COUNT, languages: [ES]}')
+_tw_way = [None]
+_tw_cache = {}
+
+
+def _tw_norm(user, stream):
+    """Un canal de Twitch (y su directo, si lo hay) con la misma forma que los de Kick."""
+    if not isinstance(user, dict) or not user.get('login'):
+        return None
+    live = isinstance(stream, dict) and bool(stream.get('id') or stream.get('viewersCount') is not None)
+    bs = user.get('broadcastSettings') or {}
+    game = (stream or {}).get('game') or {} if live else {}
+    return {
+        'slug': 'tw.' + str(user['login']).lower(),
+        'name': user.get('displayName') or user['login'],
+        'avatar': user.get('profileImageURL') or '',
+        'live': live,
+        'title': (bs.get('title') or '')[:160] if live else '',
+        'viewers': int((stream or {}).get('viewersCount') or 0) if live else 0,
+        'started': (stream or {}).get('createdAt') or '' if live else '',
+        'thumb': (stream or {}).get('previewImageURL') or '' if live else '',
+        'cat': game.get('displayName') or game.get('name') or '',
+        'lang': str(bs.get('language') or '').lower(),
+        'plat': 'tw',
+    }
+
+
+def twitch_live_list():
+    """Los directos de Twitch en español con más gente. Devuelve (lista, nota para Cortex si algo falla)."""
+    now = time.time(); c = _tw_cache.get('live')
+    if c and now - c[0] < 45:
+        return c[1], ''
+    ways = [(f, lang) for lang in (True, False) for f in _TW_FILTERS]
+    if _tw_way[0] in ways:
+        ways.remove(_tw_way[0]); ways.insert(0, _tw_way[0])
+    last = ''
+    for f, lang in ways:
+        q = 'query { streams(%s) { edges { node { %s broadcaster { %s } } } } }' % (f, _TW_STREAM, _TW_USER % (' language' if lang else ''))
+        j = tw_gql(q)
+        if j is None:                      # Twitch no contesta: no tiene sentido probar las demás formas
+            last = 'no contesta'
+            break
+        edges = (((j.get('data') or {}).get('streams') or {}).get('edges')) if isinstance(j, dict) else None
+        if not edges:
+            last = json.dumps(j.get('errors') or j, ensure_ascii=False)[:200] if isinstance(j, dict) else 'respuesta rara'
+            continue
+        out = []
+        for e in edges:
+            n = (e or {}).get('node') or {}
+            it = _tw_norm(n.get('broadcaster'), n)
+            if it:
+                out.append(it)
+        # si Twitch dice el idioma de cada directo y casi ninguno es español, es que esta forma no ha filtrado: no vale
+        known = [x for x in out if x['lang']]
+        if known and sum(1 for x in known if x['lang'].startswith('es')) < len(known) * 0.6:
+            last = 'la lista no venía en español'
+            continue
+        out = [x for x in out if not x['lang'] or x['lang'].startswith('es')]
+        out.sort(key=lambda x: -x['viewers'])
+        if _tw_way[0] != (f, lang):
+            _tw_way[0] = (f, lang)
+            log('📺 Twitch: %d directos en español (el primero, %s con %d espectadores)' % (len(out), out[0]['name'] if out else '-', out[0]['viewers'] if out else 0))
+        _tw_cache['live'] = (now, out)
+        return out, ''
+    _once('tw-list', 'No consigo la lista de directos de Twitch: %s' % last)
+    if c:
+        return c[1], ''
+    return [], 'Twitch no ha dado la lista de directos ahora mismo. Prueba a actualizar en un momento.'
+
+
+def _tw_user(login):
+    """La ficha de un canal de Twitch: (contestó Twitch, canal o None si no existe)."""
+    login = str(login or '').lower()
+    now = time.time(); c = _tw_cache.get('u:' + login)
+    if c and now - c[0] < 25:
+        return True, c[1]
+    q = 'query($l: String!) { user(login: $l) { %s stream { %s } } }' % (_TW_USER % '', _TW_STREAM)
+    j = tw_gql(q, {'l': login})
+    if not isinstance(j, dict) or not isinstance(j.get('data'), dict):
+        if isinstance(j, dict):
+            _once('tw-user', 'Twitch no da la ficha de %s: %s' % (login, json.dumps(j.get('errors') or j, ensure_ascii=False)[:200]))
+        return False, (c[1] if c else None)
+    u = j['data'].get('user')
+    it = _tw_norm(u, (u or {}).get('stream')) if u else None
+    _tw_cache['u:' + login] = (now, it)
+    return True, it
+
+
+def twitch_channel(login):
+    return _tw_user(login)[1]
+
+
+def twitch_live(login):
+    ok, it = _tw_user(login)
+    return bool(it and it['live']) if ok else None
+
+
+def twitch_search(q):
+    """Canales de Twitch que se llaman parecido a lo escrito (el nombre exacto, primero)."""
+    q = (q or '').strip().lower().lstrip('@')
+    res, seen = [], set()
+
+    def add(n):
+        if n and n['slug'] not in seen:
+            seen.add(n['slug']); res.append(n)
+    if re.match(r'^[a-z0-9_]{2,30}$', q):
+        add(twitch_channel(q))
+    if len(q) >= 3:
+        j = tw_gql('query($q: String!) { searchUsers(userQuery: $q, first: 6) { edges { node { %s stream { %s } } } } }' % (_TW_USER % '', _TW_STREAM), {'q': q}, timeout=8)
+        edges = (((j.get('data') or {}).get('searchUsers') or {}).get('edges')) if isinstance(j, dict) and isinstance(j.get('data'), dict) else None
+        for e in edges or []:
+            u = (e or {}).get('node') or {}
+            add(_tw_norm(u, u.get('stream')))
+    res.sort(key=lambda x: (not x['live'], x['slug'] != 'tw.' + q, -x['viewers']))
+    return res[:6]
+
+
+# ---------------------------------------------------------------- YouTube: quién está en directo en español
+# YouTube no tiene una lista por idioma: se buscan directos con palabras en español (con yt-dlp) y se ordenan por gente.
+YT_LIVE_FILTER = 'EgJAAQ%3D%3D'      # el filtro «En directo» del buscador de YouTube
+YT_QUERIES = ('en directo', 'directo gameplay español', 'stream en vivo español', 'reaccionando en directo')
+_yt_cache = {}
+_yt_lock = threading.Lock()
+_yt_busy = [False]
+
+
+def _yt_norm(j):
+    """Un directo de YouTube (como lo da yt-dlp) con la misma forma que los de Kick."""
+    if not isinstance(j, dict) or not j.get('id'):
+        return None
+    handle = str(j.get('uploader_id') or '')
+    cid = str(j.get('channel_id') or '')
+    if handle.startswith('@') and re.match(r'^@[A-Za-z0-9_.\-]{2,40}$', handle):
+        slug = 'yt.' + handle[1:].lower()
+    elif re.match(r'^UC[\w-]{22}$', cid):
+        slug = 'yt.' + yt_id_keep(cid)
+    else:
+        return None
+    live = j.get('live_status') == 'is_live' or j.get('is_live') is True
+    ts = j.get('release_timestamp') or j.get('timestamp') or 0
+    return {
+        'slug': slug,
+        'name': j.get('channel') or j.get('uploader') or plat_id(slug),
+        'avatar': '',
+        'live': bool(live),
+        'title': (j.get('title') or '')[:160] if live else '',
+        'viewers': int(j.get('concurrent_view_count') or j.get('view_count') or 0) if live else 0,
+        'started': datetime.datetime.fromtimestamp(ts, datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ') if live and ts else '',
+        'thumb': 'https://i.ytimg.com/vi/%s/mqdefault.jpg' % j['id'] if live else '',
+        'cat': '',
+        'lang': '',
+        'plat': 'yt',
+        'vid': str(j['id']),
+    }
+
+
+def _yt_search_live(q, n=30):
+    url = 'https://www.youtube.com/results?search_query=%s&sp=%s' % (re.sub(r'\s+', '+', q.strip()), YT_LIVE_FILTER)
+    code, out, err = run([PY, '-m', 'yt_dlp', '--flat-playlist', '-j', '--no-warnings', '--ignore-errors', '--playlist-end', str(n), url], timeout=75)
+    res = []
+    for line in (out or '').splitlines():
+        try:
+            it = _yt_norm(json.loads(line))
+        except Exception:
+            continue
+        if it and it['live']:
+            res.append(it)
+    if not res and code != 0:
+        _once('yt-list', 'YouTube no da la lista de directos (%s): %s' % (q, (err or '').strip()[-200:]))
+    return res
+
+
+def _yt_refresh():
+    try:
+        from concurrent.futures import ThreadPoolExecutor
+        with ThreadPoolExecutor(max_workers=4) as ex:
+            lists = list(ex.map(_yt_search_live, YT_QUERIES))
+        best = {}
+        for li in lists:
+            for it in li:
+                if it['slug'] not in best or it['viewers'] > best[it['slug']]['viewers']:
+                    best[it['slug']] = it
+        out = sorted(best.values(), key=lambda x: -x['viewers'])[:40]
+        first = 'live' not in _yt_cache
+        if out or first:
+            _yt_cache['live'] = (time.time(), out)
+        if first or not out:
+            log('📺 YouTube: %d directos en español%s' % (len(out), (' (el primero, %s con %d espectadores)' % (out[0]['name'], out[0]['viewers'])) if out else ''))
+    finally:
+        _yt_busy[0] = False
+
+
+def youtube_live_list(wait=40):
+    """Los directos de YouTube en español con más gente. Tarda (yt-dlp): se prepara aparte y se guarda 4 minutos."""
+    c = _yt_cache.get('live')
+    if c and time.time() - c[0] < 240:
+        return c[1], ''
+    with _yt_lock:
+        if not _yt_busy[0]:
+            _yt_busy[0] = True
+            threading.Thread(target=_yt_refresh, daemon=True).start()
+    if c:                                   # mientras llega la nueva, vale la anterior
+        return c[1], ''
+    t0 = time.time()
+    while time.time() - t0 < wait and 'live' not in _yt_cache:
+        time.sleep(0.3)
+    c = _yt_cache.get('live')
+    if c and c[1]:
+        return c[1], ''
+    return [], 'YouTube no ha dado la lista de directos ahora mismo. Prueba a actualizar en un momento.'
+
+
+def youtube_channel(slug):
+    """Un canal de YouTube: si está en directo ahora, con su título y su gente. Se guarda minuto y medio (yt-dlp tarda)."""
+    slug = norm_slug(slug) if not str(slug).startswith('yt.') else str(slug).lower()
+    if plat_of(slug) != 'yt' or not plat_id(slug):
+        return None
+    now = time.time(); c = _yt_cache.get('c:' + slug)
+    if c and now - c[0] < 90:
+        return c[1]
+    code, out, err = run([PY, '-m', 'yt_dlp', '-j', '--skip-download', '--no-warnings', '--no-playlist', '--playlist-items', '1', page_url(slug)], timeout=60)
+    it = None
+    for line in (out or '').splitlines():
+        try:
+            j = json.loads(line)
+        except Exception:
+            continue
+        n = _yt_norm(j)
+        if n and n['live']:
+            n['slug'] = slug
+            it = n
+            break
+    if not it:
+        if code == -1:                       # yt-dlp no ha terminado: no se sabe; vale lo que se sabía
+            return c[1] if c else {'slug': slug, 'name': plat_id(slug), 'avatar': '', 'live': False, 'title': '', 'viewers': 0, 'started': '', 'thumb': '', 'cat': '', 'lang': '', 'plat': 'yt'}
+        it = {'slug': slug, 'name': (c[1]['name'] if c and c[1] else plat_id(slug)), 'avatar': '', 'live': False, 'title': '', 'viewers': 0, 'started': '', 'thumb': '', 'cat': '', 'lang': '', 'plat': 'yt'}
+    _yt_cache['c:' + slug] = (now, it)
+    return it
+
+
+# ---------------------------------------------------------------- las tres plataformas juntas
+def live_list(plat):
+    """(lista de directos en español, nota) de una plataforma."""
+    if plat == 'tw':
+        return twitch_live_list()
+    if plat == 'yt':
+        return youtube_live_list()
+    return kick_live_list(), ''
+
+
+def chan_info(slug):
+    slug = norm_slug(slug)
+    p = plat_of(slug)
+    if p == 'tw':
+        return twitch_channel(plat_id(slug)) or {'slug': slug, 'name': plat_id(slug), 'avatar': '', 'live': False, 'title': '', 'viewers': 0, 'started': '', 'thumb': '', 'cat': '', 'lang': '', 'plat': 'tw'}
+    if p == 'yt':
+        return youtube_channel(slug)
+    return kick_channel(slug)
+
+
+def chans_info(slugs):
+    """Varios canales a la vez (los de YouTube tardan: no se hace esperar a los demás)."""
+    slugs = [s for s in (norm_slug(x) for x in (slugs or [])[:24]) if s]
+    if not slugs:
+        return []
+    from concurrent.futures import ThreadPoolExecutor
+    with ThreadPoolExecutor(max_workers=8) as ex:
+        return [x for x in ex.map(lambda s: _safe(chan_info, s), slugs) if x]
+
+
+def _safe(fn, *a):
+    try:
+        return fn(*a)
+    except Exception as e:
+        _once('safe-' + fn.__name__, '%s: %s' % (fn.__name__, e))
+        return None
+
+
+def search_all(q):
+    """El buscador de «En directo»: un enlace o «tw.nombre» va directo a ese canal; un nombre suelto se busca en Kick y en Twitch."""
+    raw = (q or '').strip()
+    slug = norm_slug(raw)
+    if plat_of(slug) != 'kick':
+        it = _safe(chan_info, slug)
+        return [it] if it else []
+    if re.search(r'kick\.com/', raw, re.I):       # un enlace de Kick: no hace falta mirar en Twitch
+        return kick_search(raw)
+    from concurrent.futures import ThreadPoolExecutor
+    with ThreadPoolExecutor(max_workers=2) as ex:
+        fk, ft = ex.submit(_safe, kick_search, raw), ex.submit(_safe, twitch_search, slug)
+        res = (fk.result() or []) + (ft.result() or [])
+    res.sort(key=lambda x: (not x['live'], plat_id(x['slug']) != slug, -x['viewers']))
+    return res[:14]
 
 
 def radar_youtube(q, hours=24, n=20):
@@ -1773,11 +2266,12 @@ def kick_loop():
                 try:
                     k = qq.get('kind')
                     if k == 'live':
-                        res = {'status': 'done', 'items': kick_live_list()}
+                        items, nota = live_list(qq.get('plat') or 'kick')
+                        res = {'status': 'done', 'items': items, 'nota': nota}
                     elif k == 'canales':
-                        res = {'status': 'done', 'items': [x for x in (kick_channel(str(s).lower()) for s in (qq.get('slugs') or [])[:20]) if x]}
+                        res = {'status': 'done', 'items': chans_info(qq.get('slugs'))}
                     elif k == 'buscar':
-                        res = {'status': 'done', 'items': kick_search(qq.get('q'))}
+                        res = {'status': 'done', 'items': search_all(qq.get('q'))}
                     elif k in ('radar_yt', 'radar_kick'):
                         it = (radar_youtube if k == 'radar_yt' else radar_kick)(qq.get('q'), int(qq.get('hours') or 24))
                         log('📡 Radar · %s · %s: %d vídeos' % ('YouTube' if k == 'radar_yt' else 'Kick', qq.get('q'), len(it)))
@@ -2428,12 +2922,12 @@ def main():
     offline_said = {}
     while True:
         cfg = load_cfg()
-        chans = [c for c in (cfg.get('canales') or []) if (c.get('kick') or '').strip()]
+        chans = [c for c in (cfg.get('canales') or []) if norm_slug(c.get('kick'))]
         if not chans and not warned:
-            log('Aún no hay canales. En Cortex, en cada cliente, pon su canal de Kick.')
+            log('Aún no hay canales. En Cortex, en «En directo», elige un streamer de Kick, Twitch o YouTube.')
             warned = True
         # los canales que ya no están en Cortex se dejan de grabar
-        want = set(c['kick'].strip().lower().lstrip('@') for c in chans)
+        want = set(norm_slug(c['kick']) for c in chans)
         for slug, s in list(sessions.items()):
             if s.alive and slug not in want and not test:
                 log('⏹ %s ya no está en tus clientes: dejo de grabarlo.' % slug)
@@ -2445,7 +2939,7 @@ def main():
                     pass
                 s.status()
         for ch in chans:
-            slug = ch['kick'].strip().lower().lstrip('@')
+            slug = norm_slug(ch['kick'])
             s = sessions.get(slug)
             if s and s.alive:
                 s.cfg = ch
@@ -2456,9 +2950,8 @@ def main():
                     continue
                 sessions[slug] = Session(ch, test)
                 continue
-            info = kick_info(slug)
-            live = bool(info and info.get('livestream')) if info else None
-            if live is None:               # Kick no responde: probar a sacar el vídeo directamente
+            live = live_now(slug)
+            if live is None:               # la plataforma no responde: probar a sacar el vídeo directamente
                 live = bool(kick_stream_url(slug))
             if live:
                 sessions[slug] = Session(ch)

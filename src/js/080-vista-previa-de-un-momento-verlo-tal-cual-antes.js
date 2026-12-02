@@ -21,7 +21,7 @@ async function pvOpen(i) {
   const bs = document.createElement('div'); bs.className = 'lv-bs';
   bs.innerHTML = [...g.kinds].map(k => `<span class="lv-b lv-${k}">${SRC_BADGE[k][0]} ${SRC_BADGE[k][1]}</span>`).join(''); inf.append(bs);
   const line = t => { const p = document.createElement('span'); p.textContent = t; inf.append(p); };
-  line(`⏱ ${agoTxt(g.at)} · minuto ${clockOf(g.t0 - S.status.started)} del directo · ${Math.round(g.t1 - g.t0)} s · ${S.status.slug}`);
+  line(`⏱ ${agoTxt(g.at)} · minuto ${clockOf(g.t0 - S.status.started)} del directo · ${Math.round(g.t1 - g.t0)} s · ${lvNick(S.status.slug)}`);
   for (const x of g.items) line(`${SRC_BADGE[x.src] ? SRC_BADGE[x.src][0] : '•'} ${x.src === 'clipper' ? (x.who || '') + ': ' : ''}${(x.info || '').slice(0, 140)}${x.views ? ` · 👁 ${x.views}` : ''}`);
   const sample = (g.items.find(x => x.sample) || {}).sample;
   if (sample && sample.length) { const p = document.createElement('span'); p.className = 'lv-chat'; p.textContent = '💬 ' + sample.slice(0, 6).join(' · '); inf.append(p); }

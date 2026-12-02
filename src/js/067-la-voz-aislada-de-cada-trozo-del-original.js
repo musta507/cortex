@@ -654,7 +654,7 @@ async function writeLiveConfig() {
   const canales = []; let anyAI = false;
   for (const c of clients) {
     const L = await getLive(c); if (L.ai && L.kick && L.kick.trim()) anyAI = true;
-    if (L.kick && L.kick.trim()) canales.push({ kick: L.kick.trim().replace(/^@/, '').replace(/^https?:\/\/(www\.)?kick\.com\//i, '').split(/[/?#]/)[0], client: c.name, clippers: (L.clippers || '').split(/[\s,;]+/).map(x => x.trim()).filter(Boolean) });
+    if (L.kick && L.kick.trim()) canales.push({ kick: lvSlug(L.kick), client: c.name, clippers: (L.clippers || '').split(/[\s,;]+/).map(x => x.trim()).filter(Boolean) });
   }
   // lo que no se está usando se le dice al grabador, para que no trabaje para nada
   const apagados = [...critOff()];
