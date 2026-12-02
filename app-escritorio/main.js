@@ -152,7 +152,7 @@ function createWindow() {
   Menu.setApplicationMenu(null);
   win.once('ready-to-show', () => { win.maximize(); win.show(); });
   // al cerrar Cortex se cierra todo (también la ventana escondida del radar): si no, la app se quedaba abierta sin ventana
-  win.on('closed', () => { win = null; quitting = true; try { if (rw && !rw.isDestroyed()) rw.destroy(); } catch {} app.quit(); });
+  win.on('closed', () => { win = null; quitting = true; try { if (rw && !rw.isDestroyed()) rw.destroy(); } catch {} try { if (xw && !xw.isDestroyed()) xw.destroy(); } catch {} app.quit(); });
   win.loadFile(pageToOpen());
   win.webContents.once('did-finish-load', gpuReport);
   // lo que la página apunta sobre tiempos (cambio de formato, exportación) se guarda también en el registro de la app
@@ -196,6 +196,30 @@ function ttNorm(o) {
   const a = o.author || {}, uid = typeof a === 'string' ? a : (a.uniqueId || o.authorId || ''), v = o.video || {};
   return { id: String(o.id), url: `https://www.tiktok.com/@${uid}/video/${o.id}`, acc: uid, name: (a.nickname || uid), desc: String(o.desc || '').slice(0, 300), ts: +o.createTime || 0,
     views: n(st.playCount), likes: n(st.diggCount), comments: n(st.commentCount), shares: n(st.shareCount), dur: +v.duration || 0, thumb: v.cover || v.originCover || v.dynamicCover || '', src: 'tiktok' };
+}
+/* ---------- Radar: los últimos clips de una comunidad de X (la lectura está en xcom.js) ----------
+   Otra ventana escondida, con su propia sesión de X: la cuenta en la que tú inicies sesión, aparte de TikTok y de todo lo demás. */
+const xcom = require('./xcom');
+const XB = process.env.CORTEX_X_BASE || 'https://x.com';   // para probarlo sin X
+let xw = null, xwQueue = Promise.resolve();
+function xWin() {
+  if (xw && !xw.isDestroyed()) return xw;
+  const ses = session.fromPartition('persist:x');
+  try { ses.setUserAgent(ses.getUserAgent().replace(/\s?Electron\/\S+/, '').replace(/\s?cortex\/\S+/i, '')); } catch {}
+  xw = new BrowserWindow({ show: false, width: 1280, height: 900, title: 'X · Cortex', autoHideMenuBar: true, icon: path.join(__dirname, 'icon.png'),
+    webPreferences: { partition: 'persist:x', backgroundThrottling: false, contextIsolation: true, sandbox: true } });
+  xw.webContents.setAudioMuted(true);
+  xw.on('close', e => { if (!quitting && win && !win.isDestroyed()) { e.preventDefault(); xw.hide(); xw.webContents.setAudioMuted(true); xw.webContents.loadURL('about:blank').catch(() => {}); } });
+  xw.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  return xw;
+}
+async function xRun(q) {
+  const w = xWin();
+  if (q && q.auto && w.isVisible()) return { ok: true, items: [], espera: true };   // la tienes abierta (iniciando sesión, mirando): la búsqueda automática no te la quita
+  const r = await xcom.xcRun(w.webContents, q || {}, { base: XB, log });
+  // escondida no se queda en X gastando: se vacía hasta la próxima vez (si la tienes a la vista, se deja como está)
+  if (!w.isVisible()) w.webContents.loadURL('about:blank').catch(() => {});
+  return r;
 }
 async function radarRun(q) {
   const w = radarWin(), wc = w.webContents, items = new Map(), reqs = new Set();
@@ -257,6 +281,9 @@ app.whenReady().then(() => {
   ipcMain.handle('cx:openFolder', (e, p) => shell.openPath(p === 'descargas' ? app.getPath('downloads') : GRAB));
   ipcMain.handle('cx:radar', (e, q) => (rwQueue = rwQueue.then(() => radarRun(q || {}), () => radarRun(q || {}))));
   ipcMain.handle('cx:radarShow', (e, u) => { const w = radarWin(); if (u && /^https:\/\/(www\.)?tiktok\.com\//.test(u)) w.loadURL(u); w.webContents.setAudioMuted(false); w.show(); w.focus(); return true; });
+  ipcMain.handle('cx:xcom', (e, q) => (xwQueue = xwQueue.then(() => xRun(q), () => xRun(q))));
+  // enseñar la ventana de X para que inicies sesión tú (o veas la comunidad): solo abre X
+  ipcMain.handle('cx:xShow', (e, u) => { const w = xWin(), c = xcom.xcUrl(u, XB); w.loadURL(c ? c.url : XB + '/i/flow/login').catch(() => {}); w.webContents.setAudioMuted(false); w.show(); w.focus(); return true; });
   createWindow();
   startGrabador();
   setTimeout(checkUpdates, 20000); setInterval(checkUpdates, 30 * 60000);

@@ -1739,6 +1739,14 @@ body.on-home .wrap>header,body.on-home #revPanel,body.on-home #rail,body.on-home
 .rd-th{position:relative;aspect-ratio:9/12;background:linear-gradient(160deg,#1d1d24,#0b0b0e);overflow:hidden}
 .rd-th img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 .rd-src-b{position:absolute;left:8px;top:8px;font-size:11px;font-weight:700;padding:3px 7px;border-radius:6px;background:rgba(0,0,0,.7)}
+.rd-src-b.x{color:#fff}
+.rd-x{display:flex;align-items:center;gap:10px 12px;flex-wrap:wrap;margin:-6px 0 20px;padding:12px 14px;border:1px solid rgba(255,255,255,.1);border-radius:14px;background:rgba(255,255,255,.03)}
+.rd-x-t{font-size:14px;font-weight:700;color:#e4e4e7;flex:none}
+.rd-x input[type=text]{flex:1 1 320px;min-width:0;width:auto;padding:8px 12px}
+.rd-x-ev{display:inline-flex;align-items:center;gap:8px;font-size:13.5px;color:#A1A1AA;flex:none}
+.rd-x select{width:auto;padding:8px 30px 8px 12px}.rd-x button{width:auto;padding:8px 14px;flex:none}
+.rd-x .hint{flex-basis:100%;margin:0}.rd-x .hint:empty{display:none}
+.rd-card.new{outline:2px solid rgba(74,222,128,.55);outline-offset:-1px}
 .rd-src-b.tiktok{color:#fff}.rd-src-b.youtube{color:#fca5a5}.rd-src-b.kick{color:#86efac}
 .rd-vph{position:absolute;right:8px;bottom:8px;font-size:13px;font-weight:700;padding:4px 8px;border-radius:7px;background:#fff;color:#111}
 .rd-in{display:grid;gap:4px;padding:10px 12px 12px}

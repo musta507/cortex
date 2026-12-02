@@ -7,14 +7,21 @@ const RD_SRCS = [
   ['accs', 'Cuentas de clippers', 'Las cuentas que pusiste en Ajustes → Directo'],
   ['yt', 'YouTube Shorts', 'Lo más nuevo en YouTube con su nombre'],
   ['kick', 'Clips de Kick', 'Los clips que hacen sus espectadores en Kick'],
+  ['x', 'X · comunidad', 'Los últimos vídeos subidos a la comunidad de X que pongas abajo'],
 ];
-const RD = { busy: false, st: {}, items: [], at: 0 };
+const RD = { busy: false, st: {}, items: [], at: 0, xBusy: false, xNew: new Set() };
 const rdPref = (k, d) => { try { return JSON.parse(ezPref(k) || 'null') ?? d; } catch { return d; } };
-const rdOn = () => rdPref('radarSrcs', { tt: true, tag: true, accs: true, yt: true, kick: true });
+const rdOn = () => ({ tt: true, tag: true, accs: true, yt: true, kick: true, x: true, ...rdPref('radarSrcs', {}) });
+// comunidad de X: la mira la app con una ventana escondida y la cuenta de X en la que tú inicies sesión
+const RD_X = '@x';   // el filtro «Comunidad de X» de la fila de streamers
+const rdXApp = () => !!(window.cortexApp && window.cortexApp.xcom);
+const rdXUrls = () => String(ezPref('radarXUrl') || '').split(/[\s,;]+/).filter(s => /^(?:https?:\/\/)?(?:www\.|mobile\.)?(?:x|twitter)\.com\/i\/communities\/\d{5,25}/i.test(s)).slice(0, 5);
+const rdXEvery = () => { const v = ezPref('radarXEvery'); return v == null || v === '' ? 15 : Math.max(0, +v || 0); };
 const rdApp = () => !!(window.cortexApp && window.cortexApp.radar);
 async function rdWho() {
   const extra = rdPref('radarWho', []), mine = await lsMineSlugs(), all = [];
-  for (const x of [...mine, ...extra]) { const k = String(x).trim().toLowerCase(); if (k && !all.includes(k)) all.push(k); }
+  // el nombre a secas: «tw.ibai» (Twitch) se busca como «ibai»
+  for (const x of [...mine, ...extra]) { const k = lvNick(String(x).trim().toLowerCase()); if (k && !all.includes(k)) all.push(k); }
   return all;
 }
 const rdSel = () => ezPref('radarSel') || '';
@@ -44,7 +51,12 @@ function rdSrcsRender() {
     b.onclick = () => { const o = rdOn(); o[k] = !o[k]; ezPref('radarSrcs', JSON.stringify(o)); rdSrcsRender(); };
     box.append(b);
   }
-  const need = Object.entries(RD.st).find(([, s]) => s.kind === 'login' || s.kind === 'captcha');
+  if (RD.st.x && RD.st.x.kind === 'login' && rdXApp()) {
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'primary rd-login'; b.textContent = 'Iniciar sesión en X';
+    b.title = 'Se abre una ventana de X: inicia sesión tú (mejor con una cuenta secundaria) y ciérrala. Cortex no ve tu contraseña.';
+    b.onclick = () => window.cortexApp.xShow('login'); box.append(b);
+  }
+  const need = Object.entries(RD.st).find(([k, s]) => k !== 'x' && (s.kind === 'login' || s.kind === 'captcha'));
   if (need && rdApp()) {
     const b = document.createElement('button'); b.type = 'button'; b.className = 'primary rd-login';
     b.textContent = need[1].kind === 'captcha' ? 'Resolver la verificación de TikTok' : 'Iniciar sesión en TikTok';
@@ -55,6 +67,7 @@ async function rdWhoRender() {
   const box = $('rdWho'); if (!box) return; const who = await rdWho(), sel = rdSel(); box.innerHTML = '';
   const chip = (k, t) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'lv-chip' + (sel === k ? ' on' : ''); b.textContent = t; b.onclick = () => { ezPref('radarSel', k); rdWhoRender(); rdListRender(); }; box.append(b); };
   chip('', 'Todos'); for (const w of who) chip(w, w);
+  if (rdXUrls().length) chip(RD_X, 'Comunidad de X'); else if (sel === RD_X) ezPref('radarSel', '');
   const add = document.createElement('button'); add.type = 'button'; add.className = 'lv-chip add'; add.textContent = '＋'; add.title = 'Añadir un streamer al radar';
   add.onclick = () => {
     const old = document.querySelector('.lv-addpop'); if (old) { old.remove(); return; }
@@ -72,20 +85,21 @@ const rdAgo = ts => { const h = (Date.now() / 1000 - ts) / 3600; return h < 1 ? 
 function rdListRender() {
   const box = $('rdList'); if (!box) return; box.innerHTML = '';
   const hrs = +$('rdHours').value || 24, sel = rdSel(), now = Date.now() / 1000;
-  let list = RD.items.filter(x => x.ts && now - x.ts <= hrs * 3600 && (!sel || x.who === sel));
+  const com = sel === RD_X;   // «Comunidad de X»: lo último que se ha subido, lo más nuevo primero
+  let list = RD.items.filter(x => x.ts && now - x.ts <= hrs * 3600 && (com ? x.src === 'x' : !sel || x.who === sel));
   list.forEach(x => x.vph = x.views / Math.max(0.5, (now - x.ts) / 3600));
-  list.sort((a, b) => b.vph - a.vph);
-  if (!list.length) { const e = document.createElement('div'); e.className = 'ls-empty'; e.textContent = RD.busy ? 'Buscando…' : RD.at ? 'No hay clips en este tiempo. Prueba con 48 h o 7 días.' : 'Pulsa «Buscar ahora» para ver qué está petando.'; box.append(e); return; }
-  const SRC = { tiktok: 'TikTok', youtube: 'YouTube', kick: 'Kick' };
-  const t = document.createElement('p'); t.className = 'hint rd-count'; t.textContent = `${list.length} clip${list.length > 1 ? 's' : ''} de ${hrs <= 24 ? 'las últimas 24 h' : hrs <= 48 ? 'las últimas 48 h' : 'esta semana'}, el que más rápido sube primero`; box.append(t);
+  list.sort(com ? (a, b) => b.ts - a.ts : (a, b) => b.vph - a.vph);
+  if (!list.length) { const e = document.createElement('div'); e.className = 'ls-empty'; e.textContent = RD.busy || (com && RD.xBusy) ? 'Buscando…' : com && RD.st.x && RD.st.x.kind !== 'ok' && RD.st.x.txt ? 'Comunidad de X: ' + RD.st.x.txt + '.' : RD.at || com ? 'No hay clips en este tiempo. Prueba con 48 h o 7 días.' : 'Pulsa «Buscar ahora» para ver qué está petando.'; box.append(e); return; }
+  const SRC = { tiktok: 'TikTok', youtube: 'YouTube', kick: 'Kick', x: 'X' };
+  const t = document.createElement('p'); t.className = 'hint rd-count'; t.textContent = `${list.length} clip${list.length > 1 ? 's' : ''} de ${hrs <= 24 ? 'las últimas 24 h' : hrs <= 48 ? 'las últimas 48 h' : 'esta semana'}, ${com ? 'el más nuevo primero' : 'el que más rápido sube primero'}`; box.append(t);
   for (const x of list.slice(0, 80)) {
-    const c = document.createElement('div'); c.className = 'rd-card';
+    const c = document.createElement('div'); c.className = 'rd-card' + (RD.xNew.has(x.url) ? ' new' : '');
     c.innerHTML = `<div class="rd-th"><span class="rd-src-b ${x.src}"></span><span class="rd-vph"></span></div><div class="rd-in"><b class="rd-v"></b><span class="rd-d"></span><span class="rd-m"></span><div class="rd-act"><button type="button" class="primary rd-mk">Hacer mi versión</button><button type="button" class="rd-see">Ver</button></div></div>`;
     c.querySelector('.rd-src-b').textContent = SRC[x.src] || x.src;
     c.querySelector('.rd-vph').textContent = rdFmt(x.vph) + '/h';
     c.querySelector('.rd-v').textContent = rdFmt(x.views) + ' visitas';
     c.querySelector('.rd-d').textContent = x.desc || '(sin texto)';
-    c.querySelector('.rd-m').textContent = `@${x.acc || '?'} · ${rdAgo(x.ts)}${x.who && !sel ? ' · ' + x.who : ''}`;
+    c.querySelector('.rd-m').textContent = `@${x.acc || '?'} · ${rdAgo(x.ts)}${x.who && (!sel || com) ? ' · ' + x.who : ''}${RD.xNew.has(x.url) ? ' · nuevo' : ''}`;
     if (x.thumb) { const i = new Image(); i.alt = ''; i.referrerPolicy = 'no-referrer'; i.onload = () => c.querySelector('.rd-th').prepend(i); i.src = x.thumb; }
     c.querySelector('.rd-see').onclick = () => window.open(x.url, '_blank', 'noopener');
     c.querySelector('.rd-mk').onclick = () => { setHomeSec('replicar'); $('repVirUrl').value = x.url; repLink('vir'); toast('Descargando el clip viral. Elige el directo o vídeo en crudo de donde sale'); };
@@ -95,10 +109,14 @@ function rdListRender() {
 function rdLastRender() { const e = $('rdLast'); if (e) e.textContent = RD.busy ? 'Buscando…' : RD.at ? 'Última búsqueda: ' + rdAgo(RD.at / 1000).replace('hace ', 'hace ') : ''; }
 async function rdRun(quiet) {
   if (RD.busy) return; RD.busy = true; RD.st = {}; rdLastRender(); rdListRender();
-  const hrs = +$('rdHours').value || 24, on = rdOn(), who = await rdWho(), sel = rdSel(), targets = sel ? [sel] : who, found = new Map(), before = new Set(RD.items.map(x => x.url));
+  const hrs = +$('rdHours').value || 24, on = rdOn(), who = await rdWho(), sel = rdSel(), soloX = sel === RD_X, targets = soloX ? [] : sel ? [sel] : who, found = new Map(), before = new Set(RD.items.map(x => x.url));
   const add = (arr, w) => { for (const x of arr || []) if (x && x.url) { const o = found.get(x.url); found.set(x.url, { ...(o || {}), ...x, who: (o && o.who) || w }); } };
-  if (!targets.length) { toast('Añade primero un streamer con «＋»'); RD.busy = false; rdLastRender(); return; }
+  const conX = on.x && rdXUrls().length;
+  if (!targets.length && !(conX && (soloX || !who.length))) { toast('Añade primero un streamer con «＋»'); RD.busy = false; rdLastRender(); return; }
   const jobs = [];
+  // la comunidad de X va por su cuenta (también se mira sola cada cierto tiempo)
+  if (on.x) jobs.push(rdXRun(false));
+  if (!targets.length) on.tt = on.tag = on.yt = on.kick = on.accs = false;
   // TikTok, por la app (una búsqueda detrás de otra, sin prisa)
   if (on.tt || on.tag) {
     if (!rdApp()) { if (on.tt) rdStatus('tt', 'solo en la app de Cortex', 'off'); if (on.tag) rdStatus('tag', 'solo en la app de Cortex', 'off'); }
@@ -154,12 +172,68 @@ async function rdRun(quiet) {
   const fresh = [...found.values()].filter(x => !before.has(x.url) && x.ts && x.views / Math.max(0.5, (Date.now() / 1000 - x.ts) / 3600) > 5000);
   if (quiet && fresh.length) toast(`Radar: ${fresh.length} clip${fresh.length > 1 ? 's' : ''} nuevo${fresh.length > 1 ? 's' : ''} petando`);
 }
-async function rdRender() { rdWhoRender(); rdSrcsRender(); rdLastRender(); rdListRender(); }
+/* ---------- comunidad de X: los últimos clips que se han subido, cada cierto tiempo ---------- */
+async function rdXRun(auto) {
+  if (RD.xBusy) return; const urls = rdXUrls();
+  if (!urls.length) { rdStatus('x', 'pon abajo el enlace de la comunidad', 'off'); return; }
+  if (!rdXApp()) { rdStatus('x', window.cortexApp ? 'actualiza la app de Cortex (1.0.9)' : 'solo en la app de Cortex', 'off'); return; }
+  RD.xBusy = true; rdStatus('x', 'mirando…', 'busy'); rdXLast();
+  try {
+    const who = await rdWho(), known = new Set(RD.items.map(x => x.url)), got = [], names = []; let fail = '';
+    for (const url of urls) {
+      const r = await window.cortexApp.xcom({ url, scrolls: 6, auto: !!auto }).catch(e => ({ ok: false, error: e.message }));
+      if (r.espera) { fail = fail || 'espera'; continue; }
+      if (r.login) { fail = 'login'; break; }
+      if (!r.ok) { fail = fail || ('no ha ido: ' + (r.error || '')); continue; }
+      if (r.name) names.push(r.name);
+      for (const x of r.items || []) { const d = (x.desc || '').toLowerCase(); got.push({ ...x, who: who.find(w => d.includes(w)) || '', com: r.name || '' }); }
+      if (!(r.items || []).length && r.vacio) fail = fail || 'X no enseña posts de esa comunidad (¿es privada y la cuenta no es miembro?)';
+    }
+    ezPref('radarXAt', String(Date.now()));
+    if (got.length) {
+      const m = new Map(RD.items.map(x => [x.url, x])), fresh = got.filter(x => !known.has(x.url));
+      for (const x of got) m.set(x.url, { ...(m.get(x.url) || {}), ...x });
+      const cut = Date.now() / 1000 - 8 * 86400; RD.items = [...m.values()].filter(x => x.ts > cut).slice(-1500);
+      try { await kv.set('radar', { at: RD.at, items: RD.items }); } catch {}
+      // lo nuevo de esta pasada se marca; la primera vez no avisa (sería todo «nuevo»)
+      const first = ezPref('radarXSeen') !== '1'; ezPref('radarXSeen', '1');
+      if (auto && !first) { RD.xNew = new Set(fresh.map(x => x.url)); if (fresh.length) toast(`Comunidad de X: ${fresh.length} clip${fresh.length > 1 ? 's' : ''} nuevo${fresh.length > 1 ? 's' : ''}`); }
+      const n24 = got.filter(x => Date.now() / 1000 - x.ts < 86400).length;
+      rdStatus('x', `${got.length} vídeo${got.length > 1 ? 's' : ''} · ${n24} de las últimas 24 h${names[0] ? ' · ' + names[0] : ''}`, 'ok');
+    }
+    else if (fail === 'login') rdStatus('x', 'X pide iniciar sesión', 'login');
+    else if (fail === 'espera') rdStatus('x', 'tienes abierta la ventana de X: ciérrala y se mira sola', 'off');
+    else rdStatus('x', fail || 'no he visto vídeos en la comunidad', fail ? 'bad' : 'off');
+  } catch (e) { console.warn('radar x', e); rdStatus('x', 'no ha ido', 'bad'); }
+  RD.xBusy = false; rdXLast(); rdListRender();
+}
+function rdXLast() {
+  const e = $('rdXLast'); if (!e) return; const at = +ezPref('radarXAt') || 0, ev = rdXEvery();
+  e.textContent = !rdXUrls().length ? '' : RD.xBusy ? 'Mirando la comunidad…' : !rdXApp() ? 'Solo funciona en la app de Cortex' : (at ? 'Última vez: ' + rdAgo(at / 1000) : 'Aún no se ha mirado') + (ev && rdOn().x ? ` · se mira sola cada ${ev >= 60 ? 'hora' : ev + ' min'} con Cortex abierto` : '');
+}
+async function rdRender() { rdWhoRender(); rdSrcsRender(); rdLastRender(); rdXLast(); rdListRender(); }
 setTimeout(async () => {
   if (!$('rd')) return;
   try { const s = await kv.get('radar'); if (s) { RD.items = s.items || []; RD.at = s.at || 0; } } catch {}
   $('rdGo').onclick = () => rdRun(false);
   $('rdHours').value = ezPref('radarHours') || '24'; $('rdHours').onchange = () => { ezPref('radarHours', $('rdHours').value); rdListRender(); };
   $('rdAuto').checked = ezPref('radarAuto') === '1'; $('rdAuto').onchange = () => ezPref('radarAuto', $('rdAuto').checked ? '1' : '0');
-  setInterval(() => { if (ezPref('radarAuto') === '1' && !RD.busy && Date.now() - RD.at > 45 * 60000) rdRun(true); if (!$('home').hidden && homeSec === 'radar') rdLastRender(); }, 60000);
+  // comunidad de X: el enlace y cada cuánto se mira
+  const xu = $('rdXUrl'), xe = $('rdXEvery');
+  if (xu) {
+    xu.value = ezPref('radarXUrl') || ''; xe.value = String(rdXEvery()); if (xe.value === '') xe.value = '15';
+    xu.addEventListener('keydown', e => e.stopPropagation());
+    xu.onchange = () => {
+      const v = xu.value.trim(); ezPref('radarXUrl', v); ezPref('radarXSeen', '0'); RD.xNew = new Set();
+      if (v && !rdXUrls().length) toast('Ese enlace no es de una comunidad de X. Tiene que ser como x.com/i/communities/1234567890');
+      rdWhoRender(); rdXLast(); if (rdXUrls().length && rdOn().x) rdXRun(false);
+    };
+    xe.onchange = () => { ezPref('radarXEvery', xe.value); rdXLast(); };
+    $('rdXSee').onclick = () => { const u = rdXUrls()[0]; if (!rdXApp()) toast('La ventana de X solo está en la app de Cortex'); else window.cortexApp.xShow(u || 'login'); };
+  }
+  setInterval(() => {
+    if (ezPref('radarAuto') === '1' && !RD.busy && Date.now() - RD.at > 45 * 60000) rdRun(true);
+    const ev = rdXEvery(); if (ev && rdXApp() && rdOn().x && rdXUrls().length && !RD.xBusy && !RD.busy && Date.now() - (+ezPref('radarXAt') || 0) > ev * 60000) rdXRun(true);
+    if (!$('home').hidden && homeSec === 'radar') { rdLastRender(); rdXLast(); }
+  }, 60000);
 }, 0);

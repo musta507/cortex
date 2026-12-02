@@ -242,6 +242,30 @@ const exportBlob = p => p.evaluate(async () => {
       check('sin errores en la cabecera del directo', !errs.length, errs[0]);
       await ctx.close();
     }
+    // Radar · comunidad de X: se pone el enlace, se ven los últimos clips (el más nuevo primero), se mira sola cada cierto tiempo y avisa de los nuevos
+    {
+      const ctx = await b.newContext({ viewport: { width: 1440, height: 900 } }); const p = await ctx.newPage(); const errs = []; p.on('pageerror', e => errs.push(e.message));
+      await ctx.route(/^https?:/, r => r.abort()); await p.goto(PC); await p.waitForTimeout(1200);
+      await p.evaluate(() => { const now = Date.now() / 1000, mk = (id, acc, desc, min, views) => ({ id, url: `https://x.com/${acc}/status/${id}`, acc, name: acc, desc, ts: now - min * 60, views, likes: 1, comments: 0, shares: 0, dur: 30, thumb: '', src: 'x' });
+        window.__x = { calls: [], shown: [], items: [mk('1', 'uno', 'westcol se enfada', 300, 90000), mk('2', 'dos', 'momento random', 5, 40)], mk };
+        window.cortexApp = { isApp: true, xcom: async q => { window.__x.calls.push(q); return window.__x.login ? { ok: true, items: [], login: true } : { ok: true, items: window.__x.items, name: 'Clips ES' }; }, xShow: async u => { window.__x.shown.push(u); return true; } };
+        lsMineSlugs = async () => ['westcol', 'tw.ibai']; });
+      await p.click('#hnav .hi[data-sec=radar]'); await p.waitForTimeout(300);
+      const antes = await p.evaluate(() => [[...$('rdWho').children].map(x => x.textContent).join('|'), $('rdXEvery').value, [...$('rdSrcs').children].map(x => x.children[1] ? x.children[1].textContent : x.textContent).join('|')]);
+      await p.fill('#rdXUrl', 'https://x.com/elonmusk'); await p.dispatchEvent('#rdXUrl', 'change'); await p.waitForTimeout(200);
+      const malo = await p.evaluate(() => [window.__x.calls.length, [...$('rdWho').children].some(x => x.textContent === 'Comunidad de X')]);
+      await p.fill('#rdXUrl', 'https://x.com/i/communities/1493446837214187523'); await p.dispatchEvent('#rdXUrl', 'change'); await p.waitForTimeout(400);
+      await p.evaluate(() => [...$('rdWho').children].find(x => x.textContent === 'Comunidad de X').click()); await p.waitForTimeout(200);
+      const lista = await p.evaluate(() => ({ calls: window.__x.calls.map(q => q.url + '|' + !!q.auto).join(), cards: [...document.querySelectorAll('#rdList .rd-card .rd-m')].map(x => x.textContent.split(' · ')[0]).join(), cuenta: document.querySelector('#rdList .rd-count').textContent, st: [...$('rdSrcs').children].find(x => /comunidad/.test(x.textContent)).textContent, who: RD.items.find(x => x.id === '1').who, last: $('rdXLast').textContent, nuevos: document.querySelectorAll('#rdList .rd-card.new').length }));
+      check('radar · comunidad de X: con el enlace puesto salen sus clips, el más nuevo primero, y se ve de qué streamer hablan', antes[0] === 'Todos|westcol|ibai|＋' && antes[1] === '15' && /X · comunidad/.test(antes[2]) && malo[0] === 0 && !malo[1] && lista.calls === 'https://x.com/i/communities/1493446837214187523|false' && lista.cards === '@dos,@uno' && /2 clips.*el más nuevo primero/.test(lista.cuenta) && /2 vídeos · 2 de las últimas 24 h · Clips ES/.test(lista.st) && lista.who === 'westcol' && /cada 15 min/.test(lista.last) && lista.nuevos === 0, { antes, malo, lista });
+      // pasa el tiempo: se mira sola, lo nuevo se marca y se avisa; si X pide sesión, sale el botón para iniciarla tú
+      const auto = await p.evaluate(async () => { window.__x.items = [window.__x.mk('3', 'tres', 'absi llorando', 1, 10), ...window.__x.items]; await rdXRun(true); await sleep(100);
+        return { calls: window.__x.calls.length, auto: window.__x.calls[1].auto, cards: [...document.querySelectorAll('#rdList .rd-card .rd-m')].map(x => x.textContent.split(' · ')[0]).join(), nuevos: [...document.querySelectorAll('#rdList .rd-card.new .rd-m')].map(x => x.textContent.split(' · ')[0]).join(), toast: /Comunidad de X: 1 clip nuevo/.test(document.body.innerText) }; });
+      const login = await p.evaluate(async () => { window.__x.login = 1; RD.items = RD.items.filter(x => x.src !== 'x'); await rdXRun(false); const b = [...$('rdSrcs').querySelectorAll('button')].find(x => x.textContent === 'Iniciar sesión en X'); if (b) b.click(); await sleep(50); return [!!b, window.__x.shown.join(), [...$('rdSrcs').children].find(x => /comunidad/.test(x.textContent)).textContent]; });
+      check('se mira sola, marca y avisa de lo nuevo; y si X pide iniciar sesión, la inicias tú en su ventana', auto.calls === 2 && auto.auto === true && auto.cards === '@tres,@dos,@uno' && auto.nuevos === '@tres' && auto.toast && login[0] && login[1] === 'login' && /X pide iniciar sesión/.test(login[2]), { auto, login });
+      check('sin errores en el radar de X', !errs.length, errs[0]);
+      await ctx.close();
+    }
     // iconos en vez de emojis (sin tocar lo que escribe la gente)
     {
       const ctx = await b.newContext({ viewport: { width: 1440, height: 900 } }); const p = await ctx.newPage(); const errs = []; p.on('pageerror', e => errs.push(e.message));

@@ -436,7 +436,7 @@
 @@solo-pc
           <div class="hsec" data-sec="radar" hidden>
             <div class="rd" id="rd">
-              <p class="rd-sub">Busca en TikTok, YouTube y Kick los clips de tus streamers que más rápido están subiendo, los suba quien los suba.</p>
+              <p class="rd-sub">Busca en TikTok, YouTube, Kick y tu comunidad de X los clips de tus streamers que más rápido están subiendo, los suba quien los suba.</p>
               <div class="rd-bar">
                 <div class="rd-who" id="rdWho"></div>
                 <span class="rd-sp"></span>
@@ -445,6 +445,13 @@
               </div>
               <div class="rd-srcs" id="rdSrcs"></div>
               <div class="rd-opts"><label class="toggle"><input type="checkbox" id="rdAuto"><span></span>Buscar sola cada 45 minutos mientras Cortex está abierto</label><span class="hint" id="rdLast"></span></div>
+              <div class="rd-x" id="rdX">
+                <b class="rd-x-t">Comunidad de X</b>
+                <input type="text" id="rdXUrl" placeholder="Pega el enlace de la comunidad: https://x.com/i/communities/…" autocomplete="off" spellcheck="false" aria-label="Enlace de la comunidad de X">
+                <label class="rd-x-ev">Mirarla cada <select id="rdXEvery" aria-label="Cada cuánto se mira la comunidad"><option value="10">10 min</option><option value="15">15 min</option><option value="30">30 min</option><option value="60">1 hora</option><option value="0">solo al pulsar «Buscar ahora»</option></select></label>
+                <button type="button" id="rdXSee" title="Abre la ventana de X de Cortex: para iniciar sesión o ver la comunidad">Abrir X</button>
+                <span class="hint" id="rdXLast"></span>
+              </div>
               <div class="rd-grid" id="rdList"></div>
             </div>
           </div>
