@@ -91,6 +91,7 @@ def tw_fake(query, variables=None, timeout=15):
     node = lambda login, v, lang: {'id': '1', 'viewersCount': v, 'createdAt': '2026-12-01T22:00:00Z', 'previewImageURL': 'https://img/p.jpg', 'game': {'name': 'just', 'displayName': 'Just Chatting'},
                                    'broadcaster': {'login': login, 'displayName': login.title(), 'profileImageURL': 'https://img/a.png', 'broadcastSettings': {'title': 'hola', 'language': lang}}}
     if 'streams(' in query:
+        if 'first: 30' not in query: return {'errors': [{'message': "argument 'first' value must be between 1 and 30."}]}   # lo que contestó Twitch de verdad a «first: 40»
         if 'broadcasterLanguages' in query: return {'errors': [{'message': 'Unknown argument'}]}                       # forma que Twitch ya no acepta
         if 'options: {sort: VIEWER_COUNT, languages' in query: return {'data': {'streams': {'edges': []}}}
         return {'data': {'streams': {'edges': [{'node': node('rubius', 9000, 'ES')}, {'node': node('ibai', 52000, 'ES')}, {'node': node('guiri', 100, 'EN')}]}}}
@@ -106,6 +107,8 @@ ok.append([(x['slug'], x['viewers'], x['plat']) for x in tl] == [('tw.ibai', 520
           [gr.twitch_live('ibai'), gr.twitch_live('rubius'), gr.twitch_live('nadie'), gr.twitch_live('caido')] == [True, False, False, None])
 print('  Twitch en español:', [(x['slug'], x['viewers']) for x in tl], '| formas probadas:', n1, '| en directo/no/no existe/no contesta:', [gr.twitch_live('ibai'), gr.twitch_live('rubius'), gr.twitch_live('nadie'), gr.twitch_live('caido')])
 YT = [{'id': 'vid1', 'title': 'DIRECTO', 'channel': 'AuronPlay', 'channel_id': 'UC' + 'a' * 22, 'uploader_id': '@AuronPlay', 'live_status': 'is_live', 'concurrent_view_count': 31000},
+      {'id': 'vid9', 'title': 'vídeo normal colado como directo', 'channel': 'Raro', 'channel_id': 'UC' + 'z' * 22, 'uploader_id': '@raro', 'live_status': 'is_live', 'concurrent_view_count': 1551078},
+      {'id': 'vid8', 'title': 'directo sin recuento', 'channel': 'SinCuenta', 'channel_id': 'UC' + 'y' * 22, 'uploader_id': '@sincuenta', 'live_status': 'is_live', 'view_count': 900000},
       {'id': 'vid2', 'title': 'viejo', 'channel': 'Otro', 'channel_id': 'UC' + 'b' * 22, 'uploader_id': '@otro', 'live_status': 'was_live', 'view_count': 5},
       {'id': 'vid3', 'title': 'sin arroba', 'channel': 'Canal Tres', 'channel_id': 'UC' + 'Cd' * 11, 'live_status': 'is_live', 'concurrent_view_count': 400}]
 def run_fake(cmd, timeout=120):
@@ -118,7 +121,7 @@ def run_fake(cmd, timeout=120):
 gr.run = run_fake
 yl, nota = gr.youtube_live_list(wait=5)
 yc, yo = gr.youtube_channel('yt.auronplay'), gr.youtube_channel('yt.dormido')
-ok.append([(x['slug'], x['viewers']) for x in yl] == [('yt.auronplay', 31000), ('yt.' + ('UC' + 'Cd' * 11).lower(), 400)] and not nota and yc['live'] and yc['viewers'] == 31000 and yc['started'].startswith('2026-12-0') and
+ok.append([(x['slug'], x['viewers']) for x in yl] == [('yt.auronplay', 31000), ('yt.' + ('UC' + 'Cd' * 11).lower(), 400), ('yt.sincuenta', 0)] and not nota and yc['live'] and yc['viewers'] == 31000 and yc['started'].startswith('2026-12-0') and
           yo['live'] is False and gr.page_url(yl[1]['slug']).endswith('/channel/UC' + 'Cd' * 11 + '/live') and
           [gr.live_now('yt.auronplay'), gr.live_now('yt.dormido'), gr.live_now('tw.ibai'), gr.live_now('westcol')] == [True, False, True, True] and
           [gr.kick_stream_url('tw.ibai'), gr.kick_stream_url('yt.auronplay'), gr.kick_stream_url('yt.dormido')] == ['https://usher.ttvnw.net/ibai.m3u8', 'https://manifest.googlevideo.com/x.m3u8', None])

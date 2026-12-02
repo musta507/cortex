@@ -12,7 +12,7 @@ No hace falta tocar nada aquí: Cortex escribe config.json y tú solo abres
 """
 import os, sys, json, time, threading, subprocess, shutil, re, glob, wave, traceback, datetime, uuid
 
-GRABADOR_VERSION = 38   # Cortex solo lo sobrescribe con una versión más nueva
+GRABADOR_VERSION = 39   # Cortex solo lo sobrescribe con una versión más nueva
 BASE = os.path.dirname(os.path.abspath(__file__))
 CFG = os.path.join(BASE, 'config.json')
 DIRS = os.path.join(BASE, 'directos')
@@ -1889,9 +1889,10 @@ def tw_gql(query, variables=None, timeout=15):
 _TW_USER = 'login displayName profileImageURL(width: 70) broadcastSettings { title%s }'
 _TW_STREAM = 'id viewersCount createdAt previewImageURL(width: 440, height: 248) game { name displayName }'
 # Twitch ha ido cambiando cómo se pide el idioma: se prueban las formas conocidas y se recuerda la que funciona
-_TW_FILTERS = ('first: 40, options: {sort: VIEWER_COUNT, broadcasterLanguages: [ES]}',
-               'first: 40, languages: [ES]',
-               'first: 40, options: {sort: VIEWER_COUNT, languages: [ES]}')
+# (Twitch no deja pedir más de 30 de una vez)
+_TW_FILTERS = ('first: 30, options: {sort: VIEWER_COUNT, broadcasterLanguages: [ES]}',
+               'first: 30, languages: [ES]',
+               'first: 30, options: {sort: VIEWER_COUNT, languages: [ES]}')
 _tw_way = [None]
 _tw_cache = {}
 
@@ -2037,7 +2038,7 @@ def _yt_norm(j):
         'avatar': '',
         'live': bool(live),
         'title': (j.get('title') or '')[:160] if live else '',
-        'viewers': int(j.get('concurrent_view_count') or j.get('view_count') or 0) if live else 0,
+        'viewers': int(j.get('concurrent_view_count') or 0) if live else 0,
         'started': datetime.datetime.fromtimestamp(ts, datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ') if live and ts else '',
         'thumb': 'https://i.ytimg.com/vi/%s/mqdefault.jpg' % j['id'] if live else '',
         'cat': '',
@@ -2057,6 +2058,10 @@ def _yt_search_live(q, n=30):
         except Exception:
             continue
         if it and it['live']:
+            # un «directo» con cientos de miles de personas a la vez no es real: YouTube a veces cuela un vídeo normal con sus visitas totales
+            if it['viewers'] > 300000:
+                _once('yt-raro-' + it['slug'], 'YouTube: descarto %s (%s) por un número de espectadores imposible: %d' % (it['name'], it.get('vid'), it['viewers']), 6 * 3600)
+                continue
             res.append(it)
     if not res and code != 0:
         _once('yt-list', 'YouTube no da la lista de directos (%s): %s' % (q, (err or '').strip()[-200:]))
@@ -2078,7 +2083,7 @@ def _yt_refresh():
         if out or first:
             _yt_cache['live'] = (time.time(), out)
         if first or not out:
-            log('📺 YouTube: %d directos en español%s' % (len(out), (' (el primero, %s con %d espectadores)' % (out[0]['name'], out[0]['viewers'])) if out else ''))
+            log('📺 YouTube: %d directos en español%s' % (len(out), (' (los primeros: %s)' % ', '.join('%s %d' % (x['name'], x['viewers']) for x in out[:4])) if out else ''))
     finally:
         _yt_busy[0] = False
 
