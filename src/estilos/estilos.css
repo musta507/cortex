@@ -1805,4 +1805,42 @@ body.on-home .wrap>header,body.on-home #revPanel,body.on-home #rail,body.on-home
 .bgchip::before{content:"";width:12px;height:12px;border-radius:50%;border:2px solid rgba(255,255,255,.3);border-top-color:#fff;animation:bgspin .8s linear infinite;flex:none}
 @keyframes bgspin{to{transform:rotate(360deg)}}
 @media (prefers-reduced-motion:reduce){.bgchip::before{animation:none}}
+/* ===== cabecera del panel en directo, ordenada: una fila (volver · modo · canales · botones) y, si la ventana es estrecha
+   o el editor está abierto al lado, dos filas (arriba volver, modo y botones; debajo los canales). Nada se pisa ni se parte. ===== */
+#livePage .lv-head{container:lvhead/inline-size;display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px}
+#livePage.stage .lv-head{flex-wrap:wrap}
+#livePage .lv-head>button,#livePage .lv-head>.lv-modes{flex:none}
+#livePage .lv-head>h2{display:none}
+#livePage .lv-modes{margin-left:0}
+#livePage .lv-head #lvBackHome{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+#livePage .lv-head>.lv-status{flex:1 1 0;min-width:0;order:0}
+#livePage .lv-head #lvHistB{margin-left:auto}
+#livePage .lv-head #lvPrepH{margin-left:0!important}
+#livePage .lv-head #lvHistB,#livePage .lv-head #lvChatB,#livePage .lv-head #lvPrepH,#livePage .lv-head #lvUpB{order:1}
+#livePage .lv-head .lv-cbar{display:flex;flex:1 1 100%;min-width:0;flex-wrap:nowrap;align-items:center;gap:6px}
+.lv-crow{display:flex;align-items:center;gap:6px;flex:0 1 auto;min-width:0;overflow-x:auto;scrollbar-width:none;padding:3px;margin:-3px}
+.lv-crow::-webkit-scrollbar{display:none}
+.lv-crow.ovf{--fl:0px;--fr:36px;-webkit-mask-image:linear-gradient(90deg,transparent,#000 var(--fl),#000 calc(100% - var(--fr)),transparent);mask-image:linear-gradient(90deg,transparent,#000 var(--fl),#000 calc(100% - var(--fr)),transparent)}
+.lv-crow.ovf.atl{--fl:36px}.lv-crow.ovf.atr{--fr:0px}
+.lv-cbar .lv-chip{flex:none;white-space:nowrap}
+.lv-cbar .lv-chip.more{display:none;color:#A1A1AA}.lv-cbar .lv-chip.more em{font-size:10px}
+.lv-cbar.folded .lv-chip.more{display:inline-flex}.lv-cbar.folded .lv-chip.offc:not(.on){display:none}
+.lv-morepop{position:fixed;z-index:9600;display:grid;gap:2px;min-width:200px;max-height:60vh;overflow:auto;padding:6px;background:#121216;border:1px solid rgba(255,255,255,.14);border-radius:14px;box-shadow:0 20px 50px rgba(0,0,0,.6)}
+.lv-morepop button{display:flex;align-items:center;gap:10px;width:100%;padding:9px 12px;border:0;border-radius:9px;background:transparent;color:#e4e4e7;font-size:13.5px;font-weight:600;text-align:left}
+.lv-morepop button:hover,.lv-morepop button:focus-visible{background:rgba(255,255,255,.08)}
+.lv-morepop .lv-dot{width:8px;height:8px;border-radius:50%;background:#52525B;flex:none}
+@container lvhead (max-width:1240px){
+  #livePage .lv-head>.lv-status{flex:1 1 100%;order:2}
+}
+@container lvhead (max-width:1000px){
+  #livePage:not(.stage) .lv-head #lvHistB,#livePage:not(.stage) .lv-head #lvChatB{font-size:0;gap:0;padding:3px 10px}
+  #livePage:not(.stage) .lv-head #lvHistB svg,#livePage:not(.stage) .lv-head #lvChatB svg{width:16px;height:16px;margin:0}
+}
+@container lvhead (max-width:640px){
+  #livePage .lv-head #lvBackHome span{display:none}
+  #livePage .lv-cbar .lv-chip:not(.on):not(.more) em{display:none}
+  #livePage .lv-head #lvHistB,#livePage .lv-head #lvChatB,#livePage .lv-head #lvPrepH,#livePage .lv-head #lvUpB{font-size:0;gap:0;padding:0 11px;min-height:32px}
+  #livePage .lv-head #lvHistB svg,#livePage .lv-head #lvChatB svg,#livePage .lv-head #lvPrepH svg,#livePage .lv-head #lvUpB svg{width:16px;height:16px;margin:0}
+  #livePage .lv-modes button{padding:7px 11px}
+}
 </style>

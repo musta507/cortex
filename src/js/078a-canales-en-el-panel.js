@@ -27,10 +27,13 @@ function lvChanBar(st, S) {
   const slugs = liveWant.length ? liveWant.slice() : [...new Set(S.map(s => String(s.status.slug || '').toLowerCase()))];
   // primero los que están en directo
   slugs.sort((a, b) => (S.some(s => s.on && String(s.status.slug).toLowerCase() === b) ? 1 : 0) - (S.some(s => s.on && String(s.status.slug).toLowerCase() === a) ? 1 : 0));
+  // los canales van en una sola fila que no se parte nunca; el «+» y los ajustes quedan fijos a su derecha
+  const row = document.createElement('div'); row.className = 'lv-crow'; bar.append(row);
+  const offs = [];
   for (const slug of slugs) {
     const ss = S.filter(s => String(s.status.slug || '').toLowerCase() === slug), s = ss.find(x => x.on) || ss[0];
     const on = !!(s && s.on), b = document.createElement('button'); b.type = 'button';
-    b.className = 'lv-chip' + (slug === curSlug ? ' on' : '') + (on ? ' live' : '');
+    b.className = 'lv-chip' + (slug === curSlug ? ' on' : '') + (on ? ' live' : ' offc');
     b.setAttribute('role', 'tab'); b.setAttribute('aria-selected', slug === curSlug ? 'true' : 'false');
     let info = '';
     if (s && on) { const mins = Math.round(((s.segs && s.segs.length ? s.segs[s.segs.length - 1].t1 : s.status.started) - s.status.started) / 60); info = mins >= 60 ? `${Math.floor(mins / 60)} h ${mins % 60} min` : `${mins} min`; }
@@ -38,14 +41,51 @@ function lvChanBar(st, S) {
     const nick = lvNick(slug);
     b.title = on ? `Seguir el directo de ${nick}: transcripción, pantalla y momentos` : `${nick} no está en directo ahora. El grabador empieza solo cuando entre.`;
     b.onclick = () => { if (!on && !s) { const c = lvTrSess(); toast(`${nick} no está en directo ahora${c && c.on ? ': sigues a ' + lvNick(c.status.slug) : ''}. Cuando entre, aparecerá en rojo y podrás pulsarlo.`); return; } lvFocusSet(slug); };
-    bar.append(b);
+    row.append(b); if (!on && slug !== curSlug) offs.push(b);
+  }
+  // si no caben todos, los que no están en directo se recogen en «N sin directo»
+  if (offs.length) {
+    const more = document.createElement('button'); more.type = 'button'; more.className = 'lv-chip more'; more.setAttribute('aria-haspopup', 'menu');
+    more.innerHTML = '<i class="lv-dot"></i><span></span><em>▾</em>'; more.children[1].textContent = offs.length + ' sin directo';
+    more.title = 'Tus otros canales: ahora no están en directo';
+    more.onclick = () => lvChanMore(more, offs); row.append(more);
   }
   const add = document.createElement('button'); add.type = 'button'; add.className = 'lv-chip add'; add.innerHTML = '＋<span> Añadir canal</span>'; add.title = 'Graba y sigue otro canal de Kick, Twitch o YouTube';
   add.onclick = () => lvChanAdd(add); bar.append(add);
   const cfg = document.createElement('button'); cfg.type = 'button'; cfg.className = 'lv-chip ghost'; cfg.innerHTML = '⚙<span> Ajustes del directo</span>'; cfg.title = 'Cuentas de clippers, IA que escucha, quitar canales y carpeta del grabador';
   cfg.onclick = () => $('lvCfg').click(); bar.append(cfg);
-  st.append(bar);
+  st.append(bar); lvChanFit();
+  row.onscroll = () => { lvChanFit.x = row.scrollLeft; lvChanEdges(row); };
 }
+// ¿caben todos los canales en la fila? Si no, se recogen los que no están en directo; si aun así no caben, la fila se desliza con la rueda
+function lvChanFit() {
+  const bar = document.querySelector('#livePage .lv-cbar'), row = bar && bar.querySelector('.lv-crow'); if (!row) return;
+  bar.classList.remove('folded'); row.classList.remove('ovf');
+  if (!row.clientWidth) return;
+  if (row.scrollWidth > row.clientWidth + 1 && row.querySelector('.more')) bar.classList.add('folded');
+  row.classList.toggle('ovf', row.scrollWidth > row.clientWidth + 1);
+  if (row.classList.contains('ovf')) row.scrollLeft = lvChanFit.x || 0;   // la fila se vuelve a pintar cada poco: se queda donde la dejaste
+  lvChanEdges(row);
+}
+// difuminado en el lado por el que aún quedan canales
+function lvChanEdges(row) { row.classList.toggle('atl', row.scrollLeft > 2); row.classList.toggle('atr', row.scrollLeft >= row.scrollWidth - row.clientWidth - 2); }
+function lvChanMore(btn, chips) {
+  const old = document.querySelector('.lv-morepop'); if (old) { old.remove(); return; }
+  const p = document.createElement('div'); p.className = 'lv-morepop'; p.setAttribute('role', 'menu');
+  for (const c of chips) { const b = document.createElement('button'); b.type = 'button'; b.setAttribute('role', 'menuitem'); b.innerHTML = '<i class="lv-dot"></i><span></span>'; b.lastChild.textContent = c.children[1].textContent; b.title = c.title; b.onclick = () => { close(); c.onclick(); }; p.append(b); }
+  const r = btn.getBoundingClientRect(); p.style.left = Math.max(12, Math.min(innerWidth - 260, r.left)) + 'px'; p.style.top = (r.bottom + 8) + 'px';
+  document.body.append(p);
+  const close = () => { p.remove(); document.removeEventListener('pointerdown', out, true); document.removeEventListener('keydown', esc, true); };
+  const out = e => { if (!p.contains(e.target) && !e.target.closest('.lv-chip.more')) close(); };
+  const esc = e => { if (e.key === 'Escape') close(); };
+  document.addEventListener('pointerdown', out, true); document.addEventListener('keydown', esc, true);
+}
+setTimeout(() => {
+  const head = document.querySelector('#livePage .lv-head'); if (!head) return;
+  try { new ResizeObserver(() => lvChanFit()).observe(head); } catch {}
+  // la rueda del ratón sobre los canales los desliza de lado (solo si no caben)
+  head.addEventListener('wheel', e => { const row = e.target.closest && e.target.closest('.lv-crow'); if (!row || row.scrollWidth <= row.clientWidth + 1 || e.ctrlKey) return; e.preventDefault(); row.scrollLeft += (Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY); lvChanFit.x = row.scrollLeft; lvChanEdges(row); }, { passive: false });
+}, 0);
 function lvChanAdd(btn) {
   const old = document.querySelector('.lv-addpop'); if (old) { old.remove(); return; }
   const p = document.createElement('div'); p.className = 'lv-addpop';

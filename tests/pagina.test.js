@@ -216,6 +216,32 @@ const exportBlob = p => p.evaluate(async () => {
       check('sin errores con varios canales', !errs.length, errs[0]);
       await ctx.close();
     }
+    // la cabecera del panel con seis canales: nada se pisa ni se parte, ni a pantalla completa ni con el editor abierto al lado
+    {
+      const ctx = await b.newContext({ viewport: { width: 1536, height: 816 } }); const p = await ctx.newPage(); const errs = []; p.on('pageerror', e => errs.push(e.message));
+      await ctx.route(/^https?:/, r => r.abort()); await p.goto(PC); await p.waitForTimeout(1200);
+      await p.evaluate(() => { $('home').hidden = true; $('livePage').hidden = false; ezPref('critOff', '[]');
+        const mk = () => ({ getFileHandle: async () => { throw new Error('no'); }, getDirectoryHandle: async () => { throw new Error('no'); } });
+        const now = Date.now() / 1000, S = {}; const add = (slug, min) => { S[slug] = { name: slug + '_x', h: mk(), on: true, segs: [{ t0: now - min * 60, t1: now }], moments: [], status: { slug, started: now - min * 60, updated: now, live: true } }; };
+        add('absi', 4); add('fontinnelerj', 28); add('lasapaaaaa', 28);
+        liveSessions = S; liveWant = ['westcol', 'absi', 'sxb', 'zelika', 'fontinnelerj', 'lasapaaaaa']; lvFocus = 'lasapaaaaa'; livePoll = async () => {}; liveRender(); $('lvModeSt').click(); });
+      await p.waitForTimeout(500);
+      const look = () => p.evaluate(() => { liveRender(); const head = document.querySelector('#livePage .lv-head'), H = head.getBoundingClientRect();
+        const vis = [...head.querySelectorAll(':scope>button,:scope>.lv-modes,.lv-cbar .lv-chip')].filter(e => e.offsetParent && e.getBoundingClientRect().width).map(e => ({ e, r: e.getBoundingClientRect(), row: !!e.closest('.lv-crow') }));
+        let pisa = 0; for (let i = 0; i < vis.length; i++) for (let j = i + 1; j < vis.length; j++) { if (vis[i].row && vis[j].row) continue; const a = vis[i].r, c = vis[j].r; if (a.left < c.right - 1 && c.left < a.right - 1 && a.top < c.bottom - 1 && c.top < a.bottom - 1) pisa++; }
+        const chips = vis.filter(x => x.e.classList.contains('lv-chip')), tops = new Set(chips.map(x => Math.round(x.r.top + x.r.height / 2)));
+        const modes = head.querySelector('.lv-modes'), mini = $('lvMini').getBoundingClientRect(), page = $('livePage').getBoundingClientRect();
+        return { pisa, fuera: vis.filter(x => !x.row && (x.r.left < H.left - 1 || x.r.right > H.right + 1)).length, filas: tops.size, modoEntero: modes.scrollWidth <= modes.clientWidth + 1, plegado: !!head.querySelector('.lv-cbar.folded'),
+          vivos: chips.filter(x => x.e.classList.contains('live')).length, canalesAbajo: head.querySelector('.lv-cbar').getBoundingClientRect().top > modes.getBoundingClientRect().bottom - 2, videoDentro: mini.right <= page.right + 1 }; });
+      const ancho = await look();
+      await p.click('.lv-cbar .more'); const menu = await p.evaluate(() => [...document.querySelectorAll('.lv-morepop button')].map(x => x.textContent).join(',')); await p.keyboard.press('Escape');
+      await p.evaluate(() => $('lvPrepH').click()); await p.waitForTimeout(900);
+      const lado = await look();
+      check('cabecera del directo con seis canales: una fila ordenada, los que no están en directo recogidos en un menú', ancho.pisa === 0 && ancho.fuera === 0 && ancho.filas === 1 && ancho.modoEntero && ancho.vivos === 3 && !ancho.canalesAbajo && ancho.videoDentro && (!ancho.plegado || menu === 'westcol,sxb,zelika'), { ancho, menu });
+      check('con el editor abierto al lado: dos filas (botones arriba, canales debajo), nada se pisa y el directo no queda tapado', lado.pisa === 0 && lado.fuera === 0 && lado.filas === 1 && lado.modoEntero && lado.canalesAbajo && lado.videoDentro && lado.vivos === 3, lado);
+      check('sin errores en la cabecera del directo', !errs.length, errs[0]);
+      await ctx.close();
+    }
     // iconos en vez de emojis (sin tocar lo que escribe la gente)
     {
       const ctx = await b.newContext({ viewport: { width: 1440, height: 900 } }); const p = await ctx.newPage(); const errs = []; p.on('pageerror', e => errs.push(e.message));
