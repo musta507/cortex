@@ -283,7 +283,7 @@ app.whenReady().then(() => {
   ipcMain.handle('cx:radarShow', (e, u) => { const w = radarWin(); if (u && /^https:\/\/(www\.)?tiktok\.com\//.test(u)) w.loadURL(u); w.webContents.setAudioMuted(false); w.show(); w.focus(); return true; });
   ipcMain.handle('cx:xcom', (e, q) => (xwQueue = xwQueue.then(() => xRun(q), () => xRun(q))));
   // enseñar la ventana de X para que inicies sesión tú (o veas la comunidad): solo abre X
-  ipcMain.handle('cx:xShow', (e, u) => { const w = xWin(), c = xcom.xcUrl(u, XB); w.loadURL(c ? c.url : XB + '/i/flow/login').catch(() => {}); w.webContents.setAudioMuted(false); w.show(); w.focus(); return true; });
+  ipcMain.handle('cx:xShow', (e, u) => { const w = xWin(), c = xcom.xcUrl(u, XB); log('x: se enseña la ventana (' + (c ? 'comunidad' : 'iniciar sesión') + ')'); w.loadURL(c ? c.url : XB + '/i/flow/login').catch(() => {}); w.webContents.setAudioMuted(false); w.show(); w.focus(); return true; });
   createWindow();
   startGrabador();
   setTimeout(checkUpdates, 20000); setInterval(checkUpdates, 30 * 60000);

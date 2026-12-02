@@ -109,6 +109,8 @@ print('  Twitch en español:', [(x['slug'], x['viewers']) for x in tl], '| forma
 YT = [{'id': 'vid1', 'title': 'DIRECTO', 'channel': 'AuronPlay', 'channel_id': 'UC' + 'a' * 22, 'uploader_id': '@AuronPlay', 'live_status': 'is_live', 'concurrent_view_count': 31000},
       {'id': 'vid9', 'title': 'vídeo normal colado como directo', 'channel': 'Raro', 'channel_id': 'UC' + 'z' * 22, 'uploader_id': '@raro', 'live_status': 'is_live', 'concurrent_view_count': 1551078},
       {'id': 'vid8', 'title': 'directo sin recuento', 'channel': 'SinCuenta', 'channel_id': 'UC' + 'y' * 22, 'uploader_id': '@sincuenta', 'live_status': 'is_live', 'view_count': 900000},
+      {'id': 'vid7', 'title': 'EN VIVO: últimas noticias', 'channel': 'C5N', 'channel_id': 'UC' + 'n' * 22, 'uploader_id': '@c5n', 'live_status': 'is_live', 'concurrent_view_count': 44932},
+      {'id': 'vid6', 'title': 'Partida en directo', 'channel': 'ChessBase India', 'channel_id': 'UC' + 'h' * 22, 'uploader_id': '@chessbaseindia', 'live_status': 'is_live', 'concurrent_view_count': 97133},
       {'id': 'vid2', 'title': 'viejo', 'channel': 'Otro', 'channel_id': 'UC' + 'b' * 22, 'uploader_id': '@otro', 'live_status': 'was_live', 'view_count': 5},
       {'id': 'vid3', 'title': 'sin arroba', 'channel': 'Canal Tres', 'channel_id': 'UC' + 'Cd' * 11, 'live_status': 'is_live', 'concurrent_view_count': 400}]
 def run_fake(cmd, timeout=120):

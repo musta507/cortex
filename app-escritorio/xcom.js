@@ -61,19 +61,28 @@ const DOM_SCAN = `(() => { const out = [];
   }
   return out; })()`;
 const TAB_LATEST = `(() => { const t = [...document.querySelectorAll('[role="tab"]')].find(e => /latest|recient|nuevo/i.test(e.innerText || '')); if (!t) return ''; t.click(); return (t.innerText || '').trim(); })()`;
-const PAGE_STATE = `(() => { const t = (document.body && document.body.innerText) || ''; return { title: document.title || '', login: !!document.querySelector('[data-testid="loginButton"],[data-testid="login"],a[href="/login"],a[href="/i/flow/login"],input[autocomplete="username"]'), txt: t.slice(0, 400) }; })()`;
+// ¿hay una cuenta dentro? «dentro»: se ve el menú de tu cuenta. «fuera»: X ofrece iniciar sesión o registrarse.
+const PAGE_STATE = `(() => { const t = (document.body && document.body.innerText) || '', q = s => !!document.querySelector(s);
+  return { title: document.title || '', txt: t.slice(0, 400), arts: document.querySelectorAll('article').length, vis: document.visibilityState,
+    dentro: q('[data-testid="SideNav_AccountSwitcher_Button"],[data-testid="AppTabBar_Profile_Link"],[data-testid="SideNav_NewTweet_Button"],[data-testid="AppTabBar_Home_Link"]'),
+    fuera: q('[data-testid="loginButton"],[data-testid="login"],[data-testid="signupButton"],[data-testid="BottomBar"],a[href*="/i/flow/login"],a[href*="/i/flow/signup"],a[href="/login"],a[href="/signup"],input[autocomplete="username"]') }; })()`;
 
 /* Mira una comunidad. q: { url, scrolls }. Devuelve { ok, items, login, name, … } */
 async function xcRun(wc, q, { base = 'https://x.com', log = () => {}, slow = 1 } = {}) {
   const c = xcUrl(q && q.url, base); if (!c) return { ok: false, error: 'Ese enlace no es de una comunidad de X (x.com/i/communities/…)' };
-  const raw = new Map(), dom = new Map(), reqs = new Set(); let api = 0;
+  const raw = new Map(), dom = new Map(), reqs = new Set(), ops = new Map(); let api = 0, bad = 0;
   const onMsg = async (ev, method, p) => {
     try {
-      if (method === 'Network.responseReceived' && /\/i\/api\/graphql\/[^/]+\/\w*Communit\w*/i.test(p.response.url) && !/Discovery|Explore/i.test(p.response.url)) reqs.add(p.requestId);
+      if (method === 'Network.responseReceived') {
+        // las respuestas de la comunidad (X las sirve desde x.com/i/api/graphql o desde api.x.com/graphql)
+        const m = /\/graphql\/[^/]+\/(\w+)/.exec(p.response.url); if (!m) return;
+        ops.set(m[1], (ops.get(m[1]) || 0) + 1);
+        if (/Communit/i.test(m[1]) && !/Discovery|Explore/i.test(m[1])) reqs.add(p.requestId);
+      }
       if (method === 'Network.loadingFinished' && reqs.has(p.requestId)) {
         reqs.delete(p.requestId);
-        const r = await wc.debugger.sendCommand('Network.getResponseBody', { requestId: p.requestId });
-        xcCollect(JSON.parse(r.base64Encoded ? Buffer.from(r.body, 'base64').toString('utf8') : r.body), raw); api++;
+        try { const r = await wc.debugger.sendCommand('Network.getResponseBody', { requestId: p.requestId });
+          xcCollect(JSON.parse(r.base64Encoded ? Buffer.from(r.body, 'base64').toString('utf8') : r.body), raw); api++; } catch { bad++; }
       }
     } catch {}
   };
@@ -86,7 +95,7 @@ async function xcRun(wc, q, { base = 'https://x.com', log = () => {}, slow = 1 }
     await wait(4500 * slow);
     let st = await wc.executeJavaScript(PAGE_STATE).catch(() => ({}));
     const url = wc.getURL();
-    if (/\/(i\/flow\/login|login|account\/access)/.test(url) || (st.login && !raw.size)) return { ok: true, items: [], login: true };
+    if (/\/(i\/flow\/login|login|account\/access)/.test(url) || (st.fuera && !st.dentro)) { log('x comunidad', c.id, 'sin sesión iniciada'); return { ok: true, items: [], login: true }; }
     await scan();
     const tab = await wc.executeJavaScript(TAB_LATEST).catch(() => '');
     if (tab) { await wait(3500 * slow); await scan(); }
@@ -107,6 +116,11 @@ async function xcRun(wc, q, { base = 'https://x.com', log = () => {}, slow = 1 }
     const list = [...items.values()].sort((a, b) => b.ts - a.ts);
     const name = String(st.title || '').replace(/\s*\/\s*X\s*$/, '').replace(/^\(\d+\+?\)\s*/, '').trim();
     log('x comunidad', c.id, list.length, 'vídeos ·', raw.size, 'posts de', api, 'respuestas ·', dom.size, 'en pantalla (' + solo + ' solo ahí) · pestaña:', tab || '-');
+    // sin un solo post: se apunta lo que había para poder ver por qué, y si no se ve tu cuenta dentro, es que falta iniciar sesión
+    if (!raw.size && !dom.size) {
+      log('x sin posts ·', st.dentro ? 'con cuenta' : st.fuera ? 'sin cuenta' : 'cuenta: no se ve', '· artículos:', st.arts, '·', st.vis, '· respuestas ilegibles:', bad, '· X pidió:', [...ops].map(([k, n]) => k + (n > 1 ? '×' + n : '')).join(' ') || 'nada', '· en pantalla:', String(st.txt || '').replace(/\s+/g, ' ').slice(0, 220));
+      if (!st.dentro) return { ok: true, items: [], login: true };
+    }
     return { ok: true, items: list, name, com: c.id, posts: raw.size, api, dom: dom.size, tab, vacio: !raw.size && !dom.size ? String(st.txt || '').replace(/\s+/g, ' ').slice(0, 160) : '' };
   } catch (e) { log('x fallo: ' + e.message); return { ok: false, error: e.message }; }
   finally { try { wc.debugger.removeListener('message', onMsg); } catch {} }

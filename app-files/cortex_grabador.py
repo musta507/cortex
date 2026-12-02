@@ -12,7 +12,7 @@ No hace falta tocar nada aquí: Cortex escribe config.json y tú solo abres
 """
 import os, sys, json, time, threading, subprocess, shutil, re, glob, wave, traceback, datetime, uuid
 
-GRABADOR_VERSION = 39   # Cortex solo lo sobrescribe con una versión más nueva
+GRABADOR_VERSION = 40   # Cortex solo lo sobrescribe con una versión más nueva
 BASE = os.path.dirname(os.path.abspath(__file__))
 CFG = os.path.join(BASE, 'config.json')
 DIRS = os.path.join(BASE, 'directos')
@@ -2012,7 +2012,12 @@ def twitch_search(q):
 # ---------------------------------------------------------------- YouTube: quién está en directo en español
 # YouTube no tiene una lista por idioma: se buscan directos con palabras en español (con yt-dlp) y se ordenan por gente.
 YT_LIVE_FILTER = 'EgJAAQ%3D%3D'      # el filtro «En directo» del buscador de YouTube
-YT_QUERIES = ('en directo', 'directo gameplay español', 'stream en vivo español', 'reaccionando en directo')
+# Se buscan directos de streamers (juegos, charla, reacciones), no «en directo» a secas: eso trae sobre todo televisiones y noticias.
+YT_QUERIES = ('directo gameplay español', 'reaccionando en directo español', 'charlando en directo español', 'gta rp directo español',
+              'minecraft directo español', 'fortnite directo español')
+# lo que no es un streamer: televisiones, noticias, radios, música sin fin, misas, cámaras fijas, deporte en bucle
+YT_NO = re.compile(r'\b(noticias?|news|informativos?|telediario|televisi[oó]n|canal ?\d+|24 ?/ ?7|24 ?h(oras)?|radio|fm|m[uú]sica|music|lo-?fi|playlist|misa|rosario|'
+                   r'c[aá]mara en vivo|webcam|live ?cam|c5n|telefe|tn|a24|rtve|telemundo|univision|milenio|imagen ?tv|dw|euronews|france ?24)\b|chess|ajedrez', re.I)
 _yt_cache = {}
 _yt_lock = threading.Lock()
 _yt_busy = [False]
@@ -2059,6 +2064,8 @@ def _yt_search_live(q, n=30):
             continue
         if it and it['live']:
             # un «directo» con cientos de miles de personas a la vez no es real: YouTube a veces cuela un vídeo normal con sus visitas totales
+            if YT_NO.search(it['name']) or YT_NO.search(it['title']):
+                continue
             if it['viewers'] > 300000:
                 _once('yt-raro-' + it['slug'], 'YouTube: descarto %s (%s) por un número de espectadores imposible: %d' % (it['name'], it.get('vid'), it['viewers']), 6 * 3600)
                 continue
@@ -2071,7 +2078,7 @@ def _yt_search_live(q, n=30):
 def _yt_refresh():
     try:
         from concurrent.futures import ThreadPoolExecutor
-        with ThreadPoolExecutor(max_workers=4) as ex:
+        with ThreadPoolExecutor(max_workers=3) as ex:
             lists = list(ex.map(_yt_search_live, YT_QUERIES))
         best = {}
         for li in lists:
