@@ -210,7 +210,10 @@ function xWin() {
     webPreferences: { partition: 'persist:x', backgroundThrottling: false, contextIsolation: true, sandbox: true } });
   xw.webContents.setAudioMuted(true);
   xw.on('close', e => { if (!quitting && win && !win.isDestroyed()) { e.preventDefault(); xw.hide(); xw.webContents.setAudioMuted(true); xw.webContents.loadURL('about:blank').catch(() => {}); } });
-  xw.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  // «Continuar con Google / Apple» abre una ventanita: se deja abrir, con la misma sesión de X; lo demás no
+  xw.webContents.setWindowOpenHandler(({ url }) => /^https:\/\/(accounts\.google\.com|appleid\.apple\.com|([\w-]+\.)?(x|twitter)\.com)\//i.test(url)
+    ? { action: 'allow', overrideBrowserWindowOptions: { width: 520, height: 680, autoHideMenuBar: true, parent: xw, webPreferences: { partition: 'persist:x', contextIsolation: true, sandbox: true } } }
+    : { action: 'deny' });
   return xw;
 }
 async function xRun(q) {
