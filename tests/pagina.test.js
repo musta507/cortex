@@ -271,6 +271,8 @@ const exportBlob = p => p.evaluate(async () => {
         $('repVirUrl').value = 'https://x.com/a/status/1 https://fallo.com/v/9 https://www.tiktok.com/@b/video/2'; await repLink('vir');
         return { urls: urls.join(' '), got: got.join(' '), n: repVir.length, queda: $('repVirUrl').value };
       });
+      const modo = await p.evaluate(async () => { const a = [repCopyAll(), $('repModeSolo').checked, $('repGo').textContent]; $('repModeAll').click(); const b = [repCopyAll(), $('repGo').textContent]; $('repModeSolo').click(); return [...a, ...b, repCopyAll()]; });
+      check('replicar: por defecto solo encuentra los trozos; copiar la edición es una opción que se recuerda', modo[0] === false && modo[1] === true && /Buscar los trozos/.test(modo[2]) && modo[3] === true && /Replicar/.test(modo[4]) && modo[5] === false, modo);
       check('replicar: se pegan varios enlaces de clips a la vez y se descargan uno tras otro', rep.urls === 'https://x.com/a/status/1 https://www.tiktok.com/@b/video/2 https://youtu.be/3' && rep.n === 2 && rep.queda === 'https://fallo.com/v/9' && rep.got.split(' ').length === 3, rep);
       await ctx.close();
     }

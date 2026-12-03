@@ -83,7 +83,7 @@
           <button class="ez-alt" id="ezRepBtn">🧬 Replicar un clip viral <span>— le das el vídeo en crudo y el clip que petó, y copia su edición</span></button>
         </div>
         <div class="ez-card ez-rep" id="ezRep" hidden>
-          <div class="ez-h"><strong>🧬 Replicar un clip viral</strong><span class="hint">Cortex escucha el clip viral, encuentra en el vídeo en crudo cada trozo que usa y en qué orden, y copia la edición desde el original: cortes, formato, título, subtítulos y palabras silenciadas. Sin marca de agua y en buena calidad.</span></div>
+          <div class="ez-h"><strong>🧬 Replicar un clip viral</strong><span class="hint">Cortex escucha el clip viral y encuentra en el vídeo en crudo cada trozo que usa y en qué orden. Te lo deja cortado en el editor, sin marca de agua y en buena calidad, para que lo edites tú (o, si lo eliges, copia también su edición).</span></div>
           <div class="rep-row" id="repRawZone">
             <span class="rep-n">1</span>
             <div class="rep-b"><strong>Vídeo en crudo</strong><span class="hint" id="repRawInfo"></span>
@@ -97,8 +97,12 @@
               <div class="rep-list" id="repVirList"></div>
             </div>
           </div>
+          <div class="rep-mode" role="radiogroup" aria-label="Qué hace Cortex con cada clip viral">
+            <label><input type="radio" name="repMode" value="0" id="repModeSolo"><span><b>Solo encontrar los trozos</b><small>Corta en el crudo lo que usa el viral y lo editas tú</small></span></label>
+            <label><input type="radio" name="repMode" value="1" id="repModeAll"><span><b>Copiar también la edición</b><small>Formato, título, subtítulos y silencios como el viral</small></span></label>
+          </div>
           <p class="hint">También puedes arrastrar los archivos a cada recuadro. Los enlaces los descarga el Grabador Cortex de tu PC (tiene que estar abierto).</p>
-          <div class="ez-row ez-end"><button id="repBack">← Volver</button><span class="ez-gap"></span><button class="primary ez-cta" id="repGo" disabled>🧬 Replicar</button></div>
+          <div class="ez-row ez-end"><button id="repBack">← Volver</button><span class="ez-gap"></span><button class="primary ez-cta" id="repGo" disabled>🧬 Buscar los trozos</button></div>
           <input type="file" id="repRawFile" accept="video/*" hidden><input type="file" id="repVirFile" accept="video/*" multiple hidden>
         </div>
         <div class="ez-card ez-trim" id="ezTrim" hidden>

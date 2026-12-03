@@ -1,9 +1,13 @@
 /* ---------- el proceso completo ---------- */
 let repQueue = [], repTotal = 0, repRaw = null, repVir = [];
+// «Solo encontrar los trozos» (lo normal): se buscan en el crudo los trozos que usa el viral y se dejan cortados; la edición la haces tú.
+// «Copiar también la edición»: además formato, estilo, subtítulos, silencios y título del viral.
+const repCopyAll = () => ezPref('repCopia') === '1';
 async function repRun(vf) {
-  const key = !!getGemKey();
+  const key = !!getGemKey(), solo = !repCopyAll();
   vid.pause(); ezShow('edit');
-  busy('Replicando el clip viral', [['raw', 'Escuchar el vídeo en crudo'], ['find', 'Encontrar los trozos del clip viral'], ['look', 'Copiar el formato y el estilo'], ['subs', 'Subtítulos'], ['mute', 'Silencios del clip viral'], ['title', 'Título']]);
+  if (solo) busy('Buscando el clip viral en el vídeo en crudo', [['raw', 'Escuchar el vídeo en crudo'], ['find', 'Encontrar los trozos del clip viral']]);
+  else busy('Replicando el clip viral', [['raw', 'Escuchar el vídeo en crudo'], ['find', 'Encontrar los trozos del clip viral'], ['look', 'Copiar el formato y el estilo'], ['subs', 'Subtítulos'], ['mute', 'Silencios del clip viral'], ['title', 'Título']]);
   clipMeta.replica = { from: vf.name, busy: true }; renderSide();
   try {
     busyStep('raw', 'work');
@@ -15,6 +19,12 @@ async function repRun(vf) {
     if (!m.pieces.length || m.cover < 0.3) throw new Error('NOFOUND');
     segs = m.pieces.map(g => ({ id: newId(), s: g.s, e: g.e })); pseg = 0; tlSig = ''; clipMeta.hook = null; delete clipMeta.variants;
     busyStep('find', 'ok', `${m.pieces.length} trozo${m.pieces.length > 1 ? 's' : ''} · ${Math.round(m.cover * 100)} % del clip`); busyMsg('');
+    if (solo) {
+      clipMeta.replica = { from: vf.name, cover: m.cover, pieces: m.pieces.map(g => ({ s: g.s, e: g.e, c0: g.c0, c1: g.c1 })), gaps: m.gaps, nMutes: 0, solo: true, notes: [] };
+      pushHistory(); renderSide(); await sleep(400);
+      toast(`✂️ Encontrado: ${m.pieces.length} trozo${m.pieces.length > 1 ? 's' : ''} del vídeo en crudo, ya cortado${m.pieces.length > 1 ? 's' : ''} en la línea de tiempo. Edítalo como quieras.`);
+      return;
+    }
     // formato y estilo mirando el clip viral
     let L = null;
     if (key) {

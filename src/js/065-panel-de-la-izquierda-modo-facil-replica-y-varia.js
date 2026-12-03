@@ -7,8 +7,8 @@ function renderSide() {
   const R = clipMeta.replica;
   if (R) {
     const sec = el('div', 'sd-sec');
-    const h = el('div', 'fl-h'); h.append(el('strong', null, '🧬 Réplica'), el('span', 'hint', R.from || '')); sec.append(h);
-    if (R.busy) sec.append(el('p', 'hint', '⏳ Replicando…'));
+    const h = el('div', 'fl-h'); h.append(el('strong', null, R.solo ? '✂️ Trozos del viral' : '🧬 Réplica'), el('span', 'hint', R.from || '')); sec.append(h);
+    if (R.busy) sec.append(el('p', 'hint', repCopyAll() ? '⏳ Replicando…' : '⏳ Buscando los trozos…'));
     else if (R.fail) sec.append(el('p', 'hint sd-bad', R.fail));
     else {
       sec.append(el('p', 'hint', `Encontrado el ${Math.round(R.cover * 100)} % del clip viral en ${R.pieces.length} trozo${R.pieces.length > 1 ? 's' : ''}${R.nMutes ? ` · ${R.nMutes} silencio${R.nMutes > 1 ? 's' : ''} copiado${R.nMutes > 1 ? 's' : ''}` : ''}.`));
@@ -22,6 +22,7 @@ function renderSide() {
       });
       sec.append(list);
       if (R.gaps && R.gaps.length) sec.append(el('p', 'hint', 'Partes del viral que no están en el crudo (seguramente añadidas por el clipper): ' + R.gaps.map(g => `${fmtS(g.c0)}–${fmtS(g.c1)}`).join(', ')));
+      if (R.solo) sec.append(el('p', 'hint', 'Ya están cortados en la línea de tiempo. El formato, el título y los subtítulos los pones tú.'));
       if (R.notes && R.notes.length) sec.append(el('p', 'hint', 'No se ha podido copiar: ' + R.notes.join(' · ')));
     }
     if (repQueue.length) { const nx = el('button', 'primary', `Siguiente clip viral (${repTotal - repQueue.length + 1} de ${repTotal}) →`); nx.onclick = repNext; sec.append(nx); }

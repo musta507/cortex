@@ -11,7 +11,10 @@ function repRender() {
   });
   $('repVirInfo').textContent = repVir.length ? `${repVir.length} clip${repVir.length > 1 ? 's' : ''} viral${repVir.length > 1 ? 'es' : ''}` : 'Uno o varios clips hechos de ese vídeo';
   $('repGo').disabled = !(repRaw || useOpen) || !repVir.length;
+  const all = repCopyAll(); $('repModeAll').checked = all; $('repModeSolo').checked = !all;
+  $('repGo').textContent = all ? '🧬 Replicar' : '✂️ Buscar los trozos';
 }
+for (const id of ['repModeSolo', 'repModeAll']) $(id).onchange = () => { ezPref('repCopia', $('repModeAll').checked ? '1' : '0'); repRender(); };
 // la misma tarjeta sirve en el editor (desde «Nuevo clip») y como sección del menú, con el menú lateral a la vista
 let repAtHome = false; const repSpot = { p: null, n: null };
 function repPlace(home) {
