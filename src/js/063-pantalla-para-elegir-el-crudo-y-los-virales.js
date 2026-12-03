@@ -22,16 +22,29 @@ function repPlace(home) {
 }
 function repOpen() { repPlace(false); repRaw = null; repVir = []; ezShow('rep'); repRender(); }
 function repHome() { if (!repAtHome) { repRaw = null; repVir = []; } repPlace(true); repRender(); }
+// varios enlaces a la vez: separados por espacios, comas o saltos de línea (o pegados uno detrás de otro), se descargan uno tras otro
+function repUrls(t) { return [...new Set((String(t || '').match(/https?:\/\/.+?(?=https?:\/\/|[\s,;]|$)/g) || []).map(u => u.trim()).filter(u => /^https?:\/\/\S+\.\S+/.test(u)))]; }
 async function repLink(which) {
-  const inp = $(which === 'raw' ? 'repRawUrl' : 'repVirUrl'), info = $(which === 'raw' ? 'repRawInfo' : 'repVirInfo'), url = inp.value.trim();
-  if (!/^https?:\/\/\S+\.\S+/.test(url)) { toast('Pega primero el enlace'); inp.focus(); return; }
+  const inp = $(which === 'raw' ? 'repRawUrl' : 'repVirUrl'), info = $(which === 'raw' ? 'repRawInfo' : 'repVirInfo');
+  let urls = repUrls(inp.value);
+  if (!urls.length) { toast('Pega primero el enlace'); inp.focus(); return; }
+  if (which === 'raw') urls = urls.slice(0, 1);
   const btn = $(which === 'raw' ? 'repRawGo' : 'repVirGo'); btn.disabled = true;
+  const fail = []; let ok = 0;
   try {
-    const r = await grabFetch(url, null, null, m => info.textContent = m);
-    if (which === 'raw') repRaw = r.file; else repVir.push(r.file);
-    inp.value = ''; toast('Descargado: ' + (r.title || r.file.name));
-  } catch (e) { toast(e.auth ? e.message : 'No se pudo descargar: ' + e.message); }
-  finally { btn.disabled = false; repRender(); }
+    for (let i = 0; i < urls.length; i++) {
+      const pre = urls.length > 1 ? `${i + 1} de ${urls.length} · ` : '';
+      inp.value = urls.slice(i).join(' ');
+      try {
+        const r = await grabFetch(urls[i], null, null, m => info.textContent = pre + m);
+        if (which === 'raw') repRaw = r.file; else repVir.push(r.file);
+        ok++; repRender();
+        if (urls.length === 1) toast('Descargado: ' + (r.title || r.file.name));
+      } catch (e) { fail.push(urls[i]); if (e.auth) { toast(e.message); break; } if (urls.length === 1) toast('No se pudo descargar: ' + e.message); else console.warn('replicar', urls[i], e); }
+    }
+    inp.value = fail.join(' ');
+    if (urls.length > 1) toast(fail.length ? `Descargados ${ok} de ${urls.length}. Los que fallaron se quedan en el recuadro para reintentar.` : `Descargados los ${ok} clips`);
+  } finally { btn.disabled = false; repRender(); }
 }
 $('ezRepBtn').onclick = ev => { ev.stopPropagation(); repOpen(); };
 $('repRawPick').onclick = () => { const i = $('repRawFile'); i.value = ''; i.click(); };
@@ -39,6 +52,7 @@ $('repRawFile').onchange = () => { const f = $('repRawFile').files[0]; if (f) { 
 $('repVirPick').onclick = () => { const i = $('repVirFile'); i.value = ''; i.onchange = () => { repVir.push(...i.files); repRender(); }; i.click(); };
 $('repRawGo').onclick = () => repLink('raw');
 $('repVirGo').onclick = () => repLink('vir');
+for (const [i, w] of [['repRawUrl', 'raw'], ['repVirUrl', 'vir']]) $(i).addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter') { e.preventDefault(); repLink(w); } });
 $('repBack').onclick = () => { if (repAtHome) { setHomeSec('inicio'); return; } ezShow(loaded ? 'edit' : 'insert'); };
 $('repGo').onclick = async () => {
   if ($('repGo').disabled) return;

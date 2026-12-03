@@ -264,6 +264,14 @@ const exportBlob = p => p.evaluate(async () => {
       const login = await p.evaluate(async () => { window.__x.login = 1; RD.items = RD.items.filter(x => x.src !== 'x'); await rdXRun(false); const b = [...$('rdSrcs').querySelectorAll('button')].find(x => x.textContent === 'Iniciar sesión en X'); if (b) b.click(); await sleep(50); return [!!b, window.__x.shown.join(), [...$('rdSrcs').children].find(x => /comunidad/.test(x.textContent)).textContent]; });
       check('se mira sola, marca y avisa de lo nuevo; y si X pide iniciar sesión, la inicias tú en su ventana', auto.calls === 2 && auto.auto === true && auto.cards === '@tres,@dos,@uno' && auto.nuevos === '@tres' && auto.toast && login[0] && login[1] === 'login' && /X pide iniciar sesión/.test(login[2]), { auto, login });
       check('sin errores en el radar de X', !errs.length, errs[0]);
+      // Replicar un viral: varios enlaces de clips a la vez
+      const rep = await p.evaluate(async () => {
+        const urls = repUrls('https://x.com/a/status/1 https://www.tiktok.com/@b/video/2,https://youtu.be/3https://x.com/a/status/1\nhola');
+        const got = []; grabFetch = async u => { got.push(u); if (/fallo/.test(u)) throw new Error('no'); return { file: new File(['x'], u.split('/').pop() + '.mp4'), title: u }; };
+        $('repVirUrl').value = 'https://x.com/a/status/1 https://fallo.com/v/9 https://www.tiktok.com/@b/video/2'; await repLink('vir');
+        return { urls: urls.join(' '), got: got.join(' '), n: repVir.length, queda: $('repVirUrl').value };
+      });
+      check('replicar: se pegan varios enlaces de clips a la vez y se descargan uno tras otro', rep.urls === 'https://x.com/a/status/1 https://www.tiktok.com/@b/video/2 https://youtu.be/3' && rep.n === 2 && rep.queda === 'https://fallo.com/v/9' && rep.got.split(' ').length === 3, rep);
       await ctx.close();
     }
     // iconos en vez de emojis (sin tocar lo que escribe la gente)
