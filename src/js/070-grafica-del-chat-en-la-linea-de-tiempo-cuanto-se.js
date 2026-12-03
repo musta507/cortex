@@ -77,8 +77,8 @@ function stTick() {
   const cOff = critOff(), ms = (S.moments || []).filter(m => m.t1 > a && m.t0 < ref + 5 && !liveHidden.has(m.id) && !cOff.has(m.src));
   for (const m of ms) {
     const l = Math.max(0, px(m.t0)), r = Math.min(100, px(m.t1)); if (r <= l) continue;
-    const b = document.createElement('button'); b.className = 'st-m'; b.style.left = l + '%'; b.style.width = (r - l) + '%'; b.style.background = ST_COL[m.src] || '#fff';
-    b.textContent = m.src === 'chat' ? 'Chat ' + fmtX(chatX(m)) : (m.info || m.src); b.title = (m.info || m.src) + ' · pulsa para sacar este momento';
+    const b = document.createElement('button'); b.className = 'st-m'; b.style.left = l + '%'; b.style.width = (r - l) + '%'; b.style.setProperty('--c', ST_COL[m.src] || '#fff');
+    if (m.src === 'chat') { b.innerHTML = '<i></i><b></b><span>en el chat</span>'; b.children[1].textContent = fmtX(chatX(m)); } else { b.innerHTML = '<i></i><span></span>'; b.lastChild.textContent = m.info || m.src; } b.title = (m.info || m.src) + ' · pulsa para sacar este momento';
     b.onclick = () => stCut(m); box.append(b);
   }
   // aviso de momento detectado (el más reciente que aún no has abierto)
