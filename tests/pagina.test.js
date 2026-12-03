@@ -349,6 +349,17 @@ const exportBlob = p => p.evaluate(async () => {
         await ezSetFormat('horizontal'); if (c.checked) c.click(); const negro = px(), v0 = $('bg').value; c.click(); const v1 = $('bg').value, borroso = px(); await ezSetFormat('podcast'); await ezSetFormat('horizontal'); const v2 = $('bg').value, on2 = c.checked; c.click(); await ezSetFormat('horizontal');
         return { visible: !!c.offsetParent, v0, v1, v2, on2, v3: $('bg').value, negro, borroso }; });
       check('casilla «Fondo desenfocado»: rellena las bandas con el vídeo desenfocado y se mantiene al cambiar de formato', bl.visible && bl.v0 === 'black' && bl.v1 === 'blur3' && bl.v2 === 'blur3' && bl.on2 && bl.v3 === 'black' && bl.negro < 2000 && bl.borroso > bl.negro + 5000, bl);
+      // el logo desde el panel: elegir uno de tus logos, ninguno en este clip, y volver a ponerlo
+      const lg = await p.evaluate(async () => {
+        const mk = col => { const c = document.createElement('canvas'); c.width = c.height = 40; const g = c.getContext('2d'); g.fillStyle = col; g.fillRect(0, 0, 40, 40); return c.toDataURL(); };
+        const A = mk('#f00'), B = mk('#0f0'); await lgAdd(A, 'Rojo'); await lgAdd(B, 'Verde'); await setLogo(A); await seLgRender();
+        const box = $('seLg'), imgs = () => [...box.querySelectorAll('img')].map(i => i.alt).join(','), on = () => { const b = box.querySelector('button.on'); return b ? (b.querySelector('img') ? b.querySelector('img').alt : 'Ninguno') : ''; };
+        const r = { visible: !!box.offsetParent, imgs: imgs(), on0: on() };
+        [...box.querySelectorAll('button')].find(b => b.title === 'Verde').click(); await sleep(300); r.src1 = logo.src === B; r.on1 = on();
+        box.querySelector('button.txt').click(); await sleep(100); r.hide = trk.logo.hide; r.on2 = on();
+        [...box.querySelectorAll('button')].find(b => b.title === 'Rojo').click(); await sleep(300); r.back = !trk.logo.hide && logo.src === A; r.on3 = on();
+        r.subir = !!box.querySelector('button[title^="Subir otro logo"]'); try { syncTrackUI(); } catch (e) { r.err = e.message + ' ' + (e.stack || '').split('\n')[1]; } return r; });
+      check('logo en el panel del clip: eliges uno de tus logos, «Ninguno» lo quita de este clip y se vuelve a poner', lg.visible && lg.imgs === 'Rojo,Verde' && lg.on0 === 'Rojo' && lg.src1 && lg.on1 === 'Verde' && lg.hide && lg.on2 === 'Ninguno' && lg.back && lg.on3 === 'Rojo' && lg.subir, lg);
       check('sin errores en la línea de tiempo', !p.errs.length, p.errs[0]);
       await p.context().close();
     }
