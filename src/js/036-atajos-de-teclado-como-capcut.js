@@ -1,7 +1,7 @@
 /* ---------- atajos de teclado (como CapCut) ---------- */
 const KEYS = [
   ['Reproducción', [['Espacio', 'Reproducir / pausar'], ['K', 'Pausar'], ['L', 'Reproducir (pulsa más veces = más rápido)'], ['J', 'Rebobinar (pulsa más veces = más rápido)'],
-    ['← / →', 'Un fotograma atrás / adelante'], ['Shift + ← / →', '1 segundo atrás / adelante'], ['↑ / ↓', 'Corte anterior / siguiente'], ['Inicio / Fin', 'Ir al principio / al final'], ['F', 'Vista previa a pantalla completa']]],
+    ['← / →', 'Un fotograma atrás / adelante'], ['Shift + ← / →', '1 segundo atrás / adelante'], ['Botones laterales del ratón', '1 segundo atrás / adelante (con Shift, un fotograma)'], ['↑ / ↓', 'Corte anterior / siguiente'], ['Inicio / Fin', 'Ir al principio / al final'], ['F', 'Vista previa a pantalla completa']]],
   ['Edición', [['Ctrl + B', 'Dividir en el cabezal'], ['Supr', 'Borrar lo seleccionado'], ['Q', 'Borrar lo de antes del cabezal'], ['W', 'Borrar lo de después del cabezal'],
     ['Ctrl + C', 'Copiar'], ['Ctrl + V', 'Pegar en el cabezal'], ['Ctrl + D', 'Duplicar'], ['Ctrl + A', 'Seleccionar todo'], ['Esc', 'Quitar la selección'],
     ['Ctrl + Z', 'Deshacer'], ['Ctrl + Shift + Z', 'Rehacer'], ['N', 'Imán on / off']]],

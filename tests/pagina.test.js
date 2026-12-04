@@ -436,6 +436,10 @@ const exportBlob = p => p.evaluate(async () => {
         box.querySelector('button.txt').click(); await sleep(100); r.hide = trk.logo.hide; r.on2 = on();
         [...box.querySelectorAll('button')].find(b => b.title === 'Rojo').click(); await sleep(300); r.back = !trk.logo.hide && logo.src === A; r.on3 = on();
         r.subir = !!box.querySelector('button[title^="Subir otro logo"]'); try { syncTrackUI(); } catch (e) { r.err = e.message + ' ' + (e.stack || '').split('\n')[1]; } return r; });
+      const sb = await p.evaluate(async () => { vid.pause(); await new Promise(r => { mtSeekOut(2); setTimeout(r, 400); });
+        const t0 = mtPhNow(), down = (b, sh) => { const o = { button: b, shiftKey: !!sh, bubbles: true, cancelable: true }; window.dispatchEvent(new MouseEvent('mousedown', o)); window.dispatchEvent(new MouseEvent('mouseup', o)); };
+        down(4); await sleep(400); const t1 = mtPhNow(); down(3); await sleep(400); down(3); await sleep(400); const t2 = mtPhNow(); down(4, true); await sleep(400); const t3 = mtPhNow(); return [t0, t1, t2, t3].map(x => +x.toFixed(3)); });
+      check('botones laterales del ratón: 1 segundo adelante / atrás, y con Shift un fotograma', Math.abs(sb[1] - sb[0] - 1) < 0.05 && Math.abs(sb[2] - (sb[1] - 2)) < 0.05 && sb[3] - sb[2] > 0.01 && sb[3] - sb[2] < 0.05, sb);
       check('logo en el panel del clip: eliges uno de tus logos, «Ninguno» lo quita de este clip y se vuelve a poner', lg.visible && lg.imgs === 'Rojo,Verde' && lg.on0 === 'Rojo' && lg.src1 && lg.on1 === 'Verde' && lg.hide && lg.on2 === 'Ninguno' && lg.back && lg.on3 === 'Rojo' && lg.subir, lg);
       check('sin errores en la línea de tiempo', !p.errs.length, p.errs[0]);
       await p.context().close();
