@@ -13,6 +13,7 @@ const GRAB_NEW = 'C:\\Cortex Grabador', GRAB_OLD = 'C:\\' + VIEJO + ' Grabador';
 let GRAB = process.env.CORTEX_GRABADOR || GRAB_NEW;
 const LOG = path.join(app.getPath('userData'), 'cortex-app.log');
 const log = (...a) => { try { fs.appendFileSync(LOG, new Date().toISOString() + ' ' + a.join(' ') + '\n'); } catch {} };
+const modelos = require('./modelos'); modelos.registerScheme();   // los modelos de IA se guardan en el disco para siempre
 // registros que no crecen sin fin: al pasar de 2 MB se guardan como «.old» y se empieza otro
 function rotate(p) { try { if (fs.statSync(p).size > 2 * 1024 * 1024) fs.renameSync(p, p.replace(/\.log$/, '.old.log')); } catch {} }
 rotate(LOG);
@@ -267,6 +268,7 @@ app.on('second-instance', () => {
 });
 
 app.whenReady().then(() => {
+  try { modelos.setup(path.join(app.getPath('userData'), 'modelos'), log); } catch (e) { log('modelos: ' + e.message); }
   if (SECOND) return;
   // permisos: cámara/micro, carpetas, portapapeles… todo permitido (es tu propia app)
   session.defaultSession.setPermissionRequestHandler((wc, perm, cb) => cb(true));

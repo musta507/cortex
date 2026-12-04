@@ -24,7 +24,9 @@ async function loadPipe(model, onProgress, onStatus, m) {
   for (const o of tries) {
     try {
       onStatus('Preparando modelo (' + (o.device === 'webgpu' ? 'tarjeta gráfica' : 'procesador') + ')…');
-      const p = await tjs.pipeline('automatic-speech-recognition', model, { ...o, progress_callback: onProgress });
+      // si en 3 minutos no ha arrancado (a veces la tarjeta gráfica se queda colgada al preparar el modelo), se prueba la siguiente forma
+      let tm; const p = await Promise.race([tjs.pipeline('automatic-speech-recognition', model, { ...o, progress_callback: onProgress }),
+        new Promise((_, rej) => { tm = setTimeout(() => rej(new Error('el modelo no arrancó en 3 minutos')), 180000); })]).finally(() => clearTimeout(tm));
       pipeCache[model] = p; return p;
     } catch (e) { console.warn('Intento fallido', model, o, e); last = e; }
   }

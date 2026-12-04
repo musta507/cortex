@@ -57,7 +57,7 @@ async function doTranscribe(onMsg) {
       if (p.status !== 'progress') return;
       files[p.file] = { l: p.loaded || 0, t: p.total || 0 };
       let l = 0, t = 0; for (const k in files) { l += files[k].l; t += files[k].t; }
-      if (t) { bar.style.width = (l / t * 100).toFixed(1) + '%'; say(`Descargando modelo de IA… ${(l/1048576).toFixed(0)} / ${(t/1048576).toFixed(0)} MB`); }
+      if (t) { bar.style.width = (l / t * 100).toFixed(1) + '%'; say(l >= t * 0.999 ? 'Modelo descargado. Preparándolo… (la primera vez tarda un poco; luego ya no se descarga más)' : `Descargando modelo de IA… ${(l/1048576).toFixed(0)} / ${(t/1048576).toFixed(0)} MB`); }
     };
     const words = [];
     for (let k = 0; k < ranges.length; k++) {
