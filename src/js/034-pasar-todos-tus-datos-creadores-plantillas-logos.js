@@ -53,17 +53,18 @@ setTimeout(async () => {
 }, 1200);
 @@fin
 // configuración del logo: se recuerda siempre, aparte de plantillas y proyectos
-const logoCfgNow = () => ({ size: $('logoSize').value, op: $('logoOp').value, rot: $('logoRot').value, x: logoPos.x, y: logoPos.y, lock: trk.logo.lock });
+let logoByFmt = {}, lgFK = null;   // dónde va el logo en cada formato (lo último que pusiste en ese formato)
+const logoCfgNow = () => ({ size: $('logoSize').value, op: $('logoOp').value, rot: $('logoRot').value, x: logoPos.x, y: logoPos.y, lock: trk.logo.lock, byFmt: logoByFmt });
 function saveLogoCfg() { persistClient(); }   // posición, tamaño, opacidad y candado: de cada cliente
 function applyLogoCfg(c) {
   if (!c) return;
-  $('logoSize').value = c.size; $('logoOp').value = c.op; $('logoRot').value = c.rot || 0; logoPos.x = c.x; logoPos.y = c.y; trk.logo.lock = !!c.lock;
+  $('logoSize').value = c.size; $('logoOp').value = c.op; $('logoRot').value = c.rot || 0; logoPos.x = c.x; logoPos.y = c.y; trk.logo.lock = !!c.lock; logoByFmt = c.byFmt && typeof c.byFmt === 'object' ? c.byFmt : {}; lgFK = null;
   ['logoSize', 'logoOp'].forEach(id => $(id + 'V').textContent = $(id).value + '%'); $('logoRotV').textContent = $('logoRot').value + '°';
 }
 function loadLogoCfg() {
   try {
     const c = JSON.parse(localStorage.getItem('cortex-logo-cfg') || 'null'); if (!c) return;
-    $('logoSize').value = c.size; $('logoOp').value = c.op; logoPos.x = c.x; logoPos.y = c.y; trk.logo.lock = !!c.lock;
+    $('logoSize').value = c.size; $('logoOp').value = c.op; logoPos.x = c.x; logoPos.y = c.y; trk.logo.lock = !!c.lock; if (c.byFmt && typeof c.byFmt === 'object') logoByFmt = c.byFmt;
     ['logoSize', 'logoOp'].forEach(id => $(id + 'V').textContent = $(id).value + '%');
   } catch {}
 }

@@ -44,7 +44,7 @@ function seLgEdit() {
     ed.querySelectorAll('[data-c]').forEach(b => b.onclick = () => {
       const bx = boxes && boxes.logo, w = bx ? bx.w : 160, h = bx ? bx.h : 160, m = 60, c = b.dataset.c;
       logoPos.x = c[1] === 'l' ? m + w / 2 : W - m - w / 2; logoPos.y = c[0] === 't' ? 180 + h / 2 : H - 260 - h / 2;
-      setRange('logoSize', +$('logoSize').value); pushHistory(); seLgEdSync();
+      setRange('logoSize', +$('logoSize').value); pushHistory(); saveLogoCfg(); seLgEdSync();
     });
   }
   ed.hidden = !seLgOpen || !logo || trk.logo.hide; seLgEdSync();

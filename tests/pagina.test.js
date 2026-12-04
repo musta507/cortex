@@ -646,6 +646,13 @@ const exportBlob = p => p.evaluate(async () => {
         $('agFrom').value = '90'; $('agFrom').dispatchEvent(new Event('input')); const rg = /90/.test($('agRangeT').textContent); $('agFrom').value = ''; $('agFrom').dispatchEvent(new Event('input'));
         return [cards.length === 2, /Clip bueno/.test(cards[0].textContent) && /95\/100/.test(cards[0].textContent), /Aprobado/.test(cards[0].textContent), pc, crit, rg, $('hSecName').hidden]; });
       check('Agente de clips: cuadro de arriba (enlace o PC) y los clips en tarjetas, el mejor primero', ag.every(Boolean), ag);
+      const lgf = await p.evaluate(async () => { const c = document.createElement('canvas'); c.width = c.height = 64; c.getContext('2d').fillRect(0, 0, 64, 64); await setLogo(c.toDataURL());
+        const w = ms => new Promise(r => setTimeout(r, ms)), P = n => PRESETS.find(x => x.name === n);
+        await applyPreset(P('Podcast')); await w(300); logoPos.x = 300; logoPos.y = 1500; saveLogoCfg(); await w(300);
+        await applyPreset(P('Reacción')); await w(300); logoPos.x = 800; logoPos.y = 400; saveLogoCfg(); await w(300);
+        await applyPreset(P('Podcast')); await w(400); const a = [logoPos.x, logoPos.y]; await applyPreset(P('Reacción')); await w(400); const b2 = [logoPos.x, logoPos.y];
+        const saved = logoCfgNow().byFmt; clearLogo(false); return [a[0] === 300 && a[1] === 1500, b2[0] === 800 && b2[1] === 400, !!(saved.podcast && saved.reaccion)]; });
+      check('el logo recuerda su sitio en cada formato (y se guarda con el creador)', lgf.every(Boolean), lgf);
       check('sin errores en el directo', !errs.length, errs[0]);
       await ctx.close();
     }

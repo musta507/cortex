@@ -105,7 +105,7 @@ function renderReview() {
       if (k === 'podcast') setRange('titleY', 13);
       clipMeta.cam = k === 'horizontal_cam' ? clipMeta.cam : null;
       $('title').value = keepT; titleHL.clear(); keepHL.forEach(x => titleHL.add(x)); renderChips();
-      logoPos.x = W / 2; logoPos.y = H - 230;
+      logoPos.x = W / 2; logoPos.y = H - 230; clipMeta.fmt = k;
       if (k === 'reaccion') { camDetectedFor = null; autoDetectCam(true).then(renderReview); }
       if (k === 'duo' || k === 'llamada') duoDetect().then(() => { pushHistory(); renderReview(); });
       if (k === 'horizontal_cam' && !clipMeta.cam) detectCamOnly();

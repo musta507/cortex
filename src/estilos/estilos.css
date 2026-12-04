@@ -2037,4 +2037,9 @@ body.on-home .wrap>header,body.on-home #revPanel,body.on-home #rail,body.on-home
 #livePage .lv-cbar .lv-chip.on em,#livePage .lv-cbar .lv-chip.on:hover em{color:#55555C!important}
 #livePage .lv-cbar .lv-chip:not(.on):hover:not(:disabled){background:rgba(255,255,255,.1)!important;color:#fff!important;border-color:rgba(255,255,255,.2)!important}
 #livePage .lv-cbar .lv-chip:not(.on):hover span{color:#fff!important}
+/* bandas de momento: cifra y palabra del mismo color (amarillo para el chat), letra limpia sin halo;
+   la etiqueta no se desliza: al salir el principio de la banda por la izquierda, pasa al final */
+.st-items .st-m{text-shadow:0 1px 2px rgba(0,0,0,.55)!important;font-size:12.5px!important}
+.st-items .st-m b,.st-items .st-m b+span,.st-items .st-m span{color:var(--c)!important;font-weight:700!important}
+.st-items .st-m.end{justify-content:flex-end;padding-left:0!important;padding-right:8px}
 </style>

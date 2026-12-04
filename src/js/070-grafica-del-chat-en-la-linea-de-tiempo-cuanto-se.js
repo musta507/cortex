@@ -99,7 +99,10 @@ function stTick() {
   for (const m of ms) {
     const l0 = px(m.t0), l = Math.max(-2, l0), r = Math.min(103, px(m.t1)); if (r <= l) continue;
     const b = document.createElement('button'); b.className = 'st-m'; b.style.left = l + '%'; b.style.width = (r - l) + '%';
-    if (l0 < 1.5) b.style.paddingLeft = `calc(${(1.5 - l).toFixed(2)}% + 8px)`;   // empezó antes de lo que se ve: la cifra se queda a la vista, no cortada b.style.setProperty('--c', ST_COL[m.src] || '#fff');
+    // la cifra se queda quieta al principio de la banda; cuando ese principio sale por la izquierda, salta al final de la banda
+    // (sin ir deslizándose detrás). Si el final aún no se ve entero, se queda justo dentro del borde derecho.
+    if (l0 < 1.5) { b.classList.add('end'); const r0 = px(m.t1); if (r0 > 98.5) b.style.paddingRight = `calc(${(Math.min(r, r0) - 98.5).toFixed(2)}% + 8px)`; }
+    b.style.setProperty('--c', ST_COL[m.src] || '#fff');
     if (m.src === 'chat') { b.innerHTML = '<b></b><span>chat</span>'; b.firstChild.textContent = fmtX(chatX(m)); } else { b.innerHTML = '<span></span>'; b.lastChild.textContent = m.info || m.src; } b.title = (m.info || m.src) + ' · pulsa para sacar este momento';
     b.onclick = () => stCut(m); box.append(b);
   }
