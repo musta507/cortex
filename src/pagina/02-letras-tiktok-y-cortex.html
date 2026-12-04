@@ -232,13 +232,14 @@ body:has(#livePage.dock.chat-on) .lv-chat{right:var(--seW);width:280px;z-index:4
 .st-flag2.drag img{width:260px}
 .st-items{position:absolute;inset:0}
 .st-tick{position:absolute;top:0;bottom:0;border-left:1px solid rgba(255,255,255,.08);font-size:10px;color:#71717A;padding:2px 0 0 4px;white-space:nowrap}
-.st-m{--c:#FBBF24;position:absolute;top:24px;height:26px;min-width:6px;display:flex;align-items:center;gap:6px;border-radius:7px;border:1px solid color-mix(in srgb,var(--c) 38%,transparent);background:color-mix(in srgb,var(--c) 15%,#0E0E11);padding:0 8px 0 0;font-size:11.5px;font-weight:600;color:#E4E4E7;overflow:hidden;white-space:nowrap;cursor:pointer;text-align:left;transition:background .15s}
-.st-m i{flex:none;align-self:stretch;width:3px;background:var(--c);border-radius:7px 0 0 7px}
-.st-m span{min-width:0;overflow:hidden;text-overflow:ellipsis}.st-m b+span{color:#A1A1AA;font-weight:500}
-.st-m{container-type:inline-size}
-@container (max-width:110px){.st-m b+span{display:none}}
-.st-m b{flex:none;font-weight:700;color:var(--c);font-variant-numeric:tabular-nums}
-.st-m:hover{background:color-mix(in srgb,var(--c) 26%,#0E0E11);outline:0}
+.st-m{--c:#FBBF24;position:absolute;top:0;bottom:0;min-width:4px;display:flex;align-items:flex-start;gap:4px;border:0;border-radius:0;padding:17px 0 0 8px;background:linear-gradient(180deg,color-mix(in srgb,var(--c) 5%,transparent),color-mix(in srgb,var(--c) 19%,transparent));clip-path:inset(0 2px 0 0);font-size:12px;font-weight:700;color:var(--c);line-height:1.2;text-shadow:0 0 3px #0C0C0F,0 0 7px #0C0C0F,0 1px 2px #000;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;cursor:pointer;text-align:left;container-type:inline-size;transition:background .15s}
+/* diseño B (elegido por Mustapha): el tramo se tiñe suave de color, sin caja; arriba, la cifra en su color y «chat» en gris */
+.st-m i{display:none}
+.st-m b{font-weight:700;color:var(--c);font-variant-numeric:tabular-nums}
+.st-m span{font-weight:600;min-width:0;overflow:hidden;text-overflow:ellipsis}.st-m b{flex:none}.st-m b+span{color:#A1A1AA;font-weight:500}
+@container (max-width:70px){.st-m b+span{display:none}}
+@container (max-width:30px){.st-m b,.st-m span{display:none}}
+.st-m:hover{background:linear-gradient(180deg,color-mix(in srgb,var(--c) 10%,transparent),color-mix(in srgb,var(--c) 30%,transparent));outline:0}
 .st-zone{position:absolute;top:0;bottom:0;right:0;background:rgba(255,255,255,.14);border-left:2px solid #fff;pointer-events:none}
 .st-zone[hidden]{display:none}
 .st-graph{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;border-radius:12px;overflow:hidden}

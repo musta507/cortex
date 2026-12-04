@@ -95,7 +95,7 @@ function stTick() {
   for (const m of ms) {
     const l = Math.max(-2, px(m.t0)), r = Math.min(103, px(m.t1)); if (r <= l) continue;
     const b = document.createElement('button'); b.className = 'st-m'; b.style.left = l + '%'; b.style.width = (r - l) + '%'; b.style.setProperty('--c', ST_COL[m.src] || '#fff');
-    if (m.src === 'chat') { b.innerHTML = '<i></i><b></b><span>en el chat</span>'; b.children[1].textContent = fmtX(chatX(m)); } else { b.innerHTML = '<i></i><span></span>'; b.lastChild.textContent = m.info || m.src; } b.title = (m.info || m.src) + ' · pulsa para sacar este momento';
+    if (m.src === 'chat') { b.innerHTML = '<b></b><span>chat</span>'; b.firstChild.textContent = fmtX(chatX(m)); } else { b.innerHTML = '<span></span>'; b.lastChild.textContent = m.info || m.src; } b.title = (m.info || m.src) + ' · pulsa para sacar este momento';
     b.onclick = () => stCut(m); box.append(b);
   }
   // aviso de momento detectado (el más reciente que aún no has abierto)
