@@ -358,7 +358,8 @@ async function goHome() {
   await saveNow(); vid.pause(); document.body.classList.add('on-home'); renderHome(); $('home').hidden = false;   // primero el inicio, luego se recoge el editor (sin que asome)
   ezLeave(); $('livePage').hidden = true; $('liveBack').hidden = true;
 }
-const twoStep = (btn, msg, fn) => { let armed = false; btn.onclick = async ev => { ev.stopPropagation(); if (!armed) { armed = true; btn.classList.add('off'); toast(msg); setTimeout(() => { armed = false; btn.classList.remove('off'); }, 3000); return; } await fn(); }; };
+// borrar con confirmación: un clic abre la ventana para aceptar (antes había que pulsar dos veces)
+const twoStep = (btn, msg, fn, ok) => { btn.onclick = async ev => { ev.stopPropagation(); const m = String(msg).replace(/^Pulsa otra vez para /, ''); if (await askOk('¿' + m.charAt(0).toUpperCase() + m.slice(1) + '?', { ok: ok || (/dejar de seguir/.test(m) ? 'Dejar de seguir' : /quitar/.test(m) ? 'Quitar' : 'Borrar') })) await fn(); }; };
 const TRASH = '<svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg>';
 const PEN = '<svg viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M14 6l4 4"/></svg>';
 // ---------- menú lateral y secciones del inicio ----------
@@ -586,7 +587,7 @@ function renderHome() {
     const n = document.createElement('strong'); n.textContent = e.name; n.title = e.name;
     const m = document.createElement('span'); m.className = 'hint'; m.textContent = new Date(e.time).toLocaleString('es-ES', { dateStyle: 'short', timeStyle: 'short' });
     const del = document.createElement('button'); del.className = 'ib rdel'; del.title = 'Borrar clip'; del.innerHTML = TRASH;
-    twoStep(del, 'Pulsa otra vez la papelera para borrarlo', async () => { projIndex = projIndex.filter(x => x.id !== e.id); await delProjectData(e.id); await saveIndex(); renderHome(); });
+    twoStep(del, 'borrar este clip', async () => { projIndex = projIndex.filter(x => x.id !== e.id); await delProjectData(e.id); await saveIndex(); renderHome(); });
     info.append(n, m); card.append(open, info, del); r.append(card);
   }
 }

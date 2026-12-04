@@ -63,7 +63,7 @@ async function fontsRender() {
     c.innerHTML = '<div class="fn-pv"><span>Aa Bb 123</span></div><div class="tt-n"></div><div class="tt-fix"></div>';
     c.querySelector('.fn-pv span').style.fontFamily = `"${x.name}", system-ui`; c.querySelector('.tt-n').textContent = x.name; c.querySelector('.tt-fix').textContent = (x.size / 1024).toFixed(0) + ' KB';
     const d = document.createElement('button'); d.className = 'tt-del'; d.textContent = '🗑'; d.title = 'Quitar esta fuente';
-    d.onclick = async () => { if (!confirm(`¿Quitar la fuente «${x.name}»? Los títulos que la usen pasarán a una letra parecida.`)) return; await kv.set('fontLib', (await fontLib()).filter(y => y.name !== x.name)); fontsRender(); };
+    d.onclick = async () => { if (!await askOk(`¿Quitar la fuente «${x.name}»? Los títulos que la usen pasarán a una letra parecida.`)) return; await kv.set('fontLib', (await fontLib()).filter(y => y.name !== x.name)); fontsRender(); };
     c.append(d); box.append(c);
   }
   const up = document.createElement('button'); up.type = 'button'; up.className = 'fn-card fn-up'; up.innerHTML = '<div class="fn-pv"><span>＋</span></div><div class="tt-n">Subir fuentes</div><div class="tt-fix">.ttf · .otf · .woff</div>'; up.onclick = () => $('fnFile').click(); box.append(up);

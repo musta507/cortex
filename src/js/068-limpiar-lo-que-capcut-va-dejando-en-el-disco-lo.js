@@ -46,8 +46,8 @@ async function ccCleanOpen() {
   $('ccGo').onclick = async () => {
     const pick = G.filter(g => $('ccg_' + g.id).checked); if (!pick.length) return;
     const b = pick.reduce((a, g) => a + g.bytes, 0), pj = pick.find(g => g.id === 'proj');
-    if (!$('ccGo').dataset.sure) { $('ccGo').dataset.sure = '1'; $('ccGo').textContent = '¿Seguro? Pulsa otra vez para borrar ' + ccGB(b); say('Esto no se puede deshacer' + (pj ? ', salvo los proyectos: esos van a la Papelera de reciclaje de Windows.' : '.') + ' Pulsa otra vez el botón para confirmar.'); setTimeout(() => { const g = $('ccGo'); if (g) { delete g.dataset.sure; g.textContent = 'Borrar lo marcado'; } }, 8000); return; }
-    delete $('ccGo').dataset.sure; $('ccGo').textContent = 'Borrar lo marcado'; $('ccGo').disabled = true; $('ccRe').disabled = true; say('🧹 Borrando…');
+    if (!await askOk(`¿Borrar ${ccGB(b)} de CapCut?`, { note: 'Esto no se puede deshacer' + (pj ? ', salvo los proyectos: esos van a la Papelera de reciclaje de Windows.' : '.') })) return;
+    $('ccGo').textContent = 'Borrar lo marcado'; $('ccGo').disabled = true; $('ccRe').disabled = true; say('🧹 Borrando…');
     const o = await ccAsk(dir, { op: 'cc_clean', groups: pick.map(g => g.id), days }, t => say('🧹 ' + t), 900000); if (!$('ccClean')) return;
     $('ccRe').disabled = false;
     if (o.status === 'error') { say('⚠ ' + o.error); $('ccGo').disabled = false; return; }

@@ -99,7 +99,7 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
       const dl = p.waitForEvent('download', { timeout: 90000 }).catch(() => null);
       await p.click('#seExp'); const d = await dl; await p.waitForTimeout(800);
       const post = await p.evaluate(() => ({ s: $('seS').textContent, toast: $('toast').hidden ? '' : $('toast').textContent }));
-      check('se exporta aunque la IA haya fallado, y el archivo no se llama «Texto predeterminado»', !!d && /^cortex_clip\.\w+$/.test(d.suggestedFilename()), d ? d.suggestedFilename() : 'sin descarga');
+      check('se exporta aunque la IA haya fallado, y el archivo no se llama «Texto predeterminado»', !!d && /^Clip de Cortex\.\w+$/.test(d.suggestedFilename()), d ? d.suggestedFilename() : 'sin descarga');
       check('web: tras exportar no habla del directo y sale un solo aviso', /Exportado/.test(post.s) && !/directo/.test(post.s) && !/Exportado/.test(post.toast), post);
       check('IA caída: sin errores de la página', !p.errs.length, p.errs[0]);
       await p.context().close();

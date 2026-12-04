@@ -498,7 +498,13 @@ async function exportRealtime(onProg, onStatus, why) {
   return { blob: new Blob(parts, { type: mime.split(';')[0] }), ext: mime.startsWith('video/mp4') ? 'mp4' : 'webm', fps, codec: 'tiempo real' };
 }
 
-const exportName = out => 'cortex_' + ($('title').value.trim().slice(0, 30).replace(/[^\p{L}\p{N}]+/gu, '_') || 'clip') + '.' + out.ext;
+// el archivo se llama como el título, con sus espacios («el robot salta.mp4»); sin título, «Clip de Cortex.mp4»
+function clipFileBase(t) {
+  t = String(t || '').replace(/[\u0000-\u001f\\/:*?"<>|]+/g, ' ').replace(/[\p{Extended_Pictographic}\u200d\ufe0f]/gu, '').replace(/\s+/g, ' ').trim().replace(/[. ]+$/, '');
+  if (t.length > 80) t = t.slice(0, 80).replace(/\s+\S*$/, '') || t.slice(0, 80);
+  return t || 'Clip de Cortex';
+}
+const exportName = out => clipFileBase(typeof titleIsDefault === 'function' && titleIsDefault() ? '' : $('title').value) + '.' + out.ext;
 $('export').onclick = () => doExport({ auto: true });
 async function doExport(opts = {}) {
   if (!loaded || exporting) return null;

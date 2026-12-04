@@ -36,9 +36,9 @@ async function notesOpen() {
   const edit = () => { const n = cur(); if (!n) return; n.title = $('ntT').value; n.text = $('ntTx').value; n.at = Date.now(); $('ntInfo').textContent = 'Guardada'; ntSave(); list(); };
   $('ntT').oninput = edit; $('ntTx').oninput = edit; $('ntQ').oninput = list;
   $('ntNew').onclick = () => { const n = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 5), title: '', text: '', at: Date.now() }; NT.list.push(n); NT.cur = n.id; $('ntQ').value = ''; ntSave(); show(); $('ntT').focus(); };
-  $('ntDel').onclick = () => {
-    const b = $('ntDel'); if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = '¿Seguro? Pulsa otra vez'; setTimeout(() => { if ($('ntDel')) { b.dataset.sure = ''; b.textContent = '🗑 Borrar nota'; } }, 3000); return; }
-    NT.list = NT.list.filter(n => n.id !== NT.cur); NT.cur = (NT.list.slice().sort((a, b) => b.at - a.at)[0] || {}).id || null; b.dataset.sure = ''; b.textContent = '🗑 Borrar nota'; ntSave(); show();
+  $('ntDel').onclick = async () => {
+    if (!await askOk('¿Borrar esta nota?', { note: 'No se puede deshacer.' })) return;
+    NT.list = NT.list.filter(n => n.id !== NT.cur); NT.cur = (NT.list.slice().sort((a, b) => b.at - a.at)[0] || {}).id || null; ntSave(); show();
   };
   if (!cur()) NT.cur = (NT.list.slice().sort((a, b) => b.at - a.at)[0] || {}).id || null;
   show();

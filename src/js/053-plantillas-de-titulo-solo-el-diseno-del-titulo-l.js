@@ -118,7 +118,7 @@ async function ttRender() {
     }
     if (n !== null && titleTpls[n]) {
       const d = document.createElement('button'); d.className = 'tt-del'; d.textContent = '🗑'; d.title = 'Borrar esta plantilla de título';
-      d.onclick = async e => { e.stopPropagation(); if (!confirm(`¿Borrar la plantilla de título «${n}»?`)) return; delete titleTpls[n]; if (titleDef === n) titleDef = null; await saveTypeStore(); ttRender(); };
+      d.onclick = async e => { e.stopPropagation(); if (!await askOk(`¿Borrar la plantilla de título «${n}»?`)) return; delete titleTpls[n]; if (titleDef === n) titleDef = null; await saveTypeStore(); ttRender(); };
       b.append(d);
     }
     b.onclick = async () => { titleDef = n; await saveTypeStore(); ttRender(); toast(n === null ? 'Cada formato vuelve a usar su propio título' : `Título «${n}» fijo` + (c ? ` para ${c.name}` : '')); };

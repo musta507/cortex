@@ -23,7 +23,7 @@ async function lgRender() {
       const ed = document.createElement('button'); ed.className = 'lg-ren'; ed.title = 'Cambiar el nombre'; ed.textContent = '🏷️';
       ed.onclick = async e => { e.stopPropagation(); const n = (prompt('Nombre del logo:', x.name) || '').trim(); if (!n) return; const l = await lgLib(), it = l.find(y => y.id === x.id); if (it) { it.name = n.slice(0, 40); await kv.set('logoLib', l); } lgRender(); };
       const d = document.createElement('button'); d.className = 'tt-del'; d.title = 'Quitar de la biblioteca'; d.textContent = '🗑';
-      d.onclick = async e => { e.stopPropagation(); if (!confirm(`¿Quitar «${x.name}» de tus logos?` + (cur === x.src ? ' (Este creador lo seguirá teniendo hasta que elijas otro.)' : ''))) return; await kv.set('logoLib', (await lgLib()).filter(y => y.id !== x.id)); lgRender(); };
+      d.onclick = async e => { e.stopPropagation(); if (!await askOk(`¿Quitar «${x.name}» de tus logos?` + (cur === x.src ? ' (Este creador lo seguirá teniendo hasta que elijas otro.)' : ''))) return; await kv.set('logoLib', (await lgLib()).filter(y => y.id !== x.id)); lgRender(); };
       const ad = document.createElement('button'); ad.type = 'button'; ad.className = 'lg-edit'; ad.textContent = '✏️ Editar'; ad.title = 'Ajustar opacidad, tamaño y posición';
       ad.onclick = async e => { e.stopPropagation(); if (!curClient) { toast('Elige primero un creador'); return; } if (cur !== x.src) { await setLogo(x.src, false); await saveTypeStore(); } LGX.open = true; await lgRender(); const bx = $('lgx'); if (bx) bx.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); };
       b.append(ed, d, ad);

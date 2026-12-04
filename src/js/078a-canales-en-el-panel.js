@@ -60,9 +60,13 @@ function lvChanBar(st, S) {
 // ¿caben todos los canales en la fila? Si no, se recogen los que no están en directo; si aun así no caben, la fila se desliza con la rueda
 function lvChanFit() {
   const bar = document.querySelector('#livePage .lv-cbar'), row = bar && bar.querySelector('.lv-crow'); if (!row) return;
-  bar.classList.remove('folded'); row.classList.remove('ovf');
+  const head = bar.closest('.lv-head'), over = () => row.scrollWidth > row.clientWidth + 1;
+  bar.classList.remove('folded'); row.classList.remove('ovf'); if (head) head.classList.remove('two');
   if (!row.clientWidth) return;
-  if (row.scrollWidth > row.clientWidth + 1 && row.querySelector('.more')) bar.classList.add('folded');
+  // primero, todo en una fila; si no caben los canales, se recogen los que no están en directo;
+  // si aun así no caben, los canales bajan a su propia fila (enteros), en vez de cortarse
+  if (over() && row.querySelector('.more')) bar.classList.add('folded');
+  if (over() && head) { head.classList.add('two'); bar.classList.remove('folded'); if (over() && row.querySelector('.more')) bar.classList.add('folded'); }
   row.classList.toggle('ovf', row.scrollWidth > row.clientWidth + 1);
   if (row.classList.contains('ovf')) row.scrollLeft = lvChanFit.x || 0;   // la fila se vuelve a pintar cada poco: se queda donde la dejaste
   lvChanEdges(row);

@@ -1991,4 +1991,27 @@ body.on-home .wrap>header,body.on-home #revPanel,body.on-home #rail,body.on-home
 .xr.done .xr-t b{color:#4ADE80}
 @keyframes xrIn{from{opacity:0}to{opacity:1}}
 @media (prefers-reduced-motion:reduce){.xr{animation:none}}
+/* cabecera del directo: todo a la misma altura (36 px), en forma de pastilla y con la misma letra, para que encaje como una sola barra */
+#livePage .lv-head{--hh:36px;align-items:center}
+#livePage .lv-head #lvBackHome{height:var(--hh);padding:0 14px 0 10px;border-radius:999px;font-size:13.5px;font-weight:600;color:#A1A1AA;background:transparent;border:1px solid transparent}
+#livePage .lv-head #lvBackHome:hover{color:#fff;background:rgba(255,255,255,.06)}
+#livePage .lv-head .lv-modes{height:var(--hh);padding:3px;gap:2px;border-radius:999px;border:1px solid rgba(255,255,255,.12);background:rgba(255,255,255,.04);box-sizing:border-box}
+#livePage .lv-head .lv-modes button{height:100%;padding:0 14px;border-radius:999px;font-size:13.5px;font-weight:600;display:inline-flex;align-items:center;gap:6px}
+#livePage .lv-head .lv-cbar .lv-chip{height:var(--hh);box-sizing:border-box;padding:0 14px;font-size:13.5px;border-radius:999px}
+#livePage .lv-head .lv-cbar .lv-chip.add,#livePage .lv-head .lv-cbar .lv-chip.ghost{width:var(--hh);padding:0;justify-content:center}
+#livePage .lv-head #lvHistB,#livePage .lv-head #lvChatB,#livePage .lv-head #lvPrepH,#livePage .lv-head #lvUpB{height:var(--hh);box-sizing:border-box;padding:0 15px;border-radius:999px;font-size:13.5px;font-weight:600;display:inline-flex;align-items:center;gap:7px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.12);color:#E4E4E7}
+#livePage .lv-head #lvHistB:hover,#livePage .lv-head #lvChatB:hover,#livePage .lv-head #lvPrepH:hover,#livePage .lv-head #lvUpB:hover{background:rgba(255,255,255,.09)}
+#livePage .lv-head #lvChatB.on{background:#fff;color:#111;border-color:#fff}
+#livePage .lv-head #lvHistB svg,#livePage .lv-head #lvChatB svg,#livePage .lv-head #lvPrepH svg,#livePage .lv-head #lvUpB svg{width:16px;height:16px}
+#livePage .lv-head{margin-bottom:12px}
+#livePage .lv-head.two>.lv-status{flex:1 1 100%;order:2}
+#livePage .lv-head.two{padding-bottom:12px}
+.ok-bk{position:fixed;inset:0;z-index:10000;display:grid;place-items:center;padding:16px;background:rgba(4,4,6,.6);backdrop-filter:blur(3px);animation:xrIn .15s ease-out}
+.ok-card{width:min(400px,100%);display:grid;gap:10px;padding:20px 20px 16px;border-radius:16px;background:#141418;border:1px solid rgba(255,255,255,.12);box-shadow:0 24px 70px rgba(0,0,0,.6)}
+.ok-card strong{font-size:16px;font-weight:700;line-height:1.35;color:#fff}
+.ok-card p{margin:0;font-size:13.5px;line-height:1.45;color:#A1A1AA}
+.ok-btns{display:flex;justify-content:flex-end;gap:8px;margin-top:6px}
+.ok-btns button{width:auto;height:38px;padding:0 16px;border-radius:999px;font-size:13.5px;font-weight:600}
+.ok-btns .ok-no{background:transparent;border:1px solid rgba(255,255,255,.14);color:#E4E4E7}
+.ok-btns .ok-yes{background:#fff;color:#111;border:0}.ok-btns .ok-yes.danger{background:#EF4444;color:#fff}
 </style>

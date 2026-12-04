@@ -308,10 +308,11 @@ const exportBlob = p => p.evaluate(async () => {
         return { pisa, fuera: vis.filter(x => !x.row && (x.r.left < H.left - 1 || x.r.right > H.right + 1)).length, filas: tops.size, modoEntero: modes.scrollWidth <= modes.clientWidth + 1, plegado: !!head.querySelector('.lv-cbar.folded'),
           vivos: chips.filter(x => x.e.classList.contains('live')).length, canalesAbajo: head.querySelector('.lv-cbar').getBoundingClientRect().top > modes.getBoundingClientRect().bottom - 2, videoDentro: mini.right <= page.right + 1 }; });
       const ancho = await look();
-      await p.click('.lv-cbar .more'); const menu = await p.evaluate(() => [...document.querySelectorAll('.lv-morepop button')].map(x => x.textContent).join(',')); await p.keyboard.press('Escape');
+      let menu = '';
+      if (ancho.plegado) { await p.click('.lv-cbar .more'); menu = await p.evaluate(() => [...document.querySelectorAll('.lv-morepop button')].map(x => x.textContent).join(',')); await p.keyboard.press('Escape'); }
       await p.evaluate(() => $('lvPrepH').click()); await p.waitForTimeout(900);
       const lado = await look();
-      check('cabecera del directo con seis canales: una fila ordenada, los que no están en directo recogidos en un menú', ancho.pisa === 0 && ancho.fuera === 0 && ancho.filas === 1 && ancho.modoEntero && ancho.vivos === 3 && !ancho.canalesAbajo && ancho.videoDentro && (!ancho.plegado || menu === 'westcol,sxb,zelika'), { ancho, menu });
+      check('cabecera del directo con seis canales: una fila ordenada, los que no están en directo recogidos en un menú', ancho.pisa === 0 && ancho.fuera === 0 && ancho.filas === 1 && ancho.modoEntero && ancho.vivos === 3 && ancho.videoDentro && (!ancho.plegado || menu === 'westcol,sxb,zelika'), { ancho, menu });
       check('con el editor abierto al lado: dos filas (botones arriba, canales debajo), nada se pisa y el directo no queda tapado', lado.pisa === 0 && lado.fuera === 0 && lado.filas === 1 && lado.modoEntero && lado.canalesAbajo && lado.videoDentro && lado.vivos === 3, lado);
       // con el chat abierto y el editor al lado, el chat queda entre los dos (no tapado por el editor)
       const ch = await p.evaluate(async () => { if (!$('livePage').classList.contains('chat-on')) $('lvChatB').click(); await sleep(400); const c = $('lvChat').getBoundingClientRect(), e = $('stEd').getBoundingClientRect(), m = $('lvMini').getBoundingClientRect(); return { chatR: Math.round(c.right), edL: Math.round(e.left), miniR: Math.round(m.right), chatL: Math.round(c.left), w: Math.round(c.width) }; });
@@ -491,6 +492,14 @@ const exportBlob = p => p.evaluate(async () => {
       check('botones laterales del ratón: 1 segundo adelante / atrás, y con Shift un fotograma', Math.abs(sb[1] - sb[0] - 1) < 0.05 && Math.abs(sb[2] - (sb[1] - 2)) < 0.05 && sb[3] - sb[2] > 0.01 && sb[3] - sb[2] < 0.05, sb);
       const xr = await p.evaluate(async () => { xrStart(); xrProg(0.0); await sleep(900); xrProg(0.25); await sleep(500); xrProg(0.5); await sleep(700); const o = document.querySelector('.se-pv .xr') || document.querySelector('#phone .xr'); const t = [o && !o.hidden, o.querySelector('b').textContent, o.querySelector('span').textContent]; xrEnd(true); await sleep(1300); return [...t, o.hidden]; });
       check('al exportar se ve un círculo con el % y cuánto queda, y se quita al terminar', xr[0] && /^\d+ %$/.test(xr[1]) && /quedan \d+ s|Terminando|Calculando/.test(xr[2]) && xr[3] === true, xr);
+      const fn = await p.evaluate(() => [clipFileBase('el robot salta'), clipFileBase('¿QUÉ LE PASA?\nA WESTCOL 😂🔥'), clipFileBase('a/b:c*d'), clipFileBase('   '), clipFileBase('hola.')]);
+      const le = await p.evaluate(async () => { await seLgRender(); await sleep(100); const ed = $('seLgEd'), r = ed.querySelector('[data-for=logoSize]'); r.value = 30; r.dispatchEvent(new Event('input')); const s1 = $('logoSize').value;
+        ed.querySelector('[data-c=bl]').click(); const pos = [logoPos.x < W / 2, logoPos.y > H / 2]; return { vis: !ed.hidden, s1, pos, txt: r.nextElementSibling.textContent }; });
+      check('editar el logo desde el panel: tamaño y esquina', le.vis && le.s1 === '30' && le.pos[0] && le.pos[1] && le.txt === '30 %', le);
+      const ok = await p.evaluate(async () => { const a = askOk('¿Borrar esta nota?'); await sleep(50); const vis = !!document.querySelector('.ok-card'); document.querySelector('.ok-yes').click(); const r1 = await a;
+        const b = askOk('¿Borrar?'); await sleep(50); document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); const r2 = await b; return [vis, r1, r2, !!document.querySelector('.ok-card')]; });
+      check('borrar pide confirmación en una ventana (Aceptar / Cancelar)', ok.join() === 'true,true,false,false', ok);
+      check('el archivo se llama como el título, con espacios', fn.join('|') === 'el robot salta|¿QUÉ LE PASA A WESTCOL|a b c d|Clip de Cortex|hola', fn);
       check('logo en el panel del clip: eliges uno de tus logos, «Ninguno» lo quita de este clip y se vuelve a poner', lg.visible && lg.imgs === 'Rojo,Verde' && lg.on0 === 'Rojo' && lg.src1 && lg.on1 === 'Verde' && lg.hide && lg.on2 === 'Ninguno' && lg.back && lg.on3 === 'Rojo' && lg.subir, lg);
       check('sin errores en la línea de tiempo', !p.errs.length, p.errs[0]);
       await p.context().close();

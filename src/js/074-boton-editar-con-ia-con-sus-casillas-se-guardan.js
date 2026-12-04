@@ -193,7 +193,6 @@ setTimeout(() => {
     if (!out) { stExpFail = true; $('seS').textContent = $('eStatus').textContent || 'No se pudo exportar'; return; }
     // se descarga solo en la carpeta Descargas (sin ventana de «Guardar como»)
     const src = $('result').querySelector('a'); let name = (src && src.download) || ('clip-' + Date.now() + '.mp4');
-    if (titleIsDefault()) name = name.replace(/^cortex_.*?(\.\w+)$/, 'cortex_clip$1');   // sin título: el archivo no se llama como el texto de relleno
     const a = document.createElement('a'); a.href = src ? src.href : URL.createObjectURL(out.blob); a.download = name; a.click();
     a.textContent = '✅ En Descargas: ' + name + ' · descargar otra vez'; $('seRes').append(a);
     if (window.cortexApp && window.cortexApp.openFolder) { const o = document.createElement('button'); o.type = 'button'; o.textContent = '📂 Abrir Descargas'; o.style.cssText = 'width:auto;margin-top:6px;padding:6px 12px'; o.onclick = () => window.cortexApp.openFolder('descargas'); $('seRes').append(o); }

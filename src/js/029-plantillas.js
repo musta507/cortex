@@ -35,11 +35,7 @@ $('tplUpdate').onclick = async () => {
 let delArmed = null;
 $('tplDel').onclick = async () => {
   const n = $('tplSel').value; if (!n) return;
-  if (delArmed !== n) {   // confirmación en dos pasos, sin ventanas emergentes
-    delArmed = n; $('tplDel').textContent = '¿Seguro? Pulsa otra vez';
-    setTimeout(() => { delArmed = null; $('tplDel').textContent = 'Borrar'; }, 3000); return;
-  }
-  delArmed = null; $('tplDel').textContent = 'Borrar';
+  if (!await askOk(`¿Borrar la plantilla «${n}»?`)) return;
   delete templates[n]; await saveTemplates(); renderTpl();
   setStatus($('tplStatus'), `Plantilla «${n}» borrada.`);
 };
