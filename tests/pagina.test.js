@@ -320,6 +320,8 @@ const exportBlob = p => p.evaluate(async () => {
         stSm = null; const v = []; for (let i = 0; i < 90; i++) { await new Promise(r => requestAnimationFrame(r)); v.push(stRefSm()); } stRef = real;
         const d = v.slice(1).map((x, i) => x - v[i]); return { atras: d.filter(x => x < -0.0005).length, max: Math.max(...d) }; });
       check('la línea del directo se desliza: aunque el reloj del directo dé saltos, no retrocede ni salta', sm.atras === 0 && sm.max < 0.12, sm);
+      const hush = await p.evaluate(async () => { const before = lvMiniQuiet(); $('mtCv').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); const after = lvMiniQuiet(); $('seX') && $('seX').click(); await sleep(300); return [before, after, lvMiniQuiet(), $('stEd').hidden]; });
+      check('al tocar la línea de tiempo del clip, el directo se calla hasta cerrar el editor', hush[0] === false && hush[1] === true && (hush[3] ? hush[2] === false : true), hush);
       check('sin errores en la cabecera del directo', !errs.length, errs[0]);
       await ctx.close();
     }
@@ -487,6 +489,8 @@ const exportBlob = p => p.evaluate(async () => {
         const t0 = mtPhNow(), down = (b, sh) => { const o = { button: b, shiftKey: !!sh, bubbles: true, cancelable: true }; window.dispatchEvent(new MouseEvent('mousedown', o)); window.dispatchEvent(new MouseEvent('mouseup', o)); };
         down(4); await sleep(400); const t1 = mtPhNow(); down(3); await sleep(400); down(3); await sleep(400); const t2 = mtPhNow(); down(4, true); await sleep(400); const t3 = mtPhNow(); return [t0, t1, t2, t3].map(x => +x.toFixed(3)); });
       check('botones laterales del ratón: 1 segundo adelante / atrás, y con Shift un fotograma', Math.abs(sb[1] - sb[0] - 1) < 0.05 && Math.abs(sb[2] - (sb[1] - 2)) < 0.05 && sb[3] - sb[2] > 0.01 && sb[3] - sb[2] < 0.05, sb);
+      const xr = await p.evaluate(async () => { xrStart(); xrProg(0.0); await sleep(900); xrProg(0.25); await sleep(500); xrProg(0.5); await sleep(700); const o = document.querySelector('.se-pv .xr') || document.querySelector('#phone .xr'); const t = [o && !o.hidden, o.querySelector('b').textContent, o.querySelector('span').textContent]; xrEnd(true); await sleep(1300); return [...t, o.hidden]; });
+      check('al exportar se ve un círculo con el % y cuánto queda, y se quita al terminar', xr[0] && /^\d+ %$/.test(xr[1]) && /quedan \d+ s|Terminando|Calculando/.test(xr[2]) && xr[3] === true, xr);
       check('logo en el panel del clip: eliges uno de tus logos, «Ninguno» lo quita de este clip y se vuelve a poner', lg.visible && lg.imgs === 'Rojo,Verde' && lg.on0 === 'Rojo' && lg.src1 && lg.on1 === 'Verde' && lg.hide && lg.on2 === 'Ninguno' && lg.back && lg.on3 === 'Rojo' && lg.subir, lg);
       check('sin errores en la línea de tiempo', !p.errs.length, p.errs[0]);
       await p.context().close();

@@ -1976,4 +1976,19 @@ body.on-home .wrap>header,body.on-home #revPanel,body.on-home #rail,body.on-home
   .ttc-a .ttc-ck{flex:1 1 100%;margin:0}
   .ttc-a button{flex:1 1 0}
 }
+/* círculo de progreso al exportar, encima de la vista previa */
+.phone,.se-pv{position:relative}
+.xr{position:absolute;inset:0;z-index:6;display:grid;place-items:center;background:rgba(6,6,9,.62);backdrop-filter:blur(3px);border-radius:inherit;animation:xrIn .2s ease-out;pointer-events:none}
+.xr[hidden]{display:none}
+.xr-c{position:relative;width:min(46%,170px);aspect-ratio:1}
+.xr svg{width:100%;height:100%;transform:rotate(-90deg)}
+.xr circle{fill:none;stroke-width:7}.xr-bg{stroke:rgba(255,255,255,.12)}
+.xr-fg{stroke:#fff;stroke-linecap:round;stroke-dasharray:326.73;stroke-dashoffset:326.73;filter:drop-shadow(0 0 6px rgba(255,255,255,.35))}
+.xr.done .xr-fg{stroke:#4ADE80;transition:stroke .2s}
+.xr-t{position:absolute;inset:0;display:grid;place-content:center;text-align:center;gap:2px}
+.xr-t b{font-size:clamp(18px,3.2vw,30px);font-weight:700;font-variant-numeric:tabular-nums;color:#fff}
+.xr-t span{font-size:12px;font-weight:500;color:#D4D4D8;font-variant-numeric:tabular-nums}
+.xr.done .xr-t b{color:#4ADE80}
+@keyframes xrIn{from{opacity:0}to{opacity:1}}
+@media (prefers-reduced-motion:reduce){.xr{animation:none}}
 </style>

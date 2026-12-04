@@ -510,7 +510,7 @@ async function doExport(opts = {}) {
   $('result').innerHTML = ''; barW.hidden = false; bar.style.width = '0%';
   const G = ++expGen; expTick('preparar');
   const live = () => G === expGen;
-  const onProg = p => { if (!live()) return; expTick(); bar.style.width = (p * 100).toFixed(1) + '%'; };
+  const onProg = p => { if (!live()) return; expTick(); bar.style.width = (p * 100).toFixed(1) + '%'; xrProg(p); };
   const onStatus = m => { if (!live()) return; expTick(m); setStatus(st, m); };
   const t0 = performance.now(), expTries = [];
   let out;
@@ -518,7 +518,7 @@ async function doExport(opts = {}) {
   const stopP = new Promise((_, rej) => { expAbort = why => rej(Object.assign(new Error(why || 'exportación cancelada'), { expFatal: true, cancel: !why })); });
   stopP.catch(() => {});
   const wd = setInterval(() => { if (performance.now() - expBeat > 90000 && expAbort) expAbort('se quedó parada 90 s sin avanzar (' + (expStage || 'sin datos') + ')'); }, 3000);
-  expBtn(true);
+  expBtn(true); xrStart();
   const run = async () => {
     let o;
     await preloadEmojis(); expTick();
@@ -571,7 +571,7 @@ async function doExport(opts = {}) {
   } finally {
     clearInterval(wd); expAbort = null; if (G === expGen) expGen++;   // lo que quedara a medias se detiene solo
     try { expBtn(false); } catch {}
-    exporting = false; barW.hidden = true;
+    exporting = false; barW.hidden = true; xrEnd(!!out);
     ['export','play','seek','transcribe'].forEach(id => $(id).disabled = false);
     seekOut(0);
   }
