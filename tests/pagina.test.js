@@ -316,6 +316,10 @@ const exportBlob = p => p.evaluate(async () => {
       // con el chat abierto y el editor al lado, el chat queda entre los dos (no tapado por el editor)
       const ch = await p.evaluate(async () => { if (!$('livePage').classList.contains('chat-on')) $('lvChatB').click(); await sleep(400); const c = $('lvChat').getBoundingClientRect(), e = $('stEd').getBoundingClientRect(), m = $('lvMini').getBoundingClientRect(); return { chatR: Math.round(c.right), edL: Math.round(e.left), miniR: Math.round(m.right), chatL: Math.round(c.left), w: Math.round(c.width) }; });
       check('chat abierto con el editor al lado: el chat se ve entre el directo y el editor', ch.w > 200 && ch.chatR <= ch.edL + 1 && ch.miniR <= ch.chatL + 1, ch);
+      const sm = await p.evaluate(async () => { const real = stRef; stRef = () => { const t = Date.now() / 1000; return Math.floor(t * 4) / 4 - 7 + Math.sin(t * 3) * 0.4; };
+        stSm = null; const v = []; for (let i = 0; i < 90; i++) { await new Promise(r => requestAnimationFrame(r)); v.push(stRefSm()); } stRef = real;
+        const d = v.slice(1).map((x, i) => x - v[i]); return { atras: d.filter(x => x < -0.0005).length, max: Math.max(...d) }; });
+      check('la línea del directo se desliza: aunque el reloj del directo dé saltos, no retrocede ni salta', sm.atras === 0 && sm.max < 0.12, sm);
       check('sin errores en la cabecera del directo', !errs.length, errs[0]);
       await ctx.close();
     }

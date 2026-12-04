@@ -52,12 +52,28 @@ function stGraphDraw(S, a, ref) {
   while (L.childElementCount < keep.length) L.append(document.createElement('span'));
   keep.forEach((p, i) => { const s = L.children[i], t = fmtX(p[1]); if (s.textContent !== t) s.textContent = t; s.style.left = Math.min(97, Math.max(3, X(p[0]) / 10)).toFixed(2) + '%'; s.style.top = Math.max(26, Y(p[3]) - 3).toFixed(1) + '%'; });
 }
+// hora de la línea, suave: avanza con el reloj en cada fotograma y se corrige poco a poco hacia la del directo
+// (la del directo da saltitos: el retraso del vídeo cambia a cada momento y el vídeo avanza a trompicones)
+let stSm = null;
+function stRefSm() {
+  const now = performance.now(), want = stRef();
+  if (!stSm || Math.abs(want - stSm.r) > 3 || now - stSm.at > 1500) stSm = { r: want, at: now };
+  else { stSm.r += (now - stSm.at) / 1000; stSm.r += (want - stSm.r) * 0.04; stSm.at = now; }
+  return stSm.r;
+}
+// las marcas y los momentos se colocan dos veces por segundo; entre medias se deslizan con la gráfica
+let stItemsRef = null;
+function stItemsSlide(ref) {
+  const box = $('stItems'); if (!box || stItemsRef == null) return;
+  const dx = (ref - stItemsRef) / ST_W * 100, t = dx ? `translateX(${(-dx).toFixed(3)}%)` : '';
+  if (box.style.transform !== t) box.style.transform = t;
+}
 // la gráfica se mueve fotograma a fotograma (unas 30 veces por segundo) para que deslice sin tirones
 // (solo en «Pantalla»: en el resto de la web no se despierta más que dos veces por segundo para mirar si hace falta)
 { let last = 0;
   const step = () => { let on = false; try { on = stOn() && !$('livePage').hidden && !document.hidden; } catch {} if (on) requestAnimationFrame(loop); else setTimeout(step, 500); };
   const loop = ts => {
-    if (ts - last >= 32) { last = ts; try { if (!stDrag) { const S = lvTrSess(); if (!S || !S.on) stGraphDraw(null); else { const ref = stRef(); stGraphDraw(S, ref - ST_W, ref); } } } catch {} }
+    if (ts - last >= 15) { last = ts; try { if (!stDrag) { const S = lvTrSess(); if (!S || !S.on) stGraphDraw(null); else { const ref = stRefSm(); stGraphDraw(S, ref - ST_W, ref); stItemsSlide(ref); } } } catch {} }
     step();
   };
   step(); }
@@ -66,9 +82,10 @@ function stTick() {
   const S = lvTrSess(), box = $('stItems'); if (!box) return;
   if (!S || !S.on) { box.innerHTML = ''; if (!stBusy) $('stS').textContent = S ? 'Este directo ya terminó: para sacar clips de él usa «📝 Transcripción».' : 'No hay ningún directo grabándose ahora mismo.'; $('stDet').hidden = true; return; }
   if (stDrag) return;   // mientras arrastras la marca, la línea de tiempo se queda quieta
-  const ref = stRef(), a = ref - ST_W, px = t => ((t - a) / ST_W * 100);
+  const ref = stRefSm(), a = ref - ST_W, px = t => ((t - a) / ST_W * 100);
+  stItemsRef = ref; box.style.transform = '';
   let h = '';
-  for (let t = Math.ceil(a / 10) * 10; t < ref; t += 10) h += `<span class="st-tick" style="left:${px(t).toFixed(2)}%">${t % 30 === 0 ? clockOf(t - S.status.started) : ''}</span>`;
+  for (let t = Math.ceil(a / 10) * 10; t < ref + 3; t += 10) h += `<span class="st-tick" style="left:${px(t).toFixed(2)}%">${t % 30 === 0 ? clockOf(t - S.status.started) : ''}</span>`;
   if (stMarkAt != null) { const l = Math.max(0, px(stMarkAt)); h += `<span class="st-fzone" style="left:${l.toFixed(2)}%"></span>`; }
   stFlagUI(ref);
   box.innerHTML = h;
@@ -76,7 +93,7 @@ function stTick() {
     if (on) { $('stMarkCut').textContent = `✂️ Sacar desde la marca (${Math.round(d)} s)`; $('stMarkT').textContent = d > 180 ? 'La marca es de hace más de 3 min: el clip saldrá largo.' : ''; } else $('stMarkT').textContent = 'Cuando empiece algo bueno, marca el inicio (tecla M) y sácalo cuando acabe.'; }
   const cOff = critOff(), ms = (S.moments || []).filter(m => m.t1 > a && m.t0 < ref + 5 && !liveHidden.has(m.id) && !cOff.has(m.src));
   for (const m of ms) {
-    const l = Math.max(0, px(m.t0)), r = Math.min(100, px(m.t1)); if (r <= l) continue;
+    const l = Math.max(-2, px(m.t0)), r = Math.min(103, px(m.t1)); if (r <= l) continue;
     const b = document.createElement('button'); b.className = 'st-m'; b.style.left = l + '%'; b.style.width = (r - l) + '%'; b.style.setProperty('--c', ST_COL[m.src] || '#fff');
     if (m.src === 'chat') { b.innerHTML = '<i></i><b></b><span>en el chat</span>'; b.children[1].textContent = fmtX(chatX(m)); } else { b.innerHTML = '<i></i><span></span>'; b.lastChild.textContent = m.info || m.src; } b.title = (m.info || m.src) + ' · pulsa para sacar este momento';
     b.onclick = () => stCut(m); box.append(b);
