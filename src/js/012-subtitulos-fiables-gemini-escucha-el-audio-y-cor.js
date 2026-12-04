@@ -58,7 +58,7 @@ async function geminiFixWords(ws, au, a0, say) {
 }
 async function geminiFixPart(W, au, t0, say, tag) {
   const dur = au.length / 16000;
-  say('Gemini está escuchando el audio para corregir los subtítulos…' + tag);
+  say('La IA está escuchando el audio para corregir los subtítulos…' + tag);
   const lang = LANG_NAME[$('lang').value] || 'español';
   const draft = W.map(w => `[${(w.start - t0).toFixed(1)}] ${w.text.trim()}`).join(' ').slice(0, 9000);
   const o = await gemRetry(() => geminiJSON([{ inline_data: { mime_type: 'audio/wav', data: wavB64(au, 16000) } }, { text: `Transcribe EXACTAMENTE lo que se dice en este audio de ${dur.toFixed(1)} s. Es un streamer hablando en ${lang}: puede haber jerga, palabrotas, nombres de personas o de juegos, risas, gritos y varias personas a la vez.

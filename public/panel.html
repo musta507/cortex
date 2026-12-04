@@ -40,7 +40,13 @@ main{display:grid;grid-template-columns:340px minmax(0,1fr);gap:22px;padding:22p
 aside{display:grid;gap:14px;align-content:start;position:sticky;top:84px}
 @media (max-width:900px){aside{position:static}}
 .box{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:16px;animation:up .45s var(--ease) backwards .06s}
-h2{font-size:11.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--dim);margin:2px 4px 12px;font-weight:800}
+h2{font-size:13px;color:var(--mut);margin:2px 4px 12px;font-weight:700}
+.avisos{display:grid;gap:10px;padding:16px 26px 0;max-width:1680px;margin:0 auto}
+.avisos:empty{display:none}
+.aviso{display:grid;gap:4px;padding:14px 16px;border-radius:14px;border:1px solid rgba(251,191,36,.45);background:rgba(251,191,36,.08);color:#FDE68A;font-size:13.5px;line-height:1.5}
+.aviso strong{font-size:15px;color:#fff}
+.aviso.grave{border-color:rgba(248,113,113,.6);background:rgba(248,113,113,.12);color:#FECACA}
+@media (max-width:900px){.avisos{padding:12px 16px 0}}
 .kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
 .kpi{position:relative;overflow:hidden;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px;animation:up .45s var(--ease) backwards}
 .kpi:nth-child(2){animation-delay:.04s}.kpi:nth-child(3){animation-delay:.08s}
@@ -132,6 +138,7 @@ dialog.imgd img{display:block;max-width:92vw;max-height:88vh;border-radius:16px}
   <a href="/" target="_blank" rel="noopener">Abrir la web ↗</a>
   <a href="/panel/salir">Salir</a>
 </header>
+<div class="avisos" id="avisos" role="alert"></div>
 <main>
   <aside>
     <div class="kpis"><div class="kpi"><b id="kU">–</b><span>clippers</span></div><div class="kpi"><b id="kP">–</b><span>proyectos</span></div><div class="kpi"><b id="kE">–</b><span>exportados</span></div></div>
@@ -174,6 +181,8 @@ async function api(p, body) {
 }
 async function load() {
   const j = await api('resumen'); users = j.users;
+  // lo que hay que arreglar en Railway (sin volumen, claves que faltan…): arriba del todo y en rojo lo grave
+  $('avisos').innerHTML = (j.avisos || []).map(a => `<div class="aviso${a.nivel === 'grave' ? ' grave' : ''}"><strong>${a.nivel === 'grave' ? '⚠ ' : ''}${esc(a.titulo)}</strong><span>${esc(a.texto)}</span></div>`).join('');
   if (j.limites) $('gasto').textContent = `Uso de hoy: ${j.hoy} peticiones · IA ${j.ia_mb_hoy} de ${j.limites.ia_mb_total} MB · subtítulos ${j.voz_min_hoy} de ${j.limites.voz_min_total} min. Por clipper: ${j.limites.ia_mb_persona} MB y ${j.limites.voz_min_persona} min al día.`;
   $('kU').textContent = users.length; $('kP').textContent = users.reduce((n, u) => n + u.proyectos, 0); $('kE').textContent = users.reduce((n, u) => n + u.exportados, 0);
   const box = $('users'); box.innerHTML = '';

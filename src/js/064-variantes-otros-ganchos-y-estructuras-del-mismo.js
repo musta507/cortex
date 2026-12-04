@@ -85,7 +85,7 @@ Responde solo JSON: {"variantes":[{"nombre":"nombre corto de la estrategia","par
     toast(`🧪 ${made.length} variantes listas: pulsa en una (a la izquierda) para verla`);
   } catch (e) {
     console.warn('Variantes', e);
-    toast(e.message === 'NOWORDS' ? 'No he podido escuchar bien el clip para hacer variantes' : e.message === 'NOVAR' ? 'La IA no ha propuesto variantes que valgan. Prueba otra vez.' : e.message === 'QUOTA' ? 'Límite de Gemini: prueba en unos minutos' : 'No se pudieron hacer las variantes');
+    toast(e.message === 'NOWORDS' ? 'No he podido escuchar bien el clip para hacer variantes' : e.message === 'NOVAR' ? 'La IA no ha propuesto variantes que valgan. Prueba otra vez.' : e.message === 'QUOTA' ? 'Límite de la IA: prueba en unos minutos' : 'No se pudieron hacer las variantes');
   } finally { busy(false); seekOut(0); }
 }
 async function exportVariants() {

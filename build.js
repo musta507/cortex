@@ -16,7 +16,9 @@ function pieces() {
   if (grab.includes('</script')) throw new Error('el grabador no puede llevar «</script»');
   const hole = '<script type="text/plain" id="grabPy">@@grabador';
   if (full.split(hole).length !== 2) throw new Error('falta el hueco del grabador');
-  return { full: full.replace(hole, () => '<script type="text/plain" id="grabPy">' + grab.replace(/\n+$/, '')), grab };
+  // el grabador solo va dentro de la versión del PC; en la web el hueco se queda vacío (allí no se usa y son más de 100 KB)
+  const fill = which => full.replace(hole, () => '<script type="text/plain" id="grabPy">' + (which === 'pc' ? grab.replace(/\n+$/, '') : ''));
+  return { fill, grab };
 }
 
 function variant(full, which) {
@@ -37,8 +39,8 @@ function stamp(t, build) {
 }
 
 const build = process.env.BUILD != null ? process.env.BUILD : new Date().toISOString().replace(/\D/g, '').slice(0, 12);
-const { full, grab } = pieces();
-const web = stamp(variant(full, 'web'), build), pc = stamp(variant(full, 'pc'), build);
+const { fill, grab } = pieces();
+const web = stamp(variant(fill('web'), 'web'), build), pc = stamp(variant(fill('pc'), 'pc'), build);
 
 if (process.argv.includes('--comprobar')) {
   const same = (a, p) => { let b = ''; try { b = fs.readFileSync(p, 'utf8'); } catch {} b = b.replace(/<meta name="cortex-build" content="\d+">/, `<meta name="cortex-build" content="${build}">`); return a === b; };

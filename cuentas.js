@@ -25,29 +25,35 @@ function save() {
 process.on('SIGTERM', () => { try { fs.writeFileSync(dbFile, JSON.stringify(db)); } catch {} process.exit(0); });
 
 // ---------- contraseñas ----------
-const hash = (pass, salt) => crypto.scryptSync(String(pass), salt, 32).toString('hex');
-function findByPass(pass) {
+// (scrypt sin bloquear el servidor: mientras se comprueba una contraseña, los demás siguen trabajando)
+const hash = (pass, salt) => new Promise((ok, no) => crypto.scrypt(String(pass), salt, 32, (e, k) => e ? no(e) : ok(k.toString('hex'))));
+async function findByPass(pass) {
   pass = String(pass || '').trim(); if (!pass) return null;
-  for (const u of db.users) if (u.active !== false && crypto.timingSafeEqual(Buffer.from(hash(pass, u.salt), 'hex'), Buffer.from(u.hash, 'hex'))) return u;
-  return null;
+  const list = db.users.filter(u => u.active !== false);
+  const hs = await Promise.all(list.map(u => hash(pass, u.salt)));
+  let found = null;
+  list.forEach((u, i) => { if (crypto.timingSafeEqual(Buffer.from(hs[i], 'hex'), Buffer.from(u.hash, 'hex')) && !found) found = u; });
+  return found;
 }
-function addUser(name, pass) {
+async function addUser(name, pass) {
   name = String(name || '').trim().slice(0, 40); pass = String(pass || '').trim();
   if (name.length < 2) return 'Pon un nombre.';
   if (pass.length < 8) return 'La contraseña tiene que tener al menos 8 caracteres.';
   if (db.users.some(u => u.active !== false && u.name.toLowerCase() === name.toLowerCase())) return 'Ya hay un clipper con ese nombre.';
-  if (findByPass(pass)) return 'Esa contraseña ya la tiene otro clipper: cada uno necesita la suya.';
+  if (await findByPass(pass)) return 'Esa contraseña ya la tiene otro clipper: cada uno necesita la suya.';
+  const salt = crypto.randomBytes(12).toString('hex'), h = await hash(pass, salt);
+  if (db.users.some(u => u.active !== false && u.name.toLowerCase() === name.toLowerCase())) return 'Ya hay un clipper con ese nombre.';
   const old = db.users.find(u => u.name.toLowerCase() === name.toLowerCase());
-  const salt = crypto.randomBytes(12).toString('hex');
-  if (old) Object.assign(old, { salt, hash: hash(pass, salt), active: true, created: Date.now() });
-  else db.users.push({ name, salt, hash: hash(pass, salt), active: true, created: Date.now() });
+  if (old) Object.assign(old, { salt, hash: h, active: true, created: Date.now() });
+  else db.users.push({ name, salt, hash: h, active: true, created: Date.now() });
   save(); return '';
 }
-function setPass(name, pass) {
+async function setPass(name, pass) {
   const u = userOf(name); if (!u) return 'No existe.';
   pass = String(pass || '').trim(); if (pass.length < 8) return 'La contraseña tiene que tener al menos 8 caracteres.';
-  const other = findByPass(pass); if (other && other !== u) return 'Esa contraseña ya la tiene otro clipper.';
-  u.salt = crypto.randomBytes(12).toString('hex'); u.hash = hash(pass, u.salt); u.ver = (u.ver || 0) + 1; save(); return '';
+  const other = await findByPass(pass); if (other && other !== u) return 'Esa contraseña ya la tiene otro clipper.';
+  const salt = crypto.randomBytes(12).toString('hex'), h = await hash(pass, salt);
+  u.salt = salt; u.hash = h; u.ver = (u.ver || 0) + 1; save(); return '';
 }
 function removeUser(name) { const u = userOf(name); if (!u) return; u.active = false; u.ver = (u.ver || 0) + 1; save(); }
 const userOf = name => db.users.find(u => u.active !== false && u.name === name) || null;
@@ -72,8 +78,8 @@ function sessionUser(req) {
   const u = userOf(c.name); return u && (u.ver || 0) === c.ver ? u : null;
 }
 // la sesión del panel lleva la «versión» de su contraseña: si la contraseña cambia, las sesiones abiertas dejan de valer
-const adminVer = env => parseInt(crypto.createHash('sha256').update(String(env || '') + '|' + JSON.stringify(adminStored || {})).digest('hex').slice(0, 8), 16);
-const isAdmin = (req, env) => { const c = readCookie(req, 'cxa'); return !!(c && c.kind === 'a' && c.ver === adminVer(env)); };
+const adminVer = env => parseInt(crypto.createHash('sha256').update(String(env || '') + '|panel').digest('hex').slice(0, 8), 16);
+const isAdmin = (req, env) => { if (!env) return false; const c = readCookie(req, 'cxa'); return !!(c && c.kind === 'a' && c.ver === adminVer(env)); };
 function cookieHeader(req, cname, value, days) {
   const secure = String(req.headers['x-forwarded-proto'] || '').includes('https') ? '; Secure' : '';
   return `${cname}=${value}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${Math.round(days * 86400)}${secure}`;
@@ -141,18 +147,18 @@ const suggestions = () => db.sugerencias;
 function suggestionSet(id, ch) { const o = db.sugerencias.find(x => x.id === id); if (!o) return false; if (ch.borrar) { db.sugerencias = db.sugerencias.filter(x => x !== o); try { fs.rmSync(path.join(FILES, 'sug_' + id + '.jpg')); } catch {} } else o.visto = !!ch.visto; save(); return true; }
 const suggestionImg = id => path.join(FILES, 'sug_' + String(id).replace(/[^\w-]/g, '') + '.jpg');
 
-// ---------- contraseña del panel: la variable ADMIN_PASSWORD o, si no llega, la que se crea al entrar la primera vez ----------
-const adminFile = path.join(DATA, 'admin.json');
-// contraseña del panel fijada en el código (solo se guarda su huella cifrada, no la contraseña)
-const ADMIN_FIJA = { salt: '49936ae745c94330b3587a4d', hash: 'ab9741f3c92a3c029370b2b6b13d46ad6c0da2da1ac8e066127b2ef20c68cca5' };
-let adminStored = ADMIN_FIJA; try { if (!ADMIN_FIJA) adminStored = JSON.parse(fs.readFileSync(adminFile, 'utf8')); } catch {}
-const adminSet = env => !!env || !!adminStored;
+// ---------- contraseña del panel: SOLO la variable ADMIN_PASSWORD (Railway → Variables). Sin ella el panel no abre. ----------
+// (no hay ninguna contraseña escrita en el código ni guardada en un archivo: quien tenga el repositorio no tiene nada que probar)
+const adminSet = env => !!env;
 function adminOk(pass, env) {
-  pass = String(pass || '').trim(); if (!pass) return false;
-  if (env && pass.length === env.length && crypto.timingSafeEqual(Buffer.from(pass), Buffer.from(env))) return true;
-  if (adminStored) return crypto.timingSafeEqual(Buffer.from(hash(pass, adminStored.salt), 'hex'), Buffer.from(adminStored.hash, 'hex'));
-  return false;
+  pass = String(pass || '').trim(); if (!pass || !env) return false;
+  const h = s => crypto.createHash('sha256').update(String(s)).digest();   // misma longitud siempre: la comparación no delata nada
+  return crypto.timingSafeEqual(h(pass), h(env));
 }
-function adminCreate(pass) { const salt = crypto.randomBytes(12).toString('hex'); adminStored = { salt, hash: hash(pass, salt), at: Date.now() }; fs.writeFileSync(adminFile, JSON.stringify(adminStored)); }
+// ¿los datos están en un sitio que se borra al actualizar? (en Railway, todo lo que no sea un volumen)
+const EN_RAILWAY = !!(process.env.RAILWAY_ENVIRONMENT || process.env.RAILWAY_ENVIRONMENT_NAME || process.env.RAILWAY_PROJECT_ID || process.env.RAILWAY_SERVICE_ID);
+const sinVolumen = !process.env.RAILWAY_VOLUME_MOUNT_PATH && (EN_RAILWAY || DATA.startsWith('/app'));
+// ¿ese proyecto ya tiene su ficha «abierto»? (un «estado» la actualiza; si no la hay, crea una ficha nueva)
+const openOf = (user, proyecto) => db.clips.some(c => c.user === user.name && c.proyecto === String(proyecto || '') && c.tipo === 'abierto');
 
-module.exports = { adminVer, addSuggestion, suggestions, suggestionSet, suggestionImg, adminSet, adminOk, adminCreate, DATA, FILES, findByPass, addUser, setPass, removeUser, userOf, makeCookie, readCookie, sessionUser, isAdmin, cookieHeader, addClip, clipOf, videoPath, videoDone, stats, projects };
+module.exports = { adminVer, addSuggestion, suggestions, suggestionSet, suggestionImg, adminSet, adminOk, sinVolumen, openOf, DATA, FILES, findByPass, addUser, setPass, removeUser, userOf, makeCookie, readCookie, sessionUser, isAdmin, cookieHeader, addClip, clipOf, videoPath, videoDone, stats, projects };

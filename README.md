@@ -9,12 +9,14 @@ los vídeos de los enlaces (Kick, Twitch, YouTube, TikTok…) con yt-dlp. El `Do
 | Variable | Obligatoria | Qué es |
 |---|---|---|
 | `GEMINI_KEY` | sí | Clave de Gemini. Solo vive en el servidor. |
-| `ADMIN_PASSWORD` | sí | Contraseña del panel (`/panel`), donde se dan de alta los clippers y se ven sus clips. |
+| `ADMIN_PASSWORD` | sí | Contraseña del panel (`/panel`), donde se dan de alta los clippers y se ven sus clips. Es la única que abre el panel: no hay ninguna de reserva en el código. Sin esta variable el panel no abre. |
 | `LIMITE_POR_PERSONA` | no | Peticiones a la IA por persona y día (150). |
 | `LIMITE_TOTAL` | no | Peticiones a la IA de todos por día (5000). |
 | `DESCARGAS_POR_PERSONA` | no | Enlaces que puede descargar cada persona al día (40). |
 | `DESCARGAS_A_LA_VEZ` | no | Descargas simultáneas en el servidor (3). |
-| `MINUTOS_MAX` | no | Duración máxima del vídeo de un enlace (15). |
+| `MINUTOS_MAX` | no | Duración máxima, en minutos, del vídeo de un enlace o del trozo que se pide de un vídeo largo (15). Si el enlace es más largo, no se descarga y se dice. |
+| `SUBIDAS_MB_POR_PERSONA` | no | Megas de vídeo que puede subir cada persona al día, entre originales y exportados (3000). |
+| `CLIPS_POR_PERSONA` | no | Clips que puede registrar cada persona al día, entre abiertos y exportados (300). |
 | `MB_IA_POR_PERSONA` / `MB_IA_TOTAL` | no | Megas de vídeo/audio que se mandan a Gemini por persona y por día (400 / 3000). |
 | `MIN_VOZ_POR_PERSONA` / `MIN_VOZ_TOTAL` | no | Minutos de subtítulos con ElevenLabs por persona y por día (60 / 600). |
 | `ELEVENLABS_KEY` | no | Clave de ElevenLabs para los subtítulos en la nube. |
@@ -22,7 +24,11 @@ los vídeos de los enlaces (Kick, Twitch, YouTube, TikTok…) con yt-dlp. El `Do
 
 Arranca con `npm start`. `GET /healthz` responde `{"ok":true}` si el servidor está vivo. El uso de hoy se ve en el panel.
 
-La IA de la web solo deja usar los modelos «flash» de Gemini (los baratos); los demás se contestan como si no existieran.
+La IA de la web solo deja usar una lista cerrada de modelos «flash» de Gemini (los baratos; la lista está en `server.js`, `MODELOS`, y tiene que
+coincidir con `GEM_MODELS` y `GEM_LITE` de `src/js/038-…`); los demás se contestan como si no existieran. A Gemini solo se le pasa lo que
+la página usa (el contenido, la temperatura y la búsqueda de Google). Una petición a la IA solo gasta cupo si la IA contesta bien.
+
+La contraseña falla como mucho 20 veces cada 15 minutos por dirección; cada dirección lleva su cuenta.
 
 ## Cómo está hecho Cortex (src/) y cómo se monta
 
@@ -59,5 +65,6 @@ grabador más nuevos, los deja en `C:\Cortex Grabador` (guarda el anterior como 
 
 - Cada clipper entra en la web con su contraseña (se la das tú desde `/panel`). Sin contraseña no se ve la web.
 - Lo que abre y exporta cada uno se guarda en el servidor y se ve en `/panel` (vídeo, título, formato, de dónde salió).
-- **Los datos se guardan en un volumen de Railway** (Settings → Volumes → montado en `/data`). Sin volumen se borran en cada actualización.
+- **Los datos se guardan en un volumen de Railway** (Settings → Volumes → montado en `/data`). Sin volumen se borran en cada actualización:
+  si falta, el panel lo avisa arriba del todo en rojo (y también si faltan `GEMINI_KEY` o `ELEVENLABS_KEY`).
 - `MAX_GB` (5 por defecto): espacio máximo para vídeos; al pasarse, se borran los más viejos (la ficha se queda).

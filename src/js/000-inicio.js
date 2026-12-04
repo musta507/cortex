@@ -20,7 +20,7 @@ let layoutMode = 'single', imgPos = 'bottom', img = null, crop = null, lastLayou
 const imgOff = { x: 0, y: 0 };
 
 const S0 = () => ({
-  title: $('title').value,
+  title: exporting && /^\s*Texto predeterminado\s*$/.test($('title').value) ? '' : $('title').value,   // el texto de relleno no se exporta: sin título, el vídeo sale sin título
   titleFont: $('titleFont').value.split('|')[0],
   titleWeight: $('titleFont').value.split('|')[1],
   titleSize: +$('titleSize').value,

@@ -407,6 +407,14 @@ function renderHnav(c) {
   const n = $('hnav'); n.innerHTML = '';
   const brand = document.createElement('button'); brand.className = 'hb'; brand.innerHTML = '<i><svg viewBox="0 0 24 24"><path d="M6 4l14 8-14 8z"/></svg></i>Cortex';
   brand.onclick = () => setHomeSec('inicio'); n.append(brand);
+  // móvil: arriba solo van la marca, «Nuevo clip» y este botón, que abre el menú entero (secciones, Ajustes y el pie con «Salir»)
+  const mb = document.createElement('button'); mb.type = 'button'; mb.className = 'hmenu'; mb.id = 'hMenuBtn'; mb.setAttribute('aria-label', 'Menú'); mb.setAttribute('aria-controls', 'hnav');
+  mb.innerHTML = hIcon('<path d="M4 7h16M4 12h16M4 17h16"/>') + hIcon('<path d="M6 6l12 12M18 6L6 18"/>');
+  const navOpen = on => { n.classList.toggle('open', on); mb.setAttribute('aria-expanded', on ? 'true' : 'false'); };
+  navOpen(n.classList.contains('open'));
+  mb.onclick = e => { e.stopPropagation(); navOpen(!n.classList.contains('open')); };
+  n.onclick = e => { if (e.target.closest('.hi,.hsearch,.hnew,.hb,.hfoot a')) navOpen(false); };   // al elegir algo, el menú se recoge
+  n.append(mb);
   const item = (label, icon, on, fn, sec) => { const b = document.createElement('button'); b.className = 'hi' + (on ? ' on' : ''); b.innerHTML = hIcon(icon) + '<span></span>'; b.lastChild.textContent = label; if (sec) b.dataset.sec = sec; b.onclick = fn; n.append(b); return b; };
   const lbl = t => { const d = document.createElement('div'); d.className = 'hlbl'; d.textContent = t; n.append(d); };
   // buscador de toda la app y botón para encoger el menú
@@ -449,12 +457,12 @@ function renderBento(c) {
   const ag = projIndex.filter(x => x.client === c.id && x.batch), agOk = ag.filter(x => x.status === 'approved').length;
   const hero = document.createElement('section'); hero.className = 'hero';
 @@solo-pc
-  hero.innerHTML = `<div><span class="k">EDITOR CON IA</span><h2>Sube tu clip.<br><span>Sale listo para petar.</span></h2></div>
+  hero.innerHTML = `<div><span class="k">Editor con IA</span><h2>Sube tu clip.<br><span>Sale listo para petar.</span></h2></div>
     <div style="display:grid;gap:10px"><div class="hin"><input type="url" id="hUrl" placeholder="Pega un enlace de Kick, Twitch, YouTube o TikTok…" aria-label="Enlace del clip"><button class="primary" id="hGo">Hacer clip</button></div>
     <span class="hint">o <a href="#" id="hFile" style="color:#fff">sube un archivo</a> · MP4 o MOV</span><input type="file" id="hFileIn" accept="video/*" hidden></div>`;
 @@fin
 @@solo-web
-  hero.innerHTML = `<div><span class="k">EDITOR CON IA</span><h2>Sube tu clip.<br><span>Sale listo para petar.</span></h2><p class="hint" style="margin-top:10px;font-size:15px">Lo pone en vertical, le escribe el título que engancha y le añade subtítulos. Tú solo lo revisas.</p></div>
+  hero.innerHTML = `<div><span class="k">Editor con IA</span><h2>Sube tu clip.<br><span>Sale listo para petar.</span></h2><p class="hint" style="margin-top:10px;font-size:15px">Lo pone en vertical, le escribe el título que engancha y le añade subtítulos. Tú solo lo revisas.</p></div>
     <div style="display:grid;gap:10px"><div class="hin hdrop" id="hDrop"><span class="hint" style="flex:1;padding:12px">Arrastra aquí tu clip ya cortado</span><button class="primary" id="hFile">Subir clip</button></div>
     <div class="hin"><input type="url" id="hUrl" placeholder="…o pega el enlace de un clip de Kick, Twitch, YouTube o TikTok" aria-label="Enlace del clip"><button class="primary" id="hGo">Usar enlace</button></div>
     <span class="hint">MP4 o MOV · hasta 3 minutos · tus clips exportados se guardan en tu cuenta</span><input type="file" id="hFileIn" accept="video/*" hidden></div>`;
@@ -466,7 +474,7 @@ function renderBento(c) {
   st2.innerHTML = `<span class="lb">Clips del agente</span><span class="big">${agOk}<small> / ${ag.length}</small></span><span class="hint">aprobados</span>`;
 @@fin
 @@solo-web
-  st2.innerHTML = `<span class="lb">Clips de un vídeo largo</span><span class="big" style="font-size:24px">Próximamente</span><button id="hToAg" style="align-self:flex-start;padding:6px 12px;font-size:13px">Ver cómo será</button>`;
+  st2.innerHTML = `<span class="lb">Clips de un vídeo largo</span><span class="big soon">Próximamente</span><button id="hToAg" style="align-self:flex-start;padding:6px 12px;font-size:13px">Ver cómo será</button>`;
 @@fin
   const qp = document.createElement('section'); qp.className = 'wide';
 @@solo-pc

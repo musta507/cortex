@@ -16,11 +16,29 @@ const IA_MB_PER = +process.env.MB_IA_POR_PERSONA || 400;       // megas a Gemini
 const IA_MB_TOTAL = +process.env.MB_IA_TOTAL || 3000;          // megas a Gemini de todos, por día
 const VOZ_MIN_PER = +process.env.MIN_VOZ_POR_PERSONA || 60;    // minutos de subtítulos por persona y día
 const VOZ_MIN_TOTAL = +process.env.MIN_VOZ_TOTAL || 600;       // minutos de subtítulos de todos, por día
-// solo modelos «flash» (los baratos); los «pro» y demás cuestan varias veces más
-const MODEL_OK = m => /^gemini-[\d.]+-flash(-lite)?(-preview)?(-[\w]+)?$/.test(m) && !/pro|ultra|thinking/i.test(m);
+// lista CERRADA de modelos: solo los «flash» de texto, audio y vídeo que usa la página (GEM_MODELS y GEM_LITE en src/js/038-…).
+// Los «pro», los de imagen y cualquier otro nombre se contestan como «no existe». Si la página estrena un modelo, hay que añadirlo aquí.
+const MODELOS = new Set(['gemini-3.8-flash', 'gemini-3.6-flash', 'gemini-3-flash-preview', 'gemini-3-flash', 'gemini-2.5-flash',
+  'gemini-3.5-flash-lite', 'gemini-3.1-flash-lite', 'gemini-3.1-flash-lite-preview', 'gemini-2.5-flash-lite']);
+const MODEL_OK = m => MODELOS.has(m);
+const GEM_BASE = (process.env.GEMINI_URL || 'https://generativelanguage.googleapis.com').replace(/\/+$/, '');   // (solo se cambia en las pruebas)
+// de lo que manda la página solo se reenvía a Gemini lo que la página usa de verdad: el contenido, la temperatura, «responde en JSON»
+// y la búsqueda de Google (la opción «Buscar contexto en Google»). Nada más: así nadie usa el puente como un Gemini gratis a su gusto.
+function cleanGemini(j) {
+  if (!j || typeof j !== 'object' || !Array.isArray(j.contents) || !j.contents.length) return null;
+  const g = j.generationConfig && typeof j.generationConfig === 'object' ? j.generationConfig : {}, cfg = {};
+  if (typeof g.temperature === 'number' && isFinite(g.temperature)) cfg.temperature = Math.min(2, Math.max(0, g.temperature));
+  if (g.responseMimeType === 'application/json') cfg.responseMimeType = 'application/json';
+  const out = { contents: j.contents, generationConfig: cfg };
+  if (Array.isArray(j.tools) && j.tools.some(t => t && typeof t === 'object' && t.google_search)) { out.tools = [{ google_search: {} }]; delete cfg.responseMimeType; }
+  return out;
+}
+const UP_MB_PER = +process.env.SUBIDAS_MB_POR_PERSONA || 3000;   // megas de vídeo que puede subir cada persona al día (originales + exportados)
+const REG_PER = +process.env.CLIPS_POR_PERSONA || 300;          // fichas nuevas (clips abiertos o exportados) por persona y día
+const REG_EST_PER = 4000;                                        // avisos de «cómo va el clip» por persona y día (no crean ficha)
 const DL_PER_IP = +process.env.DESCARGAS_POR_PERSONA || 40;   // enlaces por persona y día
 const DL_AT_ONCE = +process.env.DESCARGAS_A_LA_VEZ || 3;      // descargas a la vez en el servidor
-const DL_MAX_MIN = +process.env.MINUTOS_MAX || 15;            // duración máxima del vídeo del enlace
+const DL_MAX_MIN = +process.env.MINUTOS_MAX || 15;            // duración máxima (minutos) del vídeo de un enlace, o del trozo que se pide de un vídeo largo
 const YTDLP = (process.env.YTDLP || 'python3 -m yt_dlp').split(' ');
 const TMP = path.join(os.tmpdir(), 'cortex-dl'); fs.mkdirSync(TMP, { recursive: true });
 
@@ -66,26 +84,30 @@ button{width:100%;margin-top:16px;padding:13px;border:0;border-radius:12px;backg
 <label for="p">Contraseña</label><input id="p" name="pass" type="password" autocomplete="current-password" autofocus required><button>Entrar</button>${o.note ? `<div class="n">${esc(o.note)}</div>` : ''}</form></body></html>`;
 }
 const USER_LOGIN = msg => loginPage({ title: 'Entrar · Cortex', action: '/entrar', h: 'Versión de prueba', sub: 'Escribe la contraseña que te hemos dado para entrar.', msg, note: 'Los clips que exportes se guardan en tu cuenta para que podamos revisarlos y mejorar Cortex.' });
-const ADMIN_LOGIN = msg => K.adminSet(ADMIN) ? loginPage({ title: 'Panel · Cortex', action: '/panel/entrar', h: 'Panel', sub: 'Contraseña de administrador.', msg })
-  : loginPage({ title: 'Panel · Cortex', action: '/panel/crear', h: 'Crea la contraseña del panel', sub: 'Es la primera vez que entras: elige tu contraseña de administrador (mínimo 6 caracteres). Solo tú podrás entrar al panel con ella.', msg,
-      note: K.DATA.startsWith('/app') ? '⚠ Aún no hay volumen en Railway: si la web se actualiza, esta contraseña y los clippers se borrarán. Añade un volumen en /data.' : '' });
-// intentos de contraseña fallidos: 20 por persona cada 15 min y, además, 300 entre todos (por si alguien prueba desde muchas direcciones)
-const tries = new Map(); let failsAll = [];
+// el panel solo abre con la variable ADMIN_PASSWORD: si falta, se dice (no hay contraseña de reserva en ningún sitio)
+const SIN_ADMIN = 'Falta la variable ADMIN_PASSWORD en Railway → Variables. Hasta que no la pongas, el panel no abre.';
+const ADMIN_LOGIN = msg => loginPage({ title: 'Panel · Cortex', action: '/panel/entrar', h: 'Panel', sub: 'Contraseña de administrador.', msg: K.adminSet(ADMIN) ? msg : SIN_ADMIN });
+// intentos de contraseña: 20 fallos por dirección cada 15 min. Cada dirección lleva su cuenta: que alguien falle mucho
+// no deja fuera a los demás (antes había además un tope entre todos, y cualquiera podía bloquear la entrada de todo el mundo).
+// El intento se apunta ANTES de comprobar la contraseña (así no vale lanzar muchos a la vez) y se borra si era buena.
+const TRY_MAX = 20, TRY_MS = 15 * 60000;
+const tries = new Map();
 function tooMany(ip) {
-  const now = Date.now(), t = (tries.get(ip) || []).filter(x => now - x < 15 * 60000); tries.set(ip, t);
-  failsAll = failsAll.filter(x => now - x < 15 * 60000);
-  if (tries.size > 5000) for (const [k, v] of tries) if (!v.length) tries.delete(k);
-  return t.length >= 20 || failsAll.length >= 300;
+  const now = Date.now(), t = (tries.get(ip) || []).filter(x => now - x < TRY_MS);
+  if (t.length) tries.set(ip, t); else tries.delete(ip);
+  if (tries.size > 20000) for (const [k, v] of tries) { if (tries.size <= 10000) break; if (v.length < TRY_MAX) tries.delete(k); }
+  return t.length >= TRY_MAX;
 }
-const failed = ip => { (tries.get(ip) || tries.set(ip, []).get(ip)).push(Date.now()); failsAll.push(Date.now()); };
+const attempt = ip => { const t = tries.get(ip) || []; t.push(Date.now()); tries.set(ip, t); };
+const forgive = ip => { const t = tries.get(ip); if (t) { t.pop(); if (!t.length) tries.delete(ip); } };
 const html = (res, code, body, extra) => { res.writeHead(code, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', ...SAFE, ...(extra || {}) }); res.end(body); };
 const go = (res, to, extra) => { res.writeHead(303, { Location: to, ...(extra || {}) }); res.end(); };
 async function readBody(req, max) { const ch = []; let n = 0; for await (const c of req) { n += c.length; if (n > max) throw new Error('grande'); ch.push(c); } return Buffer.concat(ch).toString('utf8'); }
 const formPass = b => new URLSearchParams(b).get('pass') || '';
 
 const iaErrs = []; const iaErr = (m, txt) => { iaErrs.push({ at: Date.now(), modelo: m, error: String(txt).replace(/AIza[\w-]{20,}|sk_[\w]{16,}/g, '…').slice(0, 300) }); if (iaErrs.length > 20) iaErrs.shift(); };
-let day = '', total = 0, perIp = new Map(), dlIp = new Map(), mbIa = new Map(), mbIaAll = 0, minVoz = new Map(), minVozAll = 0;
-function rollDay() { const d = new Date().toISOString().slice(0, 10); if (d !== day) { day = d; total = 0; perIp = new Map(); dlIp = new Map(); mbIa = new Map(); mbIaAll = 0; minVoz = new Map(); minVozAll = 0; } }
+let day = '', total = 0, perIp = new Map(), dlIp = new Map(), mbIa = new Map(), mbIaAll = 0, minVoz = new Map(), minVozAll = 0, upMb = new Map(), regN = new Map(), regEst = new Map();
+function rollDay() { const d = new Date().toISOString().slice(0, 10); if (d !== day) { day = d; total = 0; perIp = new Map(); dlIp = new Map(); mbIa = new Map(); mbIaAll = 0; minVoz = new Map(); minVozAll = 0; upMb = new Map(); regN = new Map(); regEst = new Map(); } }
 function iaBytes(who, bytes) {   // megas mandados a Gemini: se apuntan y se comprueban antes de la siguiente
   rollDay(); const mb = bytes / 1048576; mbIa.set(who, (mbIa.get(who) || 0) + mb); mbIaAll += mb;
 }
@@ -110,14 +132,17 @@ function vozLeft(who, mins) {
   if ((minVoz.get(who) || 0) + mins > VOZ_MIN_PER) return `Has llegado al límite de subtítulos de hoy (${VOZ_MIN_PER} min). Vuelve mañana.`;
   return '';
 }
-function quota(ip) {
+// peticiones a la IA: primero se mira si queda cupo y SOLO se apunta la petición si la IA ha contestado bien
+// (antes un fallo de la IA gastaba cupo: una ronda fallida se comía 5 peticiones, una por modelo)
+function quotaLeft(ip) {
   rollDay();
-  const n = perIp.get(ip) || 0;
   if (total >= TOTAL) return 'Cortex ha llegado al límite de uso de hoy. Vuelve mañana.';
-  if (n >= PER_IP) return 'Has llegado al límite gratis de hoy. Vuelve mañana.';
-  perIp.set(ip, n + 1); total++;
+  if ((perIp.get(ip) || 0) >= PER_IP) return 'Has llegado al límite gratis de hoy. Vuelve mañana.';
   return '';
 }
+function quotaAdd(ip) { rollDay(); perIp.set(ip, (perIp.get(ip) || 0) + 1); total++; }
+// respuestas propias del servidor que la página debe tomar como definitivas (no sirve reintentar): llevan «cortex»
+const LIMITE = msg => ({ error: { message: msg, cortex: 'limite' } }), NO_DISP = msg => ({ error: { message: msg, cortex: 'nodisponible' } });
 function dlQuota(ip) {
   rollDay();
   const n = dlIp.get(ip) || 0; if (n >= DL_PER_IP) return 'Has llegado al límite de enlaces de hoy. Vuelve mañana o sube el vídeo desde tu ordenador.';
@@ -137,6 +162,7 @@ function runJob(job) {
     '--merge-output-format', 'mp4', '--max-filesize', '700M',
     '--print', 'before_dl:TITLE:%(title)s', '--print', 'after_move:FILE:%(filepath)s', '--no-simulate', '-o', out];
   if (job.from != null && job.to != null) args.push('--download-sections', `*${job.from}-${job.to}`, '--force-keyframes-at-cuts');
+  else args.push('--match-filter', 'duration <=? ' + Math.round(DL_MAX_MIN * 60));   // enlace entero: como mucho MINUTOS_MAX (si la web no dice cuánto dura, se deja pasar: lo frenan los 700 MB y los 6 min)
   if (job.imp) args.unshift('--impersonate', 'chrome');
   args.push('--', job.url);
   const p = spawn(YTDLP[0], args, { stdio: ['ignore', 'pipe', 'pipe'] });
@@ -145,6 +171,7 @@ function runJob(job) {
     let m; if ((m = l.match(/^TITLE:(.*)$/))) job.title = m[1].trim();
     else if ((m = l.match(/^FILE:(.*)$/))) job.file = m[1].trim();
     else if ((m = l.match(/\[download\]\s+([\d.]+)%/))) job.p = Math.min(0.99, +m[1] / 100);
+    else if (/does not pass filter/i.test(l)) job.long = true;
   } });
   p.stderr.on('data', d => { err = (err + d).slice(-4000); });
   p.on('close', code => {
@@ -153,7 +180,7 @@ function runJob(job) {
     if (code === 0 && job.file && fs.existsSync(job.file)) { job.status = 'done'; job.p = 1; job.size = fs.statSync(job.file).size; }
     else {
       job.status = 'error'; const e = (err.match(/ERROR:.*$/m) || [''])[0];
-      job.error = job.why ? 'La descarga ' + job.why + ' (¿es un directo entero? Pega el enlace de un clip).' : /File is larger|max-filesize/i.test(err) ? 'El vídeo es demasiado grande.' : /Unsupported URL|is not a valid URL/i.test(err) ? 'Ese enlace no es de un vídeo que pueda abrir.' : /private|login|sign in|cookies/i.test(err) ? 'Ese vídeo es privado o pide iniciar sesión.' : /404|not found|does not exist/i.test(err) ? 'No encuentro ese vídeo: ¿el enlace está bien?' : 'No se pudo descargar' + (e ? ': ' + e.replace(/^ERROR:\s*/, '').slice(0, 160) : '.');
+      job.error = job.why ? 'La descarga ' + job.why + ' (¿es un directo entero? Pega el enlace de un clip).' : job.long || /does not pass filter/i.test(err) ? `Ese vídeo dura más de ${DL_MAX_MIN} minutos. Pega el enlace de un clip o sube el vídeo desde tu ordenador.` : /File is larger|max-filesize/i.test(err) ? 'El vídeo es demasiado grande.' : /Unsupported URL|is not a valid URL/i.test(err) ? 'Ese enlace no es de un vídeo que pueda abrir.' : /private|login|sign in|cookies/i.test(err) ? 'Ese vídeo es privado o pide iniciar sesión.' : /404|not found|does not exist/i.test(err) ? 'No encuentro ese vídeo: ¿el enlace está bien?' : 'No se pudo descargar' + (e ? ': ' + e.replace(/^ERROR:\s*/, '').slice(0, 160) : '.');
       console.warn('descarga fallida', job.url, err.slice(-500));
     }
     next();
@@ -165,6 +192,15 @@ setInterval(() => { const now = Date.now(); for (const [id, j] of jobs) if (now 
 // yt-dlp al día (las webs cambian a menudo)
 if (!process.env.YTDLP) { const u = spawn('python3', ['-m', 'pip', 'install', '-q', '-U', '--break-system-packages', 'yt-dlp'], { stdio: 'ignore' }); u.on('error', () => {}); }
 
+// lo que el dueño tiene que arreglar en Railway: sale arriba del todo en /panel
+function avisos() {
+  const a = [];
+  if (K.sinVolumen) a.push({ nivel: 'grave', titulo: 'Los datos no están en un volumen: se borrarán en la próxima actualización', texto: 'Los clippers, sus contraseñas y sus clips se están guardando en «' + K.DATA + '», que Railway vacía cada vez que la web se actualiza. En Railway: el servicio → Settings → Volumes → «Add Volume», montado en /data. Después vuelve a entrar aquí: este aviso tiene que desaparecer.' });
+  if (!KEY) a.push({ nivel: 'grave', titulo: 'Falta GEMINI_KEY', texto: 'Sin esa variable la IA no funciona: ni formato, ni título, ni recorte.' });
+  if (!EL_KEY) a.push({ nivel: 'aviso', titulo: 'Falta ELEVENLABS_KEY', texto: 'Sin ella los subtítulos se hacen en el navegador de cada clipper: tiene que descargar un programa grande la primera vez y en el móvil no va bien.' });
+  if (!process.env.CORTEX_APP_TOKEN) a.push({ nivel: 'aviso', titulo: 'CORTEX_APP_TOKEN sin poner', texto: 'Las actualizaciones de la app de escritorio usan la clave de serie, que está escrita en el código. Si la cambias aquí, hay que cambiarla también en la app.' });
+  return a;
+}
 const json = (res, code, obj) => { const b = JSON.stringify(obj); res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }); res.end(b); };
 // la dirección de quien entra: en Railway la pone su propia entrada (X-Real-IP); si no está, la ÚLTIMA de la lista (la primera la puede inventar cualquiera)
 // (solo se hace caso a esas cabeceras si la petición llega a través de un proxy de la red interna; si no, cualquiera podría inventarlas)
@@ -186,24 +222,22 @@ http.createServer(async (req, res) => {
     // ---------- entrar / salir ----------
     if (req.method === 'POST' && url.pathname === '/entrar') {
       const ip = ipOf(req); if (tooMany(ip)) return html(res, 429, USER_LOGIN('Demasiados intentos. Espera unos minutos.'));
-      const u = K.findByPass(formPass(await readBody(req, 2000)));
-      if (!u) { failed(ip); return html(res, 401, USER_LOGIN('Esa contraseña no es correcta.')); }
+      attempt(ip);
+      const u = await K.findByPass(formPass(await readBody(req, 2000)));
+      if (!u) return html(res, 401, USER_LOGIN('Esa contraseña no es correcta.'));
+      forgive(ip);
       return go(res, '/', { 'Set-Cookie': K.cookieHeader(req, 'cx', K.makeCookie('u', u.name, 60, u.ver), 60) });
     }
     if (url.pathname === '/salir') return go(res, '/', { 'Set-Cookie': K.cookieHeader(req, 'cx', '', 0) });
     if (req.method === 'GET' && url.pathname === '/api/yo') { const u = K.sessionUser(req); return json(res, u ? 200 : 401, { name: u ? u.name : '' }); }
     // ---------- panel ----------
     if (req.method === 'POST' && url.pathname === '/panel/entrar') {
+      if (!K.adminSet(ADMIN)) return html(res, 503, ADMIN_LOGIN());
       const ip = ipOf(req); if (tooMany(ip)) return html(res, 429, ADMIN_LOGIN('Demasiados intentos. Espera unos minutos.'));
+      attempt(ip);
       const p = formPass(await readBody(req, 2000));
-      if (!K.adminOk(p, ADMIN)) { failed(ip); return html(res, 401, ADMIN_LOGIN('Contraseña incorrecta.')); }
-      return go(res, '/panel', { 'Set-Cookie': K.cookieHeader(req, 'cxa', K.makeCookie('a', 'admin', 14, K.adminVer(ADMIN)), 14) });
-    }
-    if (req.method === 'POST' && url.pathname === '/panel/crear') {
-      if (K.adminSet(ADMIN)) return go(res, '/panel');
-      const p = formPass(await readBody(req, 2000)).trim();
-      if (p.length < 6) return html(res, 400, ADMIN_LOGIN('Pon al menos 6 caracteres.'));
-      K.adminCreate(p);
+      if (!K.adminOk(p, ADMIN)) return html(res, 401, ADMIN_LOGIN('Contraseña incorrecta.'));
+      forgive(ip);
       return go(res, '/panel', { 'Set-Cookie': K.cookieHeader(req, 'cxa', K.makeCookie('a', 'admin', 14, K.adminVer(ADMIN)), 14) });
     }
     if (url.pathname === '/panel/salir') return go(res, '/panel', { 'Set-Cookie': K.cookieHeader(req, 'cxa', '', 0) });
@@ -212,7 +246,7 @@ http.createServer(async (req, res) => {
       if (!K.isAdmin(req, ADMIN)) return json(res, 401, { error: 'Entra en el panel.' });
       if (req.method !== 'GET' && !sameSite(req)) return json(res, 403, { error: 'origen no permitido' });
       const p = url.pathname.slice(11);
-      if (req.method === 'GET' && p === 'resumen') { rollDay(); return json(res, 200, { users: K.stats(), hoy: total, ia_mb_hoy: Math.round(mbIaAll), voz_min_hoy: Math.round(minVozAll), limites: { ia_mb_persona: IA_MB_PER, ia_mb_total: IA_MB_TOTAL, voz_min_persona: VOZ_MIN_PER, voz_min_total: VOZ_MIN_TOTAL } }); }
+      if (req.method === 'GET' && p === 'resumen') { rollDay(); return json(res, 200, { users: K.stats(), sin_volumen: K.sinVolumen, avisos: avisos(), hoy: total, ia_mb_hoy: Math.round(mbIaAll), voz_min_hoy: Math.round(minVozAll), limites: { ia_mb_persona: IA_MB_PER, ia_mb_total: IA_MB_TOTAL, voz_min_persona: VOZ_MIN_PER, voz_min_total: VOZ_MIN_TOTAL } }); }
       // probar la IA desde el panel: dice si la clave funciona y, si no, por qué
       if (req.method === 'GET' && p === 'ia') {
         if (!KEY) return json(res, 200, { ok: false, msg: 'Falta la variable GEMINI_KEY en Railway.' });
@@ -233,8 +267,8 @@ http.createServer(async (req, res) => {
       let sm = p.match(/^sugerencia\/([\w-]{6,30})\.jpg$/);
       if (req.method === 'GET' && sm) { const f = K.suggestionImg(sm[1]); if (!fs.existsSync(f)) return json(res, 404, { error: 'no está' }); res.writeHead(200, { 'Content-Type': 'image/jpeg', 'Cache-Control': 'private, max-age=86400' }); return fs.createReadStream(f).pipe(res); }
       if (req.method === 'GET' && p === 'proyectos') return json(res, 200, { proyectos: K.projects(url.searchParams.get('user') || '') });
-      if (req.method === 'POST' && p === 'clippers') { let b; try { b = JSON.parse(await readBody(req, 4000)); } catch { return json(res, 400, { error: 'petición no válida' }); } const e = K.addUser(b.name, b.pass); return json(res, e ? 400 : 200, e ? { error: e } : { ok: true }); }
-      if (req.method === 'POST' && p === 'contrasena') { let b; try { b = JSON.parse(await readBody(req, 4000)); } catch { return json(res, 400, { error: 'petición no válida' }); } const e = K.setPass(b.name, b.pass); return json(res, e ? 400 : 200, e ? { error: e } : { ok: true }); }
+      if (req.method === 'POST' && p === 'clippers') { let b; try { b = JSON.parse(await readBody(req, 4000)); } catch { return json(res, 400, { error: 'petición no válida' }); } const e = await K.addUser(b.name, b.pass); return json(res, e ? 400 : 200, e ? { error: e } : { ok: true }); }
+      if (req.method === 'POST' && p === 'contrasena') { let b; try { b = JSON.parse(await readBody(req, 4000)); } catch { return json(res, 400, { error: 'petición no válida' }); } const e = await K.setPass(b.name, b.pass); return json(res, e ? 400 : 200, e ? { error: e } : { ok: true }); }
       if (req.method === 'POST' && p === 'quitar') { let b; try { b = JSON.parse(await readBody(req, 4000)); } catch { return json(res, 400, { error: 'petición no válida' }); } K.removeUser(b.name); return json(res, 200, { ok: true }); }
       let fm = p.match(/^archivo\/([\w-]{6,30})\.(mp4|jpg)$/);
       if (req.method === 'GET' && fm) {
@@ -263,7 +297,7 @@ http.createServer(async (req, res) => {
     }
     // ---------- a partir de aquí, solo con sesión de clipper ----------
     const me = K.sessionUser(req);
-    if (!me) { if (req.method === 'GET' && (url.pathname === '/' || url.pathname === '/index.html')) return html(res, 200, USER_LOGIN()); if (url.pathname.startsWith('/api/')) return json(res, 401, { error: { message: 'Tu sesión ha caducado: vuelve a entrar.' } }); }
+    if (!me) { if (req.method === 'GET' && (url.pathname === '/' || url.pathname === '/index.html')) return html(res, 200, USER_LOGIN()); if (url.pathname.startsWith('/api/')) return json(res, 401, { error: { message: 'Tu sesión ha caducado: vuelve a entrar.', cortex: 'sesion' } }); }
     if ((req.method === 'GET' || req.method === 'HEAD') && (url.pathname === '/' || url.pathname === '/index.html')) {
       // si el navegador ya tiene esta misma versión, no se vuelve a mandar (antes eran ~800 KB en cada visita)
       const head = { 'Cache-Control': 'private, no-cache', ETag: pageTag, Vary: 'Accept-Encoding, Cookie', ...SAFE, ...hsts(req) };
@@ -274,23 +308,22 @@ http.createServer(async (req, res) => {
     }
     const m = url.pathname.match(/^\/api\/gemini\/([\w.-]{3,60})$/);
     if (req.method === 'POST' && m) {
-      if (!KEY) return json(res, 503, { error: { message: 'La IA no está configurada en el servidor (falta GEMINI_KEY).' } });
+      if (!KEY) return json(res, 503, NO_DISP('La IA no está disponible ahora mismo.'));
       // un modelo caro se contesta como «no existe»: la página pasa sola al siguiente de su lista
       if (!MODEL_OK(m[1])) return json(res, 404, { error: { code: 404, status: 'NOT_FOUND', message: 'models/' + m[1] + ' is not available here' } });
       if (!sameSite(req)) return json(res, 403, { error: { message: 'origen no permitido' } });
-      const why = iaBytesLeft(me.name) || quota(me.name); if (why) return json(res, 429, { error: { message: why } });
+      const why = iaBytesLeft(me.name) || quotaLeft(me.name); if (why) return json(res, 429, LIMITE(why));
       const chunks = []; let size = 0;
       for await (const c of req) { size += c.length; if (size > MAX_BODY) { iaErr(m[1], 'petición demasiado grande (' + Math.round(size / 1048576) + ' MB)'); return json(res, 413, { error: { message: 'El clip es demasiado grande para la IA.' } }); } chunks.push(c); }
-      const body = Buffer.concat(chunks);
-      try { const j = JSON.parse(body.toString('utf8')); if (!j || !Array.isArray(j.contents)) throw 0; } catch { return json(res, 400, { error: { message: 'petición no válida' } }); }
-      iaBytes(me.name, body.length);
+      let body; try { const j = cleanGemini(JSON.parse(Buffer.concat(chunks).toString('utf8'))); if (!j) throw 0; body = Buffer.from(JSON.stringify(j)); } catch { return json(res, 400, { error: { message: 'petición no válida' } }); }
       let r;
-      try { r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${m[1]}:generateContent`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': KEY }, body, signal: AbortSignal.timeout(180000) }); }
+      try { r = await fetch(`${GEM_BASE}/v1beta/models/${m[1]}:generateContent`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': KEY }, body, signal: AbortSignal.timeout(180000) }); }
       catch (e) { iaErr(m[1], 'sin respuesta: ' + (e.message || e)); return json(res, 502, { error: { message: 'No se pudo hablar con la IA. Inténtalo otra vez.' } }); }
       let txt = await r.text();
-      if (!r.ok) iaErr(m[1], r.status + ' ' + txt);
+      if (r.ok) { quotaAdd(me.name); iaBytes(me.name, body.length); }   // solo cuenta lo que la IA ha contestado bien
+      else iaErr(m[1], r.status + ' ' + txt);
       // un fallo de la clave del servidor no es cosa de quien usa la web: no se le enseña como «clave incorrecta»
-      if (r.status === 401 || r.status === 403 || (r.status === 400 && /api key/i.test(txt))) { console.error('GEMINI_KEY rechazada:', txt.slice(0, 200)); return json(res, 503, { error: { message: 'La IA no está disponible ahora mismo.' } }); }
+      if (r.status === 401 || r.status === 403 || (r.status === 400 && /api key/i.test(txt))) { console.error('GEMINI_KEY rechazada:', txt.slice(0, 200)); return json(res, 503, NO_DISP('La IA no está disponible ahora mismo.')); }
       res.writeHead(r.status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
       return res.end(txt);
     }
@@ -298,12 +331,12 @@ http.createServer(async (req, res) => {
     if (req.method === 'POST' && url.pathname === '/api/voz') {
       if (!EL_KEY) return json(res, 503, { error: { message: 'Los subtítulos en la nube no están configurados (falta ELEVENLABS_KEY).' } });
       if (!sameSite(req)) return json(res, 403, { error: { message: 'origen no permitido' } });
-      const why = quota(me.name); if (why) return json(res, 429, { error: { message: why } });
+      const why = quotaLeft(me.name); if (why) return json(res, 429, LIMITE(why));
       const chunks = []; let size = 0;
       for await (const c of req) { size += c.length; if (size > 60 * 1024 * 1024) return json(res, 413, { error: { message: 'El audio es demasiado largo.' } }); chunks.push(c); }
       const audio = Buffer.concat(chunks), mins = vozMinutes(audio);
-      const whyV = vozLeft(me.name, mins); if (whyV) return json(res, 429, { error: { message: whyV } });
-      let charged = false; const charge = () => { if (charged) return; charged = true; minVoz.set(me.name, (minVoz.get(me.name) || 0) + mins); minVozAll += mins; };
+      const whyV = vozLeft(me.name, mins); if (whyV) return json(res, 429, LIMITE(whyV));
+      let charged = false; const charge = () => { if (charged) return; charged = true; quotaAdd(me.name); minVoz.set(me.name, (minVoz.get(me.name) || 0) + mins); minVozAll += mins; };
       const lc = String(req.headers['x-lang'] || '').replace(/[^a-z]/g, '').slice(0, 3);
       let last = '';
       for (const model of ['scribe_v3', 'scribe_v2', 'scribe_v1']) {
@@ -327,6 +360,7 @@ http.createServer(async (req, res) => {
       const id = Math.random().toString(36).slice(2, 12) + Date.now().toString(36);
       const num = v => (v == null || v === '' || !isFinite(+v)) ? null : Math.max(0, +v);
       const job = { id, url: link, from: num(q.from), to: num(q.to), status: 'queued', p: 0, at: Date.now(), ip: me.name };
+      if (job.from != null && job.to != null && job.to - job.from > DL_MAX_MIN * 60) return json(res, 400, { error: `Ese trozo dura más de ${DL_MAX_MIN} minutos.` });
       jobs.set(id, job); queue.push(job); next();
       return json(res, 200, { id });
     }
@@ -334,6 +368,12 @@ http.createServer(async (req, res) => {
     if (req.method === 'POST' && url.pathname === '/api/registro') {
       if (!sameSite(req)) return json(res, 403, { error: 'origen no permitido' });
       let b; try { b = JSON.parse(await readBody(req, 600000)); } catch { return json(res, 400, { error: 'petición no válida' }); }
+      if (!b || typeof b !== 'object') return json(res, 400, { error: 'petición no válida' });
+      // tope por persona y día: fichas nuevas (cada una guarda una miniatura) y avisos de «cómo va»
+      rollDay();
+      const nueva = !(b.tipo === 'estado' && K.openOf(me, b.proyecto)), cnt = nueva ? regN : regEst, n = cnt.get(me.name) || 0;
+      if (n >= (nueva ? REG_PER : REG_EST_PER)) return json(res, 429, { error: 'Has llegado al límite de clips de hoy.' });
+      cnt.set(me.name, n + 1);
       const c = K.addClip(me, b); return json(res, 200, { id: c.id });
     }
     if (req.method === 'POST' && url.pathname === '/api/sugerencia') {
@@ -345,9 +385,14 @@ http.createServer(async (req, res) => {
     if (req.method === 'PUT' && um) {
       if (!sameSite(req)) return json(res, 403, { error: 'origen no permitido' });
       const c = K.clipOf(um[1]); if (!c || c.user !== me.name || c.video) return json(res, 404, { error: 'no existe' });
+      // tope de megas por persona y día (para que uno solo no llene el disco y se borren los vídeos de los demás)
+      rollDay();
+      const left = UP_MB_PER * 1048576 - (upMb.get(me.name) || 0) * 1048576, decl = +req.headers['content-length'] || 0;
+      if (left <= 0 || decl > left) { req.resume(); return json(res, 429, { error: 'Has llegado al límite de vídeo subido de hoy.' }); }
       const f = K.videoPath(c.id), tmp = f + '.part', out = fs.createWriteStream(tmp); let n = 0, bad = false;
-      for await (const ch of req) { n += ch.length; if (n > 500 * 1024 * 1024) { bad = true; break; } if (!out.write(ch)) await new Promise(r => out.once('drain', r)); }
+      for await (const ch of req) { n += ch.length; if (n > 500 * 1024 * 1024 || n > left) { bad = true; break; } if (!out.write(ch)) await new Promise(r => out.once('drain', r)); }
       await new Promise(r => out.end(r));
+      upMb.set(me.name, (upMb.get(me.name) || 0) + n / 1048576);
       if (bad || n < 1000) { fs.rm(tmp, () => {}); return json(res, 413, { error: 'vídeo no válido' }); }
       fs.renameSync(tmp, f); K.videoDone(c, n); return json(res, 200, { ok: true });
     }

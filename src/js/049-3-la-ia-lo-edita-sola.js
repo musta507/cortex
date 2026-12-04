@@ -21,6 +21,9 @@ function busyStep(id, st, note) {
 const fmtMs = ms => ms >= 60000 ? Math.floor(ms / 60000) + ' min ' + Math.round(ms % 60000 / 1000) + ' s' : (ms / 1000).toFixed(ms < 10000 ? 1 : 0) + ' s';
 // desglose de en qué se fue el tiempo al editar el clip
 function showTiming(total) {
+@@solo-web
+  return;   // el desglose de tiempos es para afinar Cortex en el PC: en la web no se enseña (tapaba medio panel en el móvil)
+@@fin
   const st = ezSteps.filter(s => s.tm && s.tm.all > 50);
   if (!st.length || total < 1000) return;
   let box = $('tmBox'); if (!box) { box = document.createElement('div'); box.id = 'tmBox'; document.body.append(box); }
@@ -32,7 +35,7 @@ function showTiming(total) {
   for (const s of st) {
     const tr = document.createElement('tr'), g = Math.max(0, s.tm.gem), parts = [];
     if (s.tm.wh > 300) parts.push('Whisper ' + fmtMs(s.tm.wh));
-    if (g > 300) parts.push('Gemini ' + fmtMs(g));
+    if (g > 300) parts.push('IA ' + fmtMs(g));
     if (s.tm.wait > 300) parts.push('esperando límite ' + fmtMs(s.tm.wait));
     const rest = s.tm.all - s.tm.wh - g - s.tm.wait; if (rest > 300) parts.push('tu PC ' + fmtMs(rest));
     tr.innerHTML = `<td></td><td class="n"></td><td class="n"></td><td class="d"></td>`;
@@ -40,7 +43,7 @@ function showTiming(total) {
     const bar = document.createElement('i'); bar.style.width = Math.round(s.tm.all / total * 100) + '%'; tr.children[0].append(bar);
     tb.append(tr);
   }
-  box.querySelector('.tm-k').textContent = `En total: Gemini pensando ${pc(sum.gem)} · esperando el límite de Gemini ${pc(sum.wait)} · Whisper en tu PC ${pc(sum.wh)} · resto (vídeo, caras, preparar) ${pc(local)}`;
+  box.querySelector('.tm-k').textContent = `En total: la IA pensando ${pc(sum.gem)} · esperando el límite de la IA ${pc(sum.wait)} · Whisper en tu PC ${pc(sum.wh)} · resto (vídeo, caras, preparar) ${pc(local)}`;
   box.querySelector('button').onclick = () => box.remove();
   console.table(st.map(s => ({ paso: s.t, segundos: +(s.tm.all / 1000).toFixed(1), gemini: +((s.tm.gem) / 1000).toFixed(1), espera_limite: +(s.tm.wait / 1000).toFixed(1), whisper: +(s.tm.wh / 1000).toFixed(1) })));
 }
@@ -308,7 +311,7 @@ async function ezCensor(quiet, onMsg) {
       const heard = [];
       if (getGemKey()) {
         try {
-          say('Escuchando el audio…'); if (own) busyMsg('Gemini está escuchando el clip…');
+          say('Escuchando el audio…'); if (own) busyMsg('La IA está escuchando el clip…');
           const { a: au, a0 } = await clipAudio16k(240);
           for (const g of await geminiAudioRisk(au, a0, A, extra, m => { say(m); if (own) busyMsg(m); })) {
             const gw = normWord(g.w), mid = (g.s + g.e) / 2;
@@ -324,7 +327,7 @@ async function ezCensor(quiet, onMsg) {
       cands = [...cands, ...heard.filter(g => !cands.some(x => x.s <= g.e && x.e >= g.s))];
     } else if (getGemKey()) {
       // sin Whisper: que Gemini escuche el audio y diga dónde están
-      say('Escuchando el audio…'); if (own) busyMsg('Gemini está escuchando el clip…');
+      say('Escuchando el audio…'); if (own) busyMsg('La IA está escuchando el clip…');
       const { a: au, a0 } = await clipAudio16k(240);
       cands = (await geminiAudioRisk(au, a0, A, extra, m => { say(m); if (own) busyMsg(m); })).filter(m => m.e > a && m.s < b);
     } else {
@@ -353,7 +356,7 @@ async function ezCensor(quiet, onMsg) {
     return on.length;
   } catch (e) {
     console.warn('Censura', e); flagsBusy(null);
-    if (!quiet) toast('No se pudo revisar: ' + (e.message === 'QUOTA' ? 'límite de Gemini' : e.message));
+    if (!quiet) toast('No se pudo revisar: ' + (e.message === 'QUOTA' ? 'límite de la IA' : e.message));
     return -1;
   } finally { if (own) busy(false); }
 }

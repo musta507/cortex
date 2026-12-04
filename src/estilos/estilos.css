@@ -353,7 +353,7 @@ header{margin:0;padding:8px 14px;border-bottom:1px solid var(--line);align-items
 .keys-grid{display:grid;grid-template-columns:auto 1fr;gap:6px 16px;font-size:13px}
 .keys-grid kbd{font:600 12px var(--f-mono);background:var(--bg);border:1px solid var(--line);border-radius:5px;padding:2px 7px;white-space:nowrap}
 .keys-grid .kk{display:flex;gap:4px;flex-wrap:wrap}
-.keys-grid h4{grid-column:1/-1;margin:8px 0 0;font-size:11px;letter-spacing:.8px;text-transform:uppercase;color:var(--muted)}
+.keys-grid h4{grid-column:1/-1;margin:8px 0 0;font-size:12.5px;color:var(--muted)}
 .toast{position:fixed;left:50%;bottom:300px;transform:translateX(-50%);background:#000c;color:#fff;padding:8px 14px;border-radius:8px;font-size:13px;font-weight:600;z-index:90;pointer-events:none}
 .txtlist{display:grid;gap:6px}
 .txtlist button{text-align:left;font-weight:500;font-size:13px;padding:8px 10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -729,7 +729,7 @@ body.easy #resetPos,body.easy header .tag,body.easy #quality,body.easy #fps,body
 .ez-steps li.fail i{color:#ff8a8a}
 .ez-steps li em{font-style:normal;color:var(--accent);margin-left:auto;padding-left:10px}
 .ctxm{position:fixed;z-index:80;min-width:230px;max-width:300px;padding:6px;border-radius:12px;background:#1f1f24;border:1px solid #34343b;box-shadow:0 18px 50px rgba(0,0,0,.6);display:grid;gap:1px}
-.ctxm .ch{padding:6px 10px 4px;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
+.ctxm .ch{padding:6px 10px 4px;font-size:12px;font-weight:700;color:var(--muted)}
 .ctxm button{display:flex;align-items:center;gap:10px;width:100%;padding:7px 10px;border:0;border-radius:7px;background:transparent;color:var(--fg);font-size:13px;text-align:left}
 .ctxm button:hover,.ctxm button:focus-visible{background:#2d2d34;outline:none}
 .ctxm button[disabled]{opacity:.4;pointer-events:none}
@@ -1002,7 +1002,7 @@ input[type=range],.check input{accent-color:var(--blue)}
 .hbento{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px}
 .hbento>*{border-radius:22px;padding:20px;background:var(--glass);border:1px solid var(--gline);backdrop-filter:blur(18px);display:flex;flex-direction:column;gap:8px;min-width:0}
 .hbento .hero{grid-column:span 2;grid-row:span 2;padding:28px;justify-content:space-between;background:linear-gradient(150deg,rgba(59,110,246,.14),rgba(255,255,255,.025) 55%);border-color:rgba(255,255,255,.10)}
-.hbento .hero .k{font-size:12px;font-weight:600;letter-spacing:1.5px;color:var(--muted)}
+.hbento .hero .k{font-size:13px;font-weight:600;color:var(--muted)}
 .hbento .hero h2{margin:8px 0 0;font:700 44px/1.03 var(--f-display);letter-spacing:-1.4px}
 .hbento .hero h2 span{background:linear-gradient(90deg,#fff 40%,#9DBBFF);-webkit-background-clip:text;background-clip:text;color:transparent}
 .hbento .hin{display:flex;gap:8px;padding:7px;border-radius:14px;background:rgba(8,8,10,.6);border:1px solid rgba(255,255,255,.12)}
@@ -1310,7 +1310,7 @@ body.se-rzing{cursor:ew-resize;user-select:none}
 .ttc-bgs button{width:auto;padding:4px 10px;font-size:12px;border-radius:99px!important}.ttc-bgs button.on{background:#fff!important;color:#111!important}
 .ttc-c{overflow:auto;padding:16px 18px;display:grid;gap:14px;align-content:start}
 .ttc-f{display:grid;gap:6px;font-size:12px;font-weight:700;color:#A1A1AA}
-.ttc-s{display:grid;gap:8px;padding-top:12px;border-top:1px solid #26262C}.ttc-s>span{font-size:12px;font-weight:800;color:#A1A1AA;text-transform:uppercase;letter-spacing:.6px}
+.ttc-s{display:grid;gap:8px;padding-top:12px;border-top:1px solid #26262C}.ttc-s>span{font-size:13px;font-weight:700;color:#A1A1AA}
 .ttc-fonts{display:grid;grid-template-columns:repeat(auto-fill,minmax(84px,1fr));gap:6px}
 .ttc-fonts button{display:grid;gap:2px;justify-items:center;padding:8px 4px!important;border-radius:10px!important;transition:transform .15s var(--ease),border-color .15s}
 .ttc-fonts button i{font-style:normal;font-size:24px;line-height:1.1;color:#fff}.ttc-fonts button span{font-size:10px;color:#A1A1AA;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
@@ -1335,6 +1335,7 @@ body.se-rzing{cursor:ew-resize;user-select:none}
 .se-hl .chip:hover,#ttcChips .chip:hover{background:rgba(255,255,255,.1)!important;color:#fff!important}
 .se-hl .chip.on,#ttcChips .chip.on{background:#ef4444!important;border-color:#ef4444!important;color:#fff!important}
 .se-cc{display:flex!important;align-items:center;justify-content:center;gap:8px;width:100%;padding:10px!important;border-radius:12px!important;font-size:13.5px!important;background:rgba(255,255,255,.03)!important;border:1px dashed rgba(255,255,255,.18)!important;color:#D4D4D8!important}
+.se-cc[hidden]{display:none!important}
 .se-cc:hover{border-style:solid!important;color:#fff!important;background:rgba(255,255,255,.07)!important}
 .se-cc svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .sug{width:min(620px,100%)}
@@ -1365,7 +1366,7 @@ body.se-rzing{cursor:ew-resize;user-select:none}
 .pub-hero{position:relative;border-radius:22px;padding:34px;background:linear-gradient(150deg,rgba(59,110,246,.14),rgba(255,255,255,.025) 55%);border:1px solid rgba(255,255,255,.10);display:grid;gap:12px;justify-items:start}
 .pub-hero h3{margin:0;font:700 40px/1.05 var(--f-display);letter-spacing:-1.2px;max-width:760px}
 .pub-hero p{margin:0;color:var(--muted);font-size:16px;line-height:1.55;max-width:720px}
-.pub-badge{font-size:11px;font-weight:600;letter-spacing:1px;text-transform:uppercase;color:#93B4FF;border:1px solid rgba(96,140,255,.45);background:rgba(96,140,255,.08);border-radius:99px;padding:4px 10px}
+.pub-badge{font-size:12px;font-weight:600;color:#93B4FF;border:1px solid rgba(96,140,255,.45);background:rgba(96,140,255,.08);border-radius:99px;padding:4px 10px}
 .pub-bar{display:flex;gap:8px;align-items:center;width:min(680px,100%);padding:7px;border-radius:14px;background:rgba(8,8,10,.6);border:1px solid rgba(255,255,255,.12)}
 .pub-bar span{flex:1;padding:0 10px;color:#8E8E96;font-size:14px}
 .pub-bar button,.pub-alerts button{opacity:.55}
@@ -1393,7 +1394,7 @@ body.se-rzing{cursor:ew-resize;user-select:none}
 .pub-grid2{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:14px}
 .pub-rules{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
 .pub-soon{display:flex;gap:12px;align-items:center;flex-wrap:wrap;padding:16px 18px;border-radius:16px;border:1px dashed rgba(96,140,255,.45);background:rgba(96,140,255,.06);color:#D4D4D8;font-size:14px}
-.pub-soon span{font-size:11px;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:#93B4FF}
+.pub-soon span{font-size:12px;font-weight:700;color:#93B4FF}
 .pub-soon a{color:#fff}
 .pub-plat select{width:auto;padding:9px 30px 9px 12px;font-size:14px;font-weight:600;opacity:1;color:#fff}
 .pub-bar>span{display:flex;align-items:center;gap:8px}
@@ -1856,4 +1857,64 @@ body.on-home .wrap>header,body.on-home #revPanel,body.on-home #rail,body.on-home
 .rep-mode label:has(input:checked){border-color:#fff;background:rgba(255,255,255,.05)}
 .rep-mode input{margin-top:3px;flex:none;width:auto}.rep-mode span{display:grid;gap:3px}.rep-mode b{font-size:14px}.rep-mode small{font-size:12.5px;color:#A1A1AA}
 @media (max-width:640px){.rep-mode{grid-template-columns:1fr}}
+/* ===== lanzamiento de la web: menú del móvil, avisos y arreglos de pantalla estrecha ===== */
+/* menú del móvil (≤860 px): arriba una barra con la marca, «Nuevo clip» y el botón del menú; al pulsarlo se despliega el menú entero.
+   (antes el menú quedaba debajo del contenido y solo se veían dos botones: no se llegaba a Plantillas, Ajustes ni «Salir») */
+.hnav .hmenu{display:none}
+@media (max-width:860px){
+  .home,.home.navmin{display:block;grid-template-columns:none}
+  .home .hnav,.home.navmin .hnav{position:sticky;top:0;z-index:20;height:auto;max-height:100vh;max-height:100dvh;margin:0;padding:10px 14px;border-radius:0 0 18px 18px;border-width:0 0 1px;flex-direction:row;flex-wrap:wrap;align-items:center;align-content:flex-start;gap:6px 8px;overflow:visible;background:rgba(10,10,13,.94)}
+  .home .hnav>*{display:none;order:3}
+  .home .hnav .hb,.home.navmin .hnav .hb{display:flex;order:0;flex:1 1 auto;min-width:0;padding:0;font-size:19px;gap:10px}
+  .home .hnav .hnew,.home.navmin .hnav .hnew{display:flex;order:1;width:auto;height:40px;margin:0;padding:0 14px}
+  .home .hnav .hnew span,.home.navmin .hnav .hnew span{display:inline}
+  .home .hnav .hmenu{display:grid;order:2;place-items:center;width:44px;height:40px;padding:0;border-radius:12px;flex:none}
+  .hnav .hmenu svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}
+  .hnav .hmenu svg+svg,.hnav.open .hmenu svg:first-child{display:none}
+  .hnav.open .hmenu svg+svg{display:block}
+  .home .hnav.open{overflow-y:auto;padding-bottom:14px}
+  .home .hnav.open>.hi,.home .hnav.open>.hsearch{display:flex;flex:0 0 100%;width:100%;height:auto;padding:11px 12px;justify-content:flex-start}
+  .home .hnav.open>.hsearch{margin-top:8px}
+  .home .hnav.open>.hi span,.home .hnav.open>.hsearch span{display:inline}
+  .home .hnav.open>.hi .hpro{display:inline}
+  .home .hnav.open>.hlbl{display:block;flex:0 0 100%;width:auto;height:auto;margin:0;padding:12px 12px 2px;background:none;font-size:11.5px}
+  .home .hnav.open>.hfoot{display:block;flex:0 0 100%;padding:12px 12px 2px;font-size:13px;border-top:1px solid rgba(255,255,255,.08);margin-top:8px}
+  .home .hnav.open>.hfoot a{text-decoration:underline;padding:6px 0;display:inline-block}
+  .home .hnav>.hmin,.home .hnav.open>.hmin,.home .hnav .hsearch kbd{display:none}
+  .home .hnav .hi::before{left:-14px}
+}
+/* avisos del panel del clip: el motivo cuando la IA falla, y el error de un enlace */
+#seS.se-warn{color:#FCD34D;font-weight:600}
+.ez-linkerr{margin:6px 2px 0;font-size:13px;line-height:1.4;color:#FCA5A5}
+/* sesión caducada (web) */
+.cx-sesion{position:fixed;left:50%;top:14px;transform:translateX(-50%);z-index:100000;display:flex;align-items:center;gap:12px;flex-wrap:wrap;max-width:min(560px,calc(100vw - 24px));padding:12px 14px;border-radius:14px;background:#1B1B20;border:1px solid rgba(252,211,77,.5);box-shadow:0 18px 50px rgba(0,0,0,.6);color:#F5F5F7;font-size:14px;line-height:1.4}
+.cx-sesion span{flex:1 1 220px}.cx-sesion button{width:auto;padding:9px 14px;flex:none}
+/* editor avanzado: por debajo de 900 px no cabe, así que no se ofrece (se explica en Ajustes) */
+.adv-no{display:none}
+@media (max-width:899px){
+  #modeBtn.to-adv,#seFull{display:none!important}
+  .set-adv .adv-si{display:none!important}.set-adv .adv-no{display:block}
+}
+/* pantallas táctiles: fuera los consejos de ratón y los atajos de teclado */
+@media (pointer:coarse){.se-tip,.solo-raton,.set-atajos{display:none!important}}
+/* tarjeta «Próximamente» del inicio: que la palabra quepa en dos columnas de móvil */
+.hbento .big.soon{font-size:24px;line-height:1.15}
+@media (max-width:520px){.hbento .big.soon{font-size:clamp(15px,4.6vw,22px)}.hbento section{min-width:0}}
+/* barra de herramientas de la línea de tiempo del panel: en el móvil no se sale por la derecha (se parte en dos filas y se guardan las de ratón y teclado) */
+@media (max-width:640px){
+  .cc-bar{flex-wrap:wrap;row-gap:2px;overflow:visible}
+  .cc-bar #tlBlade,.cc-bar #tlBlade+.cc-sep,.cc-bar #tlDup,.cc-bar #mtHelpB,.cc-bar #tlSnap{display:none!important}
+  .cc-bar .cc-time{margin:0 auto 0 0;padding-left:6px}
+  .cc-bar .cc-zoom input[type=range]{width:52px}
+}
+/* crear una plantilla de título en el móvil: la vista previa se quedaba en una rayita y el pie, apretado */
+@media (max-width:820px){
+  .ttc-b{display:block;overflow:auto}
+  .ttc-pv{overflow:visible;border-right:0;border-bottom:1px solid #26262C}
+  .ttc-stage{height:auto;aspect-ratio:16/10;max-height:36vh}
+  .ttc-c{overflow:visible}
+  .ttc-a{flex-wrap:wrap;gap:8px;padding:10px 14px}
+  .ttc-a .ttc-ck{flex:1 1 100%;margin:0}
+  .ttc-a button{flex:1 1 0}
+}
 </style>

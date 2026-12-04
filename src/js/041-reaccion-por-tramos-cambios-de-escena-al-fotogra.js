@@ -105,7 +105,13 @@ with exactly ${imgs.length} entries in the same order. Coordinates normalized to
 // llamada a Gemini que devuelve JSON (prueba los modelos del mejor al más común)
 var tmGem = 0, tmWait = 0, tmWhisper = 0;   // tiempo gastado (ms): llamadas a Gemini, esperas por su límite, Whisper en el PC
 async function geminiJSON(parts, temperature, opts = {}) {
-  const t0 = performance.now(); try { return await geminiJSON0(parts, temperature, opts); } finally { tmGem += performance.now() - t0; }
+  const t0 = performance.now();
+  try { const o = await geminiJSON0(parts, temperature, opts); if (iaFail && iaFail.kind !== 'limite' && iaFail.kind !== 'sesion') iaFail = null; return o; }
+  catch (e) {   // se apunta el motivo (para enseñarlo en el panel del clip)
+    iaFailSet(e.sesion ? 'sesion' : e.message === 'QUOTA' ? (e.daily ? 'limite' : 'error') : e.message === 'NET' ? 'red' : e.message === 'BADKEY' || e.message === 'NOKEY' ? 'clave' : e.final ? 'nodisponible' : 'error', e.message === 'QUOTA' && e.server ? e.detail : '');
+    throw e;
+  }
+  finally { tmGem += performance.now() - t0; }
 }
 async function geminiJSON0(parts, temperature, opts = {}) {
   const key = getGemKey(); if (!key) throw new Error('NOKEY');
@@ -127,6 +133,15 @@ async function geminiJSON0(parts, temperature, opts = {}) {
 @@fin
     catch (e) { throw new Error('NET'); }
     const j = await r.json().catch(() => ({}));
+@@solo-web
+    // respuestas del propio servidor de Cortex (no de Google): son definitivas, no sirve probar otro modelo ni esperar
+    if (CORTEX_PROXY && !r.ok) {
+      const cx = j.error && j.error.cortex, msg = (j.error && j.error.message) || '';
+      if (r.status === 401 || cx === 'sesion') { sesionCaducada(); const e = new Error('Tu sesión ha caducado: vuelve a entrar'); e.sesion = e.final = true; throw e; }
+      if (cx === 'limite') { const e = new Error('QUOTA'); e.detail = msg; e.daily = e.server = e.final = true; throw e; }
+      if (cx === 'nodisponible' || r.status === 403) { const e = new Error(cx ? msg : 'La IA no está disponible ahora mismo'); e.final = true; throw e; }   // (un 403 aquí es del servidor de Cortex, no una clave mala: en la web no hay clave)
+    }
+@@fin
     if (r.status === 404) { gemDead.add(m); if (!lastErr || lastErr.dead) { lastErr = new Error('modelo no disponible: ' + m); lastErr.dead = true; } continue; }
     if (!r.ok) {
       const msg = (j.error && j.error.message) || ('HTTP ' + r.status);
@@ -153,8 +168,8 @@ async function geminiJSON0(parts, temperature, opts = {}) {
     }
   }
   if (quota) { const e = new Error('QUOTA'); e.detail = quota.msg; e.delay = quota.delay; e.daily = quota.daily; throw e; }
-  if (lastErr && lastErr.dead) lastErr = new Error('Ninguno de los modelos de Gemini está disponible para tu clave (' + order.join(', ') + ')');
-  throw lastErr || new Error('Gemini no respondió');
+  if (lastErr && lastErr.dead) lastErr = new Error('Ninguno de los modelos de la IA está disponible (' + order.join(', ') + ')');
+  throw lastErr || new Error('La IA no respondió');
 }
 // modelos que no existen (o que el servidor no deja usar): se recuerdan 7 días para no volver a probarlos en cada petición
 const GEM_DEAD_KEY = 'cortex-gemDead';
@@ -186,14 +201,14 @@ function contentFor(kind, box, camRaw, r) {
 // qué hay en cada tramo del clip según Gemini (no toca nada: solo devuelve los encuadres). «quiet» = sin pantalla de espera
 async function geminiZonesCalc(quiet) {
   const say = quiet ? () => {} : (a, b, c) => aiov(a, b, c);
-  say('work', 'Analizando el clip con Gemini', 'Buscando cambios de escena…');
+  say('work', 'Analizando el clip con IA', 'Buscando cambios de escena…');
   let tv = null; const getTv = async () => tv || (tv = await openTv());
   const D = vid.duration;
-  const cuts = await findCuts(getTv, p => say('work', 'Analizando el clip con Gemini', `Buscando cambios de escena… ${Math.round(p * 100)}%`));
+  const cuts = await findCuts(getTv, p => say('work', 'Analizando el clip con IA', `Buscando cambios de escena… ${Math.round(p * 100)}%`));
   const [R0, R1] = srcRange();
   let parts = [R0, ...cuts, R1].map((t, i, a) => i < a.length - 1 ? { s: t, e: a[i + 1] } : null).filter(Boolean);
   // un fotograma de cada tramo para Gemini (si solo hay uno, dos fotogramas para ir sobre seguro)
-  say('work', 'Analizando el clip con Gemini', parts.length > 1 ? `${parts.length} tramos: la IA está mirando qué hay en cada uno…` : 'La IA está localizando la cámara y lo que está viendo el streamer…');
+  say('work', 'Analizando el clip con IA', parts.length > 1 ? `${parts.length} tramos: la IA está mirando qué hay en cada uno…` : 'La IA está localizando la cámara y lo que está viendo el streamer…');
   const shots = [], edgeFrames = [];
   // sin cambios de escena (lo más normal): valen dos de las fotos que ya se sacaron al estudiar el clip, sin abrir el vídeo otra vez
   const S = scanGet(), ready = parts.length === 1 && S && await S.framesP && !S.dead ? [S.frames[1], S.frames[4]] : null;
@@ -210,7 +225,7 @@ async function geminiZonesCalc(quiet) {
   if (tv) { tv.removeAttribute('src'); tv.load(); tv.remove(); }
   const res = await geminiAnalyze(shots.map(c => c.toDataURL('image/jpeg', 0.85).split(',')[1]));
   const per = parts.length === 1 ? [res.find(r => r && r.found) || res[0]] : parts.map((_, i) => res[i] || {});
-  say('work', 'Analizando el clip con Gemini', 'Ajustando los bordes al píxel…');
+  say('work', 'Analizando el clip con IA', 'Ajustando los bordes al píxel…');
   await sleep(20);
   // tramos con el mismo diseño se juntan
   const items = per.map((r, i) => ({ ...parts[i], r: r || {}, cam: r && r.found ? box2(r.webcam_box_2d) : null, face: box2(r && r.face_box_2d), cbox: box2(r && r.content_box_2d), kind: (r && r.content_type) || 'game', frames: edgeFrames[i] }));

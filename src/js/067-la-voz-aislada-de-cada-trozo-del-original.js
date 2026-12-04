@@ -637,6 +637,7 @@ async function rtext(dir, path) { try { return await (await fileAt(dir, path)).t
 const rjsonl = t => (t || '').split('\n').map(l => { try { return l.trim() ? JSON.parse(l) : null; } catch { return null; } }).filter(Boolean);
 async function writeGrabadorFiles() {
   const d = await getLiveDir(false); if (!d) return;
+  if (!$('grabPy').textContent.trim()) return;   // en la web el grabador no va dentro de la página
   const py = $('grabPy').textContent.replace(/^\n/, ''), ver = t => +((/GRABADOR_VERSION = (\d+)/.exec(t || '') || [])[1] || 0);
   const old = await rtext(d, 'cortex_grabador.py');
   if (!old || ver(old) <= ver(py)) await wfile(d, 'cortex_grabador.py', py);   // nunca se pone una versión más vieja encima

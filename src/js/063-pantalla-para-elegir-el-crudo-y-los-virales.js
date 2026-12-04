@@ -43,7 +43,7 @@ async function repLink(which) {
         if (which === 'raw') repRaw = r.file; else repVir.push(r.file);
         ok++; repRender();
         if (urls.length === 1) toast('Descargado: ' + (r.title || r.file.name));
-      } catch (e) { fail.push(urls[i]); if (e.auth) { toast(e.message); break; } if (urls.length === 1) toast('No se pudo descargar: ' + e.message); else console.warn('replicar', urls[i], e); }
+      } catch (e) { fail.push(urls[i]); if (e.auth) { toast(e.message); break; } if (urls.length === 1) toast(/^no se pudo descargar/i.test(e.message) ? e.message : 'No se pudo descargar: ' + e.message); else console.warn('replicar', urls[i], e); }
     }
     inp.value = fail.join(' ');
     if (urls.length > 1) toast(fail.length ? `Descargados ${ok} de ${urls.length}. Los que fallaron se quedan en el recuadro para reintentar.` : `Descargados los ${ok} clips`);

@@ -62,11 +62,11 @@ async function autoDetectCam(force) {
     else if (getGemKey()) {
       try {
         if (await geminiZones(st)) return;
-        aiov('work', 'Analizando el clip con IA', 'Gemini no la ha visto clara; probando la detección local…');
+        aiov('work', 'Analizando el clip con IA', 'La IA no la ha visto clara; probando la detección local…');
       } catch (e) {
-        const why = e.message === 'BADKEY' ? 'tu clave de Gemini no es válida' : e.message === 'QUOTA' ? 'has llegado al límite gratuito de Gemini por hoy' : e.message === 'NET' ? 'no hay conexión con Gemini' : 'Gemini dio un error';
+        const why = e.message === 'BADKEY' ? 'tu clave de Gemini no es válida' : e.message === 'QUOTA' ? (e.server ? 'has llegado al límite de hoy' : 'has llegado al límite gratuito de ' + NOM_IA + ' por hoy') : e.message === 'NET' ? 'no hay conexión con ' + NOM_IA : NOM_IA + ' dio un error';
         console.warn('Gemini:', e);
-        aiov('work', 'Analizando el clip con IA', `No se pudo usar Gemini (${why}). Probando la detección local…`);
+        aiov('work', 'Analizando el clip con IA', `No se pudo usar la IA (${why}). Probando la detección local…`);
         await sleep(1200);
       }
     }
@@ -276,20 +276,25 @@ function captionsFromWords(words, max) {
 }
 const mmssA = t => Math.floor(t / 60) + ':' + String(Math.floor(t % 60)).padStart(2, '0');
 
-/* Gemini con paciencia: si salta el límite gratuito, espera y lo vuelve a intentar */
-async function gemRetry(fn, onWait) {
+/* la IA con paciencia: si salta el límite por minuto o está saturada, espera y lo vuelve a intentar */
+async function gemRetry(fn, onWait0) {
   let wait = 30;
+  // el aviso de espera se ve también en el panel del clip (antes solo salía detrás, donde nadie lo veía)
+  const onWait = m => { try { onWait0(m); } finally { try { if (stQuick && stPend === 'quick') $('seS').textContent = '⏳ ' + m + ' Puedes exportar ya si no quieres esperar.'; } catch {} } };
+  // con el clip abierto en el panel hay un tope de espera: si no cabe, se deja de intentar y se dice
+  const fits = w => { if (iaWaitLeft == null) return true; if (w > iaWaitLeft) return false; iaWaitLeft -= w; return true; };
   for (let i = 0; ; i++) {
     try { return await fn(); }
     catch (e) {
+      if (e.final) throw e;                            // lo ha dicho el servidor de Cortex (límite del día, sesión caducada, IA apagada): esperar no sirve
       if (e.message === 'QUOTA' && e.daily) throw e;   // límite del día: esperar no sirve
       if (e.message === 'QUOTA' && i < 10) {
-        const w = Math.ceil(Math.max(e.delay || 0, wait)) + 2;
-        for (let s = w; s > 0; s--) { onWait(`Límite por minuto de Gemini: sigo en ${s} s… (intento ${i + 1})`); await sleep(1000); tmWait += 1000; if (agentJob && agentJob.cancel) throw new Error('CANCEL'); }
+        const w = Math.ceil(Math.max(e.delay || 0, wait)) + 2; if (!fits(w)) throw e;
+        for (let s = w; s > 0; s--) { onWait(`Límite por minuto de la IA: sigo en ${s} s… (intento ${i + 1})`); await sleep(1000); tmWait += 1000; if (agentJob && agentJob.cancel) throw new Error('CANCEL'); }
         wait = Math.min(120, Math.round(wait * 1.4)); continue;
       }
-      if ((e.message === 'NET' || /no válida|vacía|JSON/i.test(e.message)) && i < 3) { onWait('Reintentando…'); await sleep(3000); continue; }
-      if ((e.status >= 500 || /overload|unavailable|internal|deadline|try again|high demand/i.test(e.message)) && i < 6) { const w = 15 * (i + 1); for (let s = w; s > 0; s--) { onWait(`Gemini está saturado: reintento en ${s} s… (intento ${i + 1})`); await sleep(1000); if (agentJob && agentJob.cancel) throw new Error('CANCEL'); } continue; }
+      if ((e.message === 'NET' || /no válida|vacía|JSON/i.test(e.message)) && i < 3) { if (!fits(3)) throw e; onWait('Reintentando…'); await sleep(3000); continue; }
+      if ((e.status >= 500 || /overload|unavailable|internal|deadline|try again|high demand/i.test(e.message)) && i < 6) { const w = 15 * (i + 1); if (!fits(w)) throw e; for (let s = w; s > 0; s--) { onWait(`La IA está saturada: reintento en ${s} s… (intento ${i + 1})`); await sleep(1000); if (agentJob && agentJob.cancel) throw new Error('CANCEL'); } continue; }
       throw e;
     }
   }

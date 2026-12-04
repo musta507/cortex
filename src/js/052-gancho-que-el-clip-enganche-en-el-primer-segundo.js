@@ -83,7 +83,7 @@ Responde solo JSON: {"context": número negativo o null, "start": número o null
     return { changed: true, note };
   } catch (e) {
     console.warn('Gancho', e);
-    if (!quiet) toast('No se pudo buscar el gancho' + (e.message === 'QUOTA' ? ': límite de Gemini' : ''));
+    if (!quiet) toast('No se pudo buscar el gancho' + (e.message === 'QUOTA' ? ': límite de la IA' : ''));
     return null;
   } finally { if (own) busy(false); }
 }

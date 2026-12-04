@@ -32,7 +32,7 @@
       </select>
       <button class="primary" id="export" disabled><svg viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5M4 19h16"/></svg>Exportar vídeo <span id="fmt" hidden></span></button>
       <button id="ccBtn" title="Crea un proyecto de CapCut con este clip ya montado: cortes, encuadre, título, subtítulos, logo y música"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M8 9l3 3-3 3M13 15h3"/></svg>CapCut</button>
-      <button id="modeBtn" class="modebtn" hidden title="Abre el editor completo con todas las herramientas"><svg viewBox="0 0 24 24"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg>Editor avanzado</button>
+      <button id="modeBtn" class="modebtn" hidden title="Abre el editor avanzado, con todas las herramientas"><svg viewBox="0 0 24 24"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg>Editor avanzado</button>
     </div>
   </header>
 
@@ -101,7 +101,12 @@
             <label><input type="radio" name="repMode" value="0" id="repModeSolo"><span><b>Solo encontrar los trozos</b><small>Corta en el crudo lo que usa el viral y lo editas tú</small></span></label>
             <label><input type="radio" name="repMode" value="1" id="repModeAll"><span><b>Copiar también la edición</b><small>Formato, título, subtítulos y silencios como el viral</small></span></label>
           </div>
+@@solo-pc
           <p class="hint">También puedes arrastrar los archivos a cada recuadro. Los enlaces los descarga el Grabador Cortex de tu PC (tiene que estar abierto).</p>
+@@fin
+@@solo-web
+          <p class="hint">También puedes arrastrar los archivos a cada recuadro. Por enlace solo se descargan vídeos cortos: el directo o el vídeo largo súbelo desde tu ordenador.</p>
+@@fin
           <div class="ez-row ez-end"><button id="repBack">← Volver</button><span class="ez-gap"></span><button class="primary ez-cta" id="repGo" disabled>🧬 Buscar los trozos</button></div>
           <input type="file" id="repRawFile" accept="video/*" hidden><input type="file" id="repVirFile" accept="video/*" multiple hidden>
         </div>
@@ -161,7 +166,7 @@
       <aside class="ez-side" id="ezSide" aria-label="Réplica y variantes"></aside>
       <aside class="st-panel" id="stPanel" hidden aria-label="Estilo del texto"></aside>
       <div class="ez-foot" id="ezFoot">
-        <span class="hint">🖱️ <b>Clic derecho</b> sobre cualquier cosa para ver sus opciones · arrastra para mover · rueda para el tamaño · doble clic en un texto para cambiarlo</span>
+        <span class="hint solo-raton">🖱️ <b>Clic derecho</b> sobre cualquier cosa para ver sus opciones · arrastra para mover · rueda para el tamaño · doble clic en un texto para cambiarlo</span>
       </div>
       <div class="exportinfo">
         <div class="bar" id="eBarW" hidden><i id="eBar"></i></div>
@@ -306,10 +311,10 @@
               <div class="mc-host se-mc" id="seMc" hidden></div>
               <div class="se-l">Plantilla de título <span class="hint">(la que elijas queda por defecto)</span><select id="seTT" hidden></select><div class="se-tt" id="seTTG" role="listbox" aria-label="Plantillas de título"></div></div>
               <label class="toggle se-subt"><input type="checkbox" id="seSubsOn"><span></span>Subtítulos en este clip <em class="hint">(apágalo y los siguientes clips también saldrán sin subtítulos)</em></label>
-              <div class="se-l">Más<div class="se-more"><button type="button" id="seSubSt" title="Letra, tamaño, color, contorno y fondo de los subtítulos">💬 Estilo de subtítulos</button><button type="button" id="seTxtAdd" title="Añade un texto encima del vídeo">T Añadir texto</button><button type="button" id="seLogoT" title="Poner o cambiar el logo de este creador">🖼️ Logo</button><button type="button" id="seMoreM" title="Todas las opciones: lo mismo que el clic derecho en el vídeo">⋯ Más opciones</button></div><span class="hint">Clic derecho en el vídeo para ver todas las opciones de cada cosa.</span></div>
+              <div class="se-l">Más<div class="se-more"><button type="button" id="seSubSt" title="Letra, tamaño, color, contorno y fondo de los subtítulos">💬 Estilo de subtítulos</button><button type="button" id="seTxtAdd" title="Añade un texto encima del vídeo">T Añadir texto</button><button type="button" id="seLogoT" title="Poner o cambiar el logo de este creador">🖼️ Logo</button><button type="button" id="seMoreM" title="Todas las opciones: lo mismo que el clic derecho en el vídeo">⋯ Más opciones</button></div><span class="hint solo-raton">Clic derecho en el vídeo para ver todas las opciones de cada cosa.</span></div>
               <div hidden><span id="seTrimT"></span><button id="seAiTrim"></button><input type="range" id="seA" step="0.1"><input type="range" id="seB" step="0.1"></div>
               <label class="se-l se-q">Calidad del vídeo<select id="seQ" title="Las tres exportan igual de rápido, con el compresor más rápido de tu ordenador. Cambia cuánto pesa el archivo: a más calidad, más megas."><option value="fast">⚡ Rápida: buena calidad, pesa menos</option><option value="20000000">⚖️ Normal: más calidad, pesa más</option><option value="35000000">💎 Máxima: la mejor, la que más pesa</option></select></label>
-              <div class="se-btns"><button id="seFull" title="Abrir este clip en el editor completo"><svg viewBox="0 0 24 24"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg>Editor completo</button></div>
+              <div class="se-btns"><button id="seFull" title="Abrir este clip en el editor avanzado"><svg viewBox="0 0 24 24"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg>Editor avanzado</button></div>
               <button class="se-cc" id="seCC" title="Crea un proyecto de CapCut con este clip ya montado: cortes, encuadre, título, subtítulos, logo y música"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M8 9l3 3-3 3M13 15h3"/></svg>Abrir en CapCut</button>
               <details class="se-adv" id="seAdv"><summary>Otras opciones <span class="hint">palabras malas, girar, lo automático</span></summary>
               <div class="rev-flags se-flags" id="seFlags" aria-label="Palabras malas"></div>
@@ -463,6 +468,7 @@
 @@fin
           <div class="hsec" data-sec="reacciones" hidden><div id="rxHome"></div></div>
           <div class="hsec" data-sec="ajustes" hidden>
+@@solo-pc
             <div class="agent set-card" id="setKeys">
               <div class="agent-h"><strong>Claves de la IA</strong><span class="hint">Se guardan solo en este ordenador. Aquí se ponen una vez y valen para toda la app.</span></div>
               <label class="f">Gemini <em id="setGemSt"></em><input type="password" id="setGem" placeholder="Pega aquí tu clave AIza…" autocomplete="off"></label>
@@ -475,11 +481,18 @@
               <div class="agent-h"><strong>Mantenimiento</strong><span class="hint">Liberar espacio y mover tus datos.</span></div>
               <div class="presets"><button id="setCC">Limpiar CapCut</button><button id="setLog" title="Qué clips se abrieron y se exportaron, para mejorar la detección">Descargar los datos de clips</button><button id="setToApp" hidden>Pasar mis datos a la app</button></div>
             </div>
-            <div class="agent set-card">
-              <div class="agent-h"><strong>Editor avanzado</strong><span class="hint">El editor con todas las herramientas (capas, paneles a los lados…). Está escondido para que no estorbe: entras con <kbd>Ctrl</kbd> <kbd>Mayús</kbd> <kbd>E</kbd> con un clip abierto.</span></div>
-              <label class="toggle"><input type="checkbox" id="setAdv"><span></span>Enseñar el botón «Editor avanzado» en el editor</label>
+@@fin
+@@solo-web
+            <div class="agent set-card" id="setCuenta">
+              <div class="agent-h"><strong>Tu cuenta</strong><span class="hint" id="setCuentaN"></span></div>
+              <div class="presets"><button type="button" id="setSalir" onclick="location.href='/salir'">Salir</button></div>
             </div>
-            <div class="agent set-card">
+@@fin
+            <div class="agent set-card set-adv">
+              <div class="agent-h"><strong>Editor avanzado</strong><span class="hint adv-si">El editor con todas las herramientas (capas, paneles a los lados…). Está escondido para que no estorbe: entras con <kbd>Ctrl</kbd> <kbd>Mayús</kbd> <kbd>E</kbd> con un clip abierto.</span><span class="hint adv-no">El editor con todas las herramientas necesita una pantalla ancha. Ábrelo desde un ordenador.</span></div>
+              <label class="toggle adv-si"><input type="checkbox" id="setAdv"><span></span>Enseñar el botón «Editor avanzado» en el editor</label>
+            </div>
+            <div class="agent set-card set-atajos">
               <div class="agent-h"><strong>Atajos</strong></div>
               <div class="set-keys"><span><kbd>Ctrl</kbd> <kbd>K</kbd> Buscar en toda la app</span><span><kbd>Espacio</kbd> Reproducir o parar</span><span><kbd>Ctrl</kbd> <kbd>B</kbd> Dividir en la línea</span><span><kbd>Q</kbd> / <kbd>W</kbd> Quitar lo de antes / después</span><span><kbd>Ctrl</kbd> <kbd>Z</kbd> Deshacer</span><span><kbd>Supr</kbd> Eliminar lo elegido</span><span><kbd>Ctrl</kbd> <kbd>Mayús</kbd> <kbd>E</kbd> Editor avanzado</span></div>
             </div>
@@ -604,7 +617,7 @@
     <div class="pub-bar"><label class="pub-plat"><span class="sr">Plataforma</span><select disabled><option>Kick</option><option>Twitch</option><option>YouTube</option></select></label><span class="pub-q"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>westcol</span><button disabled>Seguir directo</button></div>
   </div>
   <div class="pub-live">
-    <div class="pub-live-h"><span class="pub-av">W</span><div style="display:grid"><strong>WestCOL</strong><span class="hint">en directo en Kick · 2 h 14 min · ejemplo</span></div><span class="pub-rec"></span><span style="color:#F87171;font-size:12px;font-weight:700">EN DIRECTO</span></div>
+    <div class="pub-live-h"><span class="pub-av">W</span><div style="display:grid"><strong>WestCOL</strong><span class="hint">en directo en Kick · 2 h 14 min · ejemplo</span></div><span class="pub-rec"></span><span style="color:#F87171;font-size:12px;font-weight:700">En directo</span></div>
     <div class="pub-wave"><i style="height:18%" class=""></i><i style="height:22%" class=""></i><i style="height:15%" class=""></i><i style="height:30%" class=""></i><i style="height:26%" class=""></i><i style="height:20%" class=""></i><i style="height:35%" class=""></i><i style="height:28%" class=""></i><i style="height:24%" class=""></i><i style="height:19%" class=""></i><i style="height:88%" class="hot"></i><i style="height:62%" class=""></i><i style="height:30%" class=""></i><i style="height:25%" class=""></i><i style="height:21%" class=""></i><i style="height:27%" class=""></i><i style="height:33%" class=""></i><i style="height:29%" class=""></i><i style="height:22%" class=""></i><i style="height:18%" class=""></i><i style="height:24%" class=""></i><i style="height:95%" class="hot"></i><i style="height:70%" class=""></i><i style="height:41%" class=""></i><i style="height:28%" class=""></i><i style="height:23%" class=""></i><i style="height:26%" class=""></i><i style="height:20%" class=""></i><i style="height:31%" class=""></i><i style="height:25%" class=""></i><i style="height:22%" class=""></i><i style="height:19%" class=""></i></div>
     <div class="pub-alerts">
       <div><span class="dot" style="background:#F87171"></span><div><strong>El chat explotó: el robot tumba a WestCOL</strong><span class="hint">1:12:40 · 4.300 mensajes en 30 s · acción (rinde ×2,8)</span></div><button disabled>Editar clip</button></div>
