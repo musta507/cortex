@@ -114,11 +114,13 @@ async function renderMix(dur) {
       const ist = isoOn() ? isoStemFor(sg.s, sg.e) : null;   // voz aislada (sin música ni fondo)
       const buf = ist ? isoBuffer(ist, isoLvl()) : await decodeAudioRange(file, sg.s, sg.e, rate, 2);
       const s = oac.createBufferSource(); s.buffer = buf;
-      const mg = oac.createGain(); s.connect(mg).connect(g);
+      const sv = sg.vol == null ? 1 : sg.vol;   // el volumen de ese trozo (0 = silenciado)
+      if (sv <= 0) { at += sg.e - sg.s; continue; }
+      const mg = oac.createGain(); mg.gain.value = sv; s.connect(mg).connect(g);
       // palabras censuradas: silencio solo durante la palabra
       const cuts = []; for (const m of [...mutes].sort((x, y) => x.s - y.s)) { const a = Math.max(m.s, sg.s), b = Math.min(m.e, sg.e); if (b <= a) continue; const l = cuts[cuts.length - 1]; if (l && a <= l[1] + 0.012) l[1] = Math.max(l[1], b); else cuts.push([a, b]); }
       for (const [a, b] of cuts) { const t0 = at + a - sg.s, t1 = at + b - sg.s, r = Math.min(0.005, (t1 - t0) / 4);
-        mg.gain.setValueAtTime(1, t0); mg.gain.linearRampToValueAtTime(0, t0 + r); mg.gain.setValueAtTime(0, t1 - r); mg.gain.linearRampToValueAtTime(1, t1); }
+        mg.gain.setValueAtTime(sv, t0); mg.gain.linearRampToValueAtTime(0, t0 + r); mg.gain.setValueAtTime(0, t1 - r); mg.gain.linearRampToValueAtTime(sv, t1); }
       s.start(at, ist ? sg.s - ist.s : 0, sg.e - sg.s); at += sg.e - sg.s;
     }
   } catch (e) { console.warn('Clip sin audio', e); }

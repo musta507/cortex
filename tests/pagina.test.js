@@ -500,6 +500,14 @@ const exportBlob = p => p.evaluate(async () => {
         const b = askOk('¿Borrar?'); await sleep(50); document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); const r2 = await b; return [vis, r1, r2, !!document.querySelector('.ok-card')]; });
       check('borrar pide confirmación en una ventana (Aceptar / Cancelar)', ok.join() === 'true,true,false,false', ok);
       check('el archivo se llama como el título, con espacios', fn.join('|') === 'el robot salta|¿QUÉ LE PASA A WESTCOL|a b c d|Clip de Cortex|hola', fn);
+      const vol = await p.evaluate(async () => {
+        const rms = async () => { const out = await doExport(); const ab = await out.blob.arrayBuffer(); const ac = new OfflineAudioContext(1, 48000, 48000); const buf = await ac.decodeAudioData(ab); const d = buf.getChannelData(0); let s = 0; for (let i = 0; i < d.length; i += 7) s += d[i] * d[i]; return Math.sqrt(s / (d.length / 7)); };
+        MT.sel = null; MT.msel.clear(); const r1 = await rms();
+        MT.sel = { t: 'seg', id: segs[0].id }; for (const g of segs) MT.msel.add('s' + g.id); $('tlVol').click(); const pop = $('mtVolPop'); const lab = pop.querySelector('.mvp-h span').textContent; pop.querySelector('.mvp-m').click(); const v0 = segs.every(g => g.vol === 0) ? 0 : -1; document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+        const r0 = await rms(); segs.forEach(g => delete g.vol); MT.msel.clear();
+        MT.sel = null; $('tlVol').click(); const lab2 = $('mtVolPop').querySelector('.mvp-h span').textContent; const rg = $('mtVolPop').querySelector('input'); rg.value = 50; rg.dispatchEvent(new Event('input')); const vv = $('vVol').value; document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); setRange('vVol', 100);
+        return { r1: +r1.toFixed(4), r0: +r0.toFixed(5), lab, v0, lab2, vv }; });
+      check('volumen: «Silenciar» el trozo elegido lo exporta sin sonido; sin nada elegido cambia el de todo el clip', vol.r1 > 0.01 && vol.r0 < vol.r1 / 20 && /trozo/.test(vol.lab) && vol.v0 === 0 && vol.lab2 === 'todo el clip' && vol.vv === '50', vol);
       check('logo en el panel del clip: eliges uno de tus logos, «Ninguno» lo quita de este clip y se vuelve a poner', lg.visible && lg.imgs === 'Rojo,Verde' && lg.on0 === 'Rojo' && lg.src1 && lg.on1 === 'Verde' && lg.hide && lg.on2 === 'Ninguno' && lg.back && lg.on3 === 'Rojo' && lg.subir, lg);
       check('sin errores en la línea de tiempo', !p.errs.length, p.errs[0]);
       await p.context().close();

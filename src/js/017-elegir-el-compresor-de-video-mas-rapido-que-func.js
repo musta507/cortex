@@ -87,7 +87,7 @@ async function pickAudioEncoder0() {
   return null;
 }
 // trozos que se exportan (si no hay cortes, el clip entero)
-const exportSegs = () => segs.length ? segs.map(g => ({ s: g.s, e: g.e })) : [{ s: 0, e: vid.duration }];
+const exportSegs = () => segs.length ? segs.map(g => ({ s: g.s, e: g.e, vol: g.vol == null ? 1 : g.vol })) : [{ s: 0, e: vid.duration, vol: 1 }];
 // el vídeo entra en el MP4 desde su primer fotograma clave con la configuración completa
 // (si la tarjeta gráfica se salta ese primer fotograma, el MP4 sale sin cabecera y TikTok no lo puede procesar)
 function vOut(muxer) {

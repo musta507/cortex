@@ -19,7 +19,7 @@ function splitAt() {
   if (!done.length) {
     const L = locate(T), g = segs[L.i];
     if (L.t - g.s < 0.05 || g.e - L.t < 0.05) { toast('Mueve el cabezal dentro del clip para dividir'); return; }
-    const b = { id: newId(), s: L.t, e: g.e }; g.e = L.t; segs.splice(L.i + 1, 0, b);
+    const b = { id: newId(), s: L.t, e: g.e, vol: g.vol }; g.e = L.t; segs.splice(L.i + 1, 0, b);
     pseg = L.i + 1; vid.currentTime = b.s; tsel.clear(); tsel.add('v:' + b.id);
   }
   toast('Dividido'); pushHistory(); tlSig = '';
@@ -69,7 +69,7 @@ function pasteAt(after) {
     if (after != null) at = after;
     else {
       const L = locate(T), g = segs[L.i];
-      if (L.t - g.s > 0.05 && g.e - L.t > 0.05) { const b = { id: newId(), s: L.t, e: g.e }; g.e = L.t; segs.splice(L.i + 1, 0, b); at = L.i + 1; }
+      if (L.t - g.s > 0.05 && g.e - L.t > 0.05) { const b = { id: newId(), s: L.t, e: g.e, vol: g.vol }; g.e = L.t; segs.splice(L.i + 1, 0, b); at = L.i + 1; }
       else at = L.t - g.s <= 0.05 ? L.i : L.i + 1;
     }
     const ins = cb.segs.map(g => ({ ...g, id: newId() }));

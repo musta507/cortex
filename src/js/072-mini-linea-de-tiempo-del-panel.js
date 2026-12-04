@@ -194,7 +194,7 @@ function mtDrawSeg(x, g, p, k) {   // un trozo, como en CapCut: cabecera verde a
   mtRR(x, X0, y, w, vh, 4); x.fillStyle = '#004B51'; x.fill(); x.shadowColor = 'transparent'; x.shadowBlur = 0; x.shadowOffsetY = 0; x.clip();
   // cabecera: nombre del clip y lo que dura este trozo, cada uno en su etiqueta
   { let cx = X0 + 4; x.font = '500 11px Inter,system-ui,sans-serif'; x.textBaseline = 'middle'; x.textAlign = 'left';
-    for (const txt of [mtClipName(), mtTC(g.e - g.s)]) { if (cx + 10 > X1) break; const tw2 = x.measureText(txt).width + 8; mtRR(x, cx, y + 2, tw2, hd - 4, 2); x.fillStyle = '#185E60'; x.fill(); x.fillStyle = '#D2E7E3'; x.fillText(txt, cx + 4, y + hd / 2 + 0.5); cx += tw2 + 6; } }
+    for (const txt of [mtClipName(), mtTC(g.e - g.s), ...(g.vol === 0 ? ['Sin sonido'] : g.vol != null && g.vol !== 1 ? [Math.round(g.vol * 100) + ' %'] : [])]) { if (cx + 10 > X1) break; const tw2 = x.measureText(txt).width + 8; mtRR(x, cx, y + 2, tw2, hd - 4, 2); x.fillStyle = '#185E60'; x.fill(); x.fillStyle = '#D2E7E3'; x.fillText(txt, cx + 4, y + hd / 2 + 0.5); cx += tw2 + 6; } }
   // fotogramas: todos del mismo ancho (el del vídeo) y cada uno pegado a su segundo del original, así no bailan al recortar
   const srcAt = px => p.anc === 'e' ? g.e - (x1 - px) / pps : g.s + (px - x0) / pps, F = mtFrames();
   x.fillStyle = '#0B1014'; x.fillRect(a, ty, b - a, th);
@@ -210,9 +210,10 @@ function mtDrawSeg(x, g, p, k) {   // un trozo, como en CapCut: cabecera verde a
   x.fillStyle = '#35261A'; x.fillRect(a, sy, b - a, ML.sp); x.fillStyle = '#774625'; for (let px = x0 + Math.floor((a - x0) / 4) * 4; px < b; px += 4) x.fillRect(px, sy, 2, ML.sp);
   // ondas del audio
   const P = mtWave && mtWave.file === file && mtWave.p, mid = wy + wh / 2; x.fillStyle = '#004F53'; x.fillRect(a, wy, b - a, wh);
-  if (P) { x.fillStyle = '#358187'; const amp = wh / 2 - 1, stp = 2, ref = p.anc === 'e' ? x1 : x0;
-    for (let px = ref + Math.floor((a - ref) / stp) * stp; px < b; px += stp) { const i0 = Math.max(0, Math.floor(srcAt(px) * 100)), i1 = Math.min(P.length - 1, Math.floor(srcAt(px + stp) * 100)), st = Math.max(1, Math.floor((i1 - i0) / 12)); let v = 0; for (let i = i0; i <= i1; i += st) if (P[i] > v) v = P[i]; const hh = Math.max(1, v * amp); x.fillRect(px, mid - hh, 1, hh * 2); } }
-  else { x.fillStyle = '#1E6A70'; x.fillRect(a, mid - 1, b - a, 2); }
+  const vk = (g.vol == null ? 1 : g.vol) * (+$('vVol').value / 100);   // la onda crece o baja con el volumen, como en CapCut
+  if (P && vk > 0) { x.fillStyle = '#358187'; const amp = wh / 2 - 1, stp = 2, ref = p.anc === 'e' ? x1 : x0;
+    for (let px = ref + Math.floor((a - ref) / stp) * stp; px < b; px += stp) { const i0 = Math.max(0, Math.floor(srcAt(px) * 100)), i1 = Math.min(P.length - 1, Math.floor(srcAt(px + stp) * 100)), st = Math.max(1, Math.floor((i1 - i0) / 12)); let v = 0; for (let i = i0; i <= i1; i += st) if (P[i] > v) v = P[i]; const hh = Math.max(1, Math.min(wh - 2, v * vk * (wh - 2))); x.fillRect(px, wy + wh - hh, 1, hh); } }
+  else { x.fillStyle = '#1E6A70'; x.fillRect(a, wy + wh - 2, b - a, 2); }
   x.restore();
   // elegido: borde blanco (sin asas: el propio borde es por donde se recorta)
   if (p.sl > 0.01) { x.save(); x.globalAlpha = alpha * p.sl; mtRR(x, X0 - 1, y - 1, w + 2, vh + 2, 5); x.strokeStyle = '#fff'; x.lineWidth = 2; x.stroke(); x.restore(); }
@@ -372,7 +373,7 @@ function mtCut() {   // partir el trozo en la línea blanca (las dos mitades sig
   mtPhSync();
   if (!loaded || !segs.length || exporting) return; const L = locate(curT()), g = segs[L.i];
   if (L.t - g.s < 0.1 || g.e - L.t < 0.1) { mtSay('La línea está pegada al borde de un trozo: muévela un poco'); return; }
-  const a = { id: newId(), s: g.s, e: L.t }, b = { id: newId(), s: L.t, e: g.e }, p = MT.disp.get(g.id);
+  const a = { id: newId(), s: g.s, e: L.t, vol: g.vol }, b = { id: newId(), s: L.t, e: g.e, vol: g.vol }, p = MT.disp.get(g.id);
   if (p) { MT.disp.delete(g.id); MT.spawn.set(a.id, { t0: p.t0, d: a.e - a.s, a: 1, anc: 's' }); MT.spawn.set(b.id, { t0: p.t0 + a.e - a.s, d: b.e - b.s, a: 1, anc: 's' }); }
   segs.splice(L.i, 1, a, b); pseg = L.i + 1; MT.sel = { t: 'seg', id: b.id }; mtInspClose(); pushHistory(); mtDirty();
 }
@@ -403,7 +404,7 @@ function mtDel() {
 function mtDup() {
   mtPhSync();
   if (!loaded || !segs.length || exporting) return; let k = mtSelSeg(); if (k < 0) k = locate(curT()).i;
-  const g = segs[k], n = { id: newId(), s: g.s, e: g.e }, p = MT.disp.get(g.id); if (p) MT.spawn.set(n.id, { t0: p.t0 + p.d, d: 0, a: 0, anc: 's' });
+  const g = segs[k], n = { id: newId(), s: g.s, e: g.e, vol: g.vol }, p = MT.disp.get(g.id); if (p) MT.spawn.set(n.id, { t0: p.t0 + p.d, d: 0, a: 0, anc: 's' });
   segs.splice(k + 1, 0, n); if (pseg > k) pseg++; MT.sel = { t: 'seg', id: n.id }; pushHistory(); try { renderFlags(); } catch {} mtSay('Trozo duplicado'); mtDirty();
 }
 let mtClip = null;
@@ -419,7 +420,7 @@ function mtPaste() {   // se mete en la línea blanca (si cae en medio de un tro
   if (!loaded || exporting) return; if (!mtClip) { mtSay('Primero copia un trozo (Ctrl+C)'); return; }
   const T = curT(), L = locate(T), g = segs[L.i]; let at;
   if (!g || L.t - g.s < 0.05) at = L.i; else if (g.e - L.t < 0.05) at = L.i + 1;
-  else { const a = { id: newId(), s: g.s, e: L.t }, b = { id: newId(), s: L.t, e: g.e }, p = MT.disp.get(g.id); if (p) { MT.disp.delete(g.id); MT.spawn.set(a.id, { t0: p.t0, d: a.e - a.s, a: 1, anc: 's' }); MT.spawn.set(b.id, { t0: p.t0 + a.e - a.s, d: b.e - b.s, a: 1, anc: 's' }); } segs.splice(L.i, 1, a, b); at = L.i + 1; }
+  else { const a = { id: newId(), s: g.s, e: L.t, vol: g.vol }, b = { id: newId(), s: L.t, e: g.e, vol: g.vol }, p = MT.disp.get(g.id); if (p) { MT.disp.delete(g.id); MT.spawn.set(a.id, { t0: p.t0, d: a.e - a.s, a: 1, anc: 's' }); MT.spawn.set(b.id, { t0: p.t0 + a.e - a.s, d: b.e - b.s, a: 1, anc: 's' }); } segs.splice(L.i, 1, a, b); at = L.i + 1; }
   const n = { id: newId(), s: mtClip.s, e: mtClip.e }, T0 = segStart(at); MT.spawn.set(n.id, { t0: T0, d: 0, a: 0, anc: 's' });
   segs.splice(at, 0, n); pseg = at; vid.currentTime = n.s; MT.sel = { t: 'seg', id: n.id }; pushHistory(); try { renderFlags(); } catch {} mtSay('Trozo pegado'); mtDirty();
 }

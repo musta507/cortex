@@ -472,7 +472,7 @@ function loop() {
   }
   if (actx) {
     const ct = vid.currentTime || 0, muted = mutes.some(m => ct >= m.s && ct < m.e);
-    const vv = trk.video.mute || muted ? 0 : +$('vVol').value / 100, iso = typeof isoTick === 'function' && isoTick();
+    const sv = segs.length ? segs[Math.min(pseg, segs.length - 1)].vol : 1, vv = trk.video.mute || muted ? 0 : +$('vVol').value / 100 * (sv == null ? 1 : sv), iso = typeof isoTick === 'function' && isoTick();
     voiceGain.gain.value = iso ? 0 : vv;
     if (iso && isoNode) isoNode.g.gain.value = vv;
     musicGain.gain.value = music.cur && !vid.paused && !trk.audio.mute ? musicLevel(curT(), totalDur()) : 0;
