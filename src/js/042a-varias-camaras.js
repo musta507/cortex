@@ -132,12 +132,12 @@ function mcOptsWire(box) {
 }
 function mcOptsSync() {
   for (const box of document.querySelectorAll('.mc-host')) {
-    const on = multiOn(); box.hidden = !on; if (!on) continue;
+    const on = multiOn(); if (box.hidden !== !on) box.hidden = !on; if (!on) continue;
     box.querySelectorAll('.mc-n button').forEach(b => b.classList.toggle('on', +b.dataset.n === (crops.n || 3)));
     box.querySelectorAll('.mc-l button').forEach(b => b.classList.toggle('on', b.dataset.l === mcLay()));
   }
 }
 setTimeout(() => {
   for (const id of ['mcOpts', 'seMc']) { const h = $(id); if (h) { h.innerHTML = mcOptsHTML(); mcOptsWire(h); } }
-  setInterval(mcOptsSync, 500); mcOptsSync();
+  setInterval(() => { if (!PVQ.moving) mcOptsSync(); }, 500); mcOptsSync();
 }, 0);

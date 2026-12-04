@@ -298,7 +298,7 @@ setTimeout(() => {
   const d = $('seAdv'); if (!d) return; d.open = ezPref('seAdv') === '1';
   d.addEventListener('toggle', () => ezPref('seAdv', d.open ? '1' : '0'));
   const h = d.querySelector('summary .hint'), base = h.textContent;
-  setInterval(() => { if ($('stEd').hidden) return; const on = []; if ($('seOffAll') && $('seOffAll').checked) on.push('🚫 automático apagado'); if ($('seRot') && $('seRot').checked) on.push('↻ girado'); const t = on.length ? on.join(' · ') : base; if (h.textContent !== t) h.textContent = t; }, 800);
+  setInterval(() => { if ($('stEd').hidden) return; const on = []; if ($('seOffAll') && $('seOffAll').checked) on.push('🚫 automático apagado'); if ($('seRot') && $('seRot').checked) on.push('↻ girado'); const t = on.length ? on.join(' · ') : base; if (h.dataset.v !== t) { h.dataset.v = t; h.textContent = t; } }, 800);
 }, 0);
 setTimeout(() => { const d = $('seRotDeg'); if (!d) return; d.value = rotDeg();
   const set = () => { let v = parseFloat(String(d.value).replace(',', '.')); if (!isFinite(v) || !v) v = 1; v = Math.max(-10, Math.min(10, Math.round(v * 10) / 10)); d.value = v; ezPref('antiRotDeg', String(v)); try { draw(vid.currentTime || 0, false); } catch {} };

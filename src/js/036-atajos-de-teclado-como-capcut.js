@@ -70,27 +70,33 @@ function sigNow() {
 }
 // la línea de tiempo: el «¿ha cambiado algo?» se mira al reproducir, al tocar algo o cada 0,25 s (antes, 60 veces por segundo),
 // y la aguja y el contador solo se mueven si cambia el tiempo
-let tlSigAt = 0, tlLastT = -1;
+// (la firma junta mucho texto: al reproducir o al mover el ratón se mira como mucho 12 veces por segundo, no en cada fotograma;
+//  quien cambia algo de la línea de tiempo vacía tlSig y entonces se rehace en el fotograma siguiente)
+// Con el panel del clip a pantalla completa (o la portada) delante, esta línea de tiempo no se ve: no se hace nada hasta que vuelve a verse.
+let tlSigAt = 0, tlLastT = -1, tlCov = false, tlCapOn = -2, tlTimeTxt = '', tlPhX = -1;
 function tlTick() {
   requestAnimationFrame(tlTick);
+  if (edCovered()) { tlCov = true; return; }
+  if (tlCov) { tlCov = false; tlSig = ''; tlLastT = -1; }
   const now = performance.now(), playing = !vid.paused || !!rewT;
   let changed = false;
-  if (!tlSig || playing || now - pvDirty < 350 || now - tlSigAt > 250) {
+  if (!tlSig || now - tlSigAt > (playing || now - pvDirty < 350 ? 80 : 250)) {
     tlSigAt = now; const sig = sigNow();
     if (sig !== tlSig) { tlSig = sig; renderTimeline(); changed = true; pvMark(); }
   }
-  const T = curT();
+  let T = curT(); if (tlDrag && tlDrag.mode === 'scrub') { try { T = mtPhNow(); } catch {} }   // arrastrando la aguja: va donde está el ratón aunque el vídeo aún esté saltando
   if (!changed && !playing && T === tlLastT) return;
   tlLastT = T;
   const k = pps(), x = tlPad + T * k;
-  $('playhead').style.left = x + 'px';
-  $('tlTime').textContent = fmtTC(T) + ' / ' + fmtTC(totalDur());
-  if (!vid.paused || rewT) {
-    const sc = $('tlScroll');
-    if (x < sc.scrollLeft + 20 || x > sc.scrollLeft + sc.clientWidth - 40) sc.scrollLeft = x - 60;
-  }
-  const ts = vid.currentTime || 0;
-  document.querySelectorAll('#trCaps .cap').forEach(el => { const c = captions[+el.dataset.i]; el.classList.toggle('on', !!c && ts >= c.start && ts < c.end); });
+  // primero se lee y luego se escribe (leer justo después de mover la aguja obligaba a recalcular la página en cada fotograma)
+  const sc = $('tlScroll'), sl = playing ? sc.scrollLeft : 0, cw = playing ? sc.clientWidth : 0;
+  if (x !== tlPhX || changed) { tlPhX = x; $('playhead').style.left = x + 'px'; }
+  const tt = fmtTC(T) + ' / ' + fmtTC(totalDur()); if (tt !== tlTimeTxt || changed) { tlTimeTxt = tt; $('tlTime').textContent = tt; }
+  if (playing && (x < sl + 20 || x > sl + cw - 40)) sc.scrollLeft = x - 60;
+  // el subtítulo que suena: solo se tocan las etiquetas cuando cambia cuál es
+  const ts = vid.currentTime || 0; let on = -1;
+  for (let i = 0; i < captions.length; i++) { const c = captions[i]; if (ts >= c.start && ts < c.end) { on = i; break; } }
+  if (on !== tlCapOn || changed) { tlCapOn = on; document.querySelectorAll('#trCaps .cap').forEach(el => { const c = captions[+el.dataset.i]; el.classList.toggle('on', !!c && ts >= c.start && ts < c.end); }); }
 }
 vid.addEventListener('loadeddata', () => { buildThumbs(); tlSig = ''; });
 syncTrackUI();

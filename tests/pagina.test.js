@@ -389,6 +389,49 @@ const exportBlob = p => p.evaluate(async () => {
       check('lo guardado con el nombre antiguo pasa al nuevo (clave de la IA, ajustes) y no queda rastro en la página', r.gem === 'clave-de-prueba' && r.seW === '512' && r.st === '["a"]' && r.viejas === 0 && !r.enPagina && r.bat, { ...r, gem: r.gem ? 'ok' : r.gem });
       await p.context().close();
     }
+    // vista previa ágil: mientras mueves algo se pinta más pequeña; al soltar vuelve a calidad completa; al exportar no se toca
+    {
+      const p = await openWithClip(b);
+      await p.evaluate(async () => { setAutoOff(true); await stQuickOpen(true); $('title').value = 'TÍTULO DE PRUEBA'; $('title').dispatchEvent(new Event('input', { bubbles: true })); vid.pause(); }); await p.waitForTimeout(900);
+      const sz = () => p.evaluate(() => { const c = document.createElement('canvas'); c.width = 54; c.height = 96; const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(cv, 0, 0, 54, 96); const d = x.getImageData(0, 0, 54, 96).data; let lit = 0; for (let i = 0; i < d.length; i += 4) lit += d[i] + d[i + 1] + d[i + 2]; return { w: cv.width, h: cv.height, q: PVQ.q, lit, st: JSON.stringify([$('offX').value, $('offY').value, pos, crops]) }; });
+      const r0 = await sz();
+      const g = await p.evaluate(() => { const r = $('seCv').getBoundingClientRect(), m = $('mtCv').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2, my: m.top + ML.ruler[0] + ML.ruler[1] / 2 }; });
+      // arrastrar el vídeo en el reproductor del panel
+      await p.mouse.move(g.x, g.y); await p.mouse.down(); await p.mouse.move(g.x + 30, g.y + 8, { steps: 6 }); await p.waitForTimeout(150); const r1 = await sz();
+      await p.mouse.up(); await p.waitForTimeout(700); const r2 = await sz();
+      check('modo ágil: al arrastrar el vídeo la vista previa se pinta más pequeña (y se sigue viendo lo mismo)', r0.w === 1080 && r0.h === 1920 && r1.w < 1080 && r1.w >= 360 && r1.h * 9 === r1.w * 16 && r1.st !== r0.st && r1.lit > 0 && Math.abs(r1.lit - r2.lit) < r2.lit * 0.08, { r0, r1, r2 });
+      check('modo ágil: al soltar vuelve a 1080×1920 con un fotograma a calidad completa', r2.w === 1080 && r2.h === 1920 && r2.q === 1 && r2.lit > 0 && r2.st === r1.st, r2);
+      // arrastrar la línea blanca y la rueda: se anota cada cambio de tamaño
+      await p.evaluate(() => { window.__qs = []; const a0 = pvApply; pvApply = q => { const r = a0(q); if (r) __qs.push(q); return r; }; });
+      const X = t => p.evaluate(t => $('mtCv').getBoundingClientRect().left + mtX(t), t), D = await p.evaluate(() => totalDur());
+      // (mientras el vídeo salta solo hay imagen nueva si la copia ligera está hecha: se espera a que lo esté)
+      const px = await p.evaluate(async () => { if (!PX.ready && !PX.busy) pxBuild(); const t0 = performance.now(); while (!PX.ready && performance.now() - t0 < 25000) await sleep(250); return PX.ready; });
+      await p.mouse.move(await X(D * 0.2), g.my); await p.mouse.down(); for (let i = 1; i <= 12; i++) { await p.mouse.move(await X(D * (0.2 + 0.04 * i)), g.my); await p.waitForTimeout(60); } await p.mouse.up(); await p.waitForTimeout(900);
+      const s1 = await p.evaluate(() => ({ qs: __qs.splice(0), w: cv.width, T: curT() })); s1.px = px;
+      check('modo ágil: al arrastrar la línea blanca baja y, al parar, vuelve a calidad completa', (px ? s1.qs.length >= 2 && s1.qs[0] < 1 && s1.qs[s1.qs.length - 1] === 1 : true) && s1.w === 1080 && Math.abs(s1.T - D * 0.68) < 0.5, { ...s1, D });
+      await p.mouse.move(g.x, g.y); for (let i = 0; i < 4; i++) { await p.mouse.wheel(0, -100); await p.waitForTimeout(30); } await p.waitForTimeout(800);
+      const s2 = await p.evaluate(() => ({ qs: __qs.splice(0), w: cv.width, zoom: +$('zoom').value }));
+      check('modo ágil: la rueda (zoom) también baja y luego vuelve', s2.qs.length >= 2 && s2.qs[0] < 1 && s2.qs[s2.qs.length - 1] === 1 && s2.w === 1080, s2);
+      // al reproducir: al tamaño al que se ve (nunca menos de la mitad); en pausa, entera
+      await p.evaluate(() => { vid.muted = true; vid.play(); }); await p.waitForTimeout(700); const pl = await sz(); await p.evaluate(() => vid.pause()); await p.waitForTimeout(600); const pa = await sz();
+      check('al reproducir se pinta al tamaño al que se ve (como mínimo la mitad) y en pausa vuelve entera', pl.w >= 540 && pl.w <= 1080 && pa.w === 1080 && pa.lit > 0, { pl, pa });
+      // exportar justo después de mover algo: todos los fotogramas a 1080×1920 y el vídeo sale a ese tamaño
+      const ex = await p.evaluate(async () => {
+        const fr = () => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+        pvTouch(); await fr(); const antes = cv.width;
+        const seen = new Set(), d0 = draw; draw = function (t, fe) { const r = d0.apply(this, arguments); if (fe) seen.add(cv.width + 'x' + cv.height + '@' + PVQ.k); return r; };
+        const o = await doExport(); draw = d0; if (!o) return { antes, err: $('eStatus').textContent };
+        const v = document.createElement('video'); v.muted = true; v.src = URL.createObjectURL(o.blob); await new Promise(r => { v.onloadedmetadata = r; v.onerror = r; setTimeout(r, 5000); });
+        await fr(); await sleep(400);
+        return { antes, seen: [...seen], vw: v.videoWidth, vh: v.videoHeight, size: o.blob.size, despues: cv.width };
+      });
+      check('exportar justo después de mover algo: todos los fotogramas a 1080×1920 y el vídeo sale a 1080×1920', ex.antes < 1080 && ex.seen && ex.seen.length === 1 && ex.seen[0] === '1080x1920@1' && ex.vw === 1080 && ex.vh === 1920 && ex.size > 20000 && ex.despues === 1080, ex);
+      // se apaga entero
+      const off = await p.evaluate(async () => { const fr = () => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))); window.__off = 'agil'; pvTouch(); await fr(); const w = cv.width; window.__off = ''; return w; });
+      check('modo ágil apagado (__off): no se toca el tamaño', off === 1080, off);
+      check('sin errores con el modo ágil', !p.errs.length, p.errs[0]);
+      await p.context().close();
+    }
     // línea de tiempo del panel, como la de CapCut (vídeo de referencia de Mustapha, dic 2026)
     {
       const p = await openWithClip(b);

@@ -9,5 +9,6 @@ $('play').onclick = togglePlay;
 vid.addEventListener('play', () => { $('play').textContent = '❚❚'; syncMusic(true); });
 vid.addEventListener('pause', () => { $('play').textContent = '▶'; musicEl.pause(); });
 vid.addEventListener('seeked', () => syncMusic(!vid.paused));
-$('seek').addEventListener('input', e => { if (vid.duration) { playEnd = false; seekOut(e.target.value / 1000 * totalDur()); } });
+$('seek').addEventListener('input', e => { if (vid.duration) { playEnd = false; const T = e.target.value / 1000 * totalDur(); if (vid.paused && segs.length) mtSeekOut(Math.max(0, Math.min(totalDur() - 0.0005, T))); else seekOut(T); } });   // en pausa los saltos se encadenan (solo el último)
+$('seek').addEventListener('change', () => { try { mtPhSync(); } catch {} });
 

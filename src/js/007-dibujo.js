@@ -9,13 +9,13 @@ function blurInto(src, sx, sy, sw, sh, R, lvl) {
   if (midCv.width !== mw || midCv.height !== mh) { midCv.width = mw; midCv.height = mh; }
   if (blurCv.width !== bw || blurCv.height !== bh) { blurCv.width = bw; blurCv.height = bh; }
   const r = Math.max(mw / sw, mh / sh) * 1.15;
-  midCtx.imageSmoothingEnabled = true; midCtx.imageSmoothingQuality = 'high';
+  midCtx.imageSmoothingEnabled = true; midCtx.imageSmoothingQuality = PVQ.lite ? 'low' : 'high';
   midCtx.drawImage(src, sx, sy, sw, sh, (mw - sw * r) / 2, (mh - sh * r) / 2, sw * r, sh * r);
   blurCtx.imageSmoothingEnabled = true; blurCtx.imageSmoothingQuality = 'high';
   blurCtx.filter = 'blur(2px)';
   blurCtx.drawImage(midCv, 0, 0, bw, bh);
   blurCtx.filter = 'none';
-  ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
+  ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = PVQ.lite ? 'low' : 'high';   // (ampliar el fondo con el filtro bueno es lo más caro de todo el dibujo: mientras mueves algo, el rápido)
   ctx.drawImage(blurCv, 0, 0, bw, bh, R.x, R.y, R.w, R.h);
   ctx.fillStyle = `rgba(0,0,0,${[0, .3, .38, .45, .5][lvl]})`; ctx.fillRect(R.x, R.y, R.w, R.h);
 }
@@ -32,7 +32,15 @@ function wrapWords(words, maxW) {
   return { lines, space };
 }
 // igual, pero con las líneas lo más parecidas posible de largo (mismo número de líneas, sin una última línea corta)
+const wrapMemo = new Map();
 function wrapBalanced(words, maxW) {
+  let key = ''; try { key = ctx.font + '|' + ctx.letterSpacing + '|' + maxW + '|' + document.fonts.size + '|' + (document.fonts.check(ctx.font) ? 1 : 0) + '|' + (typeof emojiCache !== 'undefined' ? emojiCache.size : 0); for (const w of words) key += '\u0001' + w.t + (w.red ? '\u0002' : ''); } catch { key = ''; }
+  const hit = key && wrapMemo.get(key); if (hit) return hit;
+  const r = wrapBalanced0(words, maxW);
+  if (key) { if (wrapMemo.size > 60) wrapMemo.clear(); wrapMemo.set(key, r); }
+  return r;
+}
+function wrapBalanced0(words, maxW) {
   const g = wrapWords(words, maxW); if (g.lines.length < 2) return g;
   const n = g.lines.length;
   let lo = Math.max(...g.lines.flatMap(l => l.words.map(w => w.w))), hi = maxW;

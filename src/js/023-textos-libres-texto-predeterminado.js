@@ -30,7 +30,7 @@ function drawText(tx) {
   const each = fn => lines.forEach((l, i) => fn(l, lxo(i), ly(i) + mid, i));
   if (tx.shadow && txv(tx, 'shOp') > 0) {
     ctx.save(); const o = shOff(txv(tx, 'shD'), txv(tx, 'shA'));
-    ctx.shadowColor = rgbaOf(txv(tx, 'shC'), txv(tx, 'shOp') / 100); ctx.shadowBlur = size * txv(tx, 'shBlur') / 100; ctx.shadowOffsetX = o.x; ctx.shadowOffsetY = o.y;
+    ctx.shadowColor = rgbaOf(txv(tx, 'shC'), txv(tx, 'shOp') / 100); ctx.shadowBlur = size * txv(tx, 'shBlur') / 100 * PVQ.k; ctx.shadowOffsetX = o.x * PVQ.k; ctx.shadowOffsetY = o.y * PVQ.k;
     ctx.fillStyle = tx.color; each((l, x, y) => drawR(l, x, y)); ctx.restore();
   }
   if (tx.stroke) { ctx.strokeStyle = tx.strokeC || '#000'; ctx.lineWidth = size * txv(tx, 'strokeW') / 100; each((l, x, y) => drawR(l, x, y, true)); }

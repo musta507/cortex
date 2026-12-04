@@ -52,7 +52,7 @@ function drawCam(R, src, vw, vh, ready, cr) {
     // se ancla abajo (no se corta el cuerpo) y se centra en la persona
     const fx = cr.camFx == null ? 0.5 : cr.camFx;
     const dx = Math.min(R.x, Math.max(R.x + R.w - dw, R.x + R.w / 2 - fx * dw));
-    ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
+    ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = PVQ.lite ? 'low' : 'high';
     if (antiRot()) rotDraw(src, { x: vw * k.x, y: vh * k.y, w: sw, h: sh }, dx, R.y + R.h - dh, dw, dh, R);
     else ctx.drawImage(src, vw * k.x, vh * k.y, sw, sh, dx, R.y + R.h - dh, dw, dh);
   } else {
@@ -65,7 +65,7 @@ function drawCam(R, src, vw, vh, ready, cr) {
 function drawPasteBtn(R, y) {
   const bw = Math.min(R.w - 80, 560), bh = 96, bx = R.x + (R.w - bw) / 2;
   ctx.save(); ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  ctx.fillStyle = '#FFFFFF'; ctx.shadowColor = 'rgba(110,151,255,.6)'; ctx.shadowBlur = 30;
+  ctx.fillStyle = '#FFFFFF'; ctx.shadowColor = 'rgba(110,151,255,.6)'; ctx.shadowBlur = 30 * PVQ.k;
   ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(bx, y - bh / 2, bw, bh, 26); else ctx.rect(bx, y - bh / 2, bw, bh); ctx.fill();
   ctx.shadowBlur = 0; ctx.fillStyle = '#08080A'; ctx.font = '800 40px Inter, sans-serif';
   ctx.fillText('Pegar imagen', R.x + R.w / 2, y + 2);
@@ -124,6 +124,16 @@ let sceneOv = null;
 const S = () => { const s = S0(); if (sceneOv && sceneOv.s) Object.assign(s, sceneOv.s); return s; };
 function sceneAt(t) { const sc = clipMeta.scenes; if (!sc || !sc.length) return null; for (const x of sc) if (t >= x.s - 1e-3 && t < x.e) return x; return null; }
 function draw(t, forExport, src, T) {
+  // vista previa ágil: el lienzo puede estar más pequeño (todo se pinta a escala); al exportar, siempre entero
+  const mine = ctx.canvas === cv;
+  if (mine && (forExport || exporting)) pvApply(1);
+  const q = mine ? PVQ.q : 1; if (mine) PVQ.seq++;
+  if (q === 1) { PVQ.k = 1; PVQ.lite = false; return drawSc(t, forExport, src, T); }
+  PVQ.k = q; PVQ.lite = PVQ.moving;
+  ctx.save(); ctx.scale(q, q);
+  try { return drawSc(t, forExport, src, T); } finally { ctx.restore(); PVQ.k = 1; PVQ.lite = false; }
+}
+function drawSc(t, forExport, src, T) {
   const sc = (!cropMode || forExport) && layoutMode !== 'split' ? sceneAt(t) : null, ov = sc && sc.ov;
   if (!ov) return draw0(t, forExport, src, T);
   const k = [layoutMode, clipMeta.cam, clipMeta.track];
@@ -207,7 +217,7 @@ function draw0(t, forExport, src, T) {
     }
     // Reacción con contenido entero (tweet, web, YouTube): fondo difuminado del propio contenido
     if (L.react && L.contain) { const c0 = L.crop || L.src; blurInto(src, c0.x, c0.y, c0.w, c0.h, L.vr, 2); }
-    ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
+    ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = PVQ.lite ? 'low' : 'high';
     if (antiRot()) rotDraw(src, L.src || null, dx, dy, dw, dh, L.split || L.react ? L.vr : { x: 0, y: 0, w: W, h: H });
     else if (L.src) ctx.drawImage(src, L.src.x, L.src.y, L.src.w, L.src.h, dx, dy, dw, dh);
     else ctx.drawImage(src, dx, dy, dw, dh);
@@ -263,12 +273,12 @@ function draw0(t, forExport, src, T) {
         else drawRowBoxes(lines.map((l, i) => { const c = top + size / 2 + i * lh; return { x0: cx - l.w / 2 - padX, x1: cx + l.w / 2 + padX, y0: c - size / 2 - padY, y1: c + size / 2 + padY }; }), s.boxR);
       };
       // 1) la sombra solo por fuera; 2) las cajas encima, para que no quede sombra dentro entre líneas
-      if (ctx.globalAlpha > 0.98) { ctx.shadowColor = 'rgba(0,0,0,.28)'; ctx.shadowBlur = 18; ctx.shadowOffsetY = 4; drawBoxes(); }
+      if (ctx.globalAlpha > 0.98) { ctx.shadowColor = 'rgba(0,0,0,.28)'; ctx.shadowBlur = 18 * PVQ.k; ctx.shadowOffsetY = 4 * PVQ.k; drawBoxes(); }
       ctx.shadowColor = 'transparent'; ctx.shadowBlur = 0; ctx.shadowOffsetY = 0;
       drawBoxes();
       ctx.restore();
     } else {
-      const k = s.tShadow == null ? 0.6 : s.tShadow; ctx.shadowColor = `rgba(0,0,0,${Math.min(1, k * 1.1).toFixed(2)})`; ctx.shadowBlur = k ? 4 + 12 * k : 0;
+      const k = s.tShadow == null ? 0.6 : s.tShadow; ctx.shadowColor = `rgba(0,0,0,${Math.min(1, k * 1.1).toFixed(2)})`; ctx.shadowBlur = k ? (4 + 12 * k) * PVQ.k : 0;
     }
     if (s.tStrokeW > 0) {   // contorno: va debajo de las letras, con su misma sombra
       ctx.save(); ctx.strokeStyle = s.tStrokeC || '#000'; ctx.lineWidth = s.tStrokeW * 2; ctx.lineJoin = 'round'; ctx.miterLimit = 2;
@@ -342,9 +352,9 @@ function draw0(t, forExport, src, T) {
     if (s.subShOn && s.shOp > 0) {
       ctx.save();
       const o = shOff(s.subShD, s.subShA);
-      ctx.shadowColor = rgbaOf(s.subShC, s.shOp); ctx.shadowBlur = s.subSize * s.shBlur; ctx.shadowOffsetX = o.x; ctx.shadowOffsetY = o.y;
+      ctx.shadowColor = rgbaOf(s.subShC, s.shOp); ctx.shadowBlur = s.subSize * s.shBlur * PVQ.k; ctx.shadowOffsetX = o.x * PVQ.k; ctx.shadowOffsetY = o.y * PVQ.k;
       ctx.fillStyle = s.subColor; ctx.strokeStyle = s.strokeC; ctx.lineWidth = sw;
-      for (let pass = 0; pass < (s.subShD > 0 ? 1 : 3); pass++) each((w, x, y) => { if (s.strokeOn) drawR(w.t, x, y, true); else drawR(w.t, x, y); });
+      for (let pass = 0; pass < (s.subShD > 0 || PVQ.lite ? 1 : 3); pass++) each((w, x, y) => { if (s.strokeOn) drawR(w.t, x, y, true); else drawR(w.t, x, y); });
       ctx.restore();
     }
     // 2) contorno opcional
@@ -425,7 +435,7 @@ function draw0(t, forExport, src, T) {
 
 /* la vista previa solo se vuelve a pintar cuando algo cambia: al reproducir, al tocar algo (ratón, teclado, deslizadores),
    cuando el vídeo salta o carga, y por si acaso cada 0,4 s. Antes se pintaba 60 veces por segundo aunque estuviera en pausa. */
-let pvDirty = 0, pvLast = 0;
+let pvDirty = 0, pvLast = 0, pvTimeTxt = '';
 const pvMark = () => { pvDirty = performance.now(); };
 {
   const opt = { capture: true, passive: true };
@@ -440,17 +450,24 @@ function loop() {
   const jumping = loaded && !exporting && !cropMode && vid.paused && (vid.seeking || mtSeekBusy || vid.readyState < 2);
   const pxT = jumping ? (mtSeekBusy && PX.want != null ? PX.want : vid.currentTime || 0) : 0, pxC = jumping ? pxFrame(pxT) : null;
   const playing = (!vid.paused && !vid.ended) || !!rewT;
-  const want = pxC || playing || jumping || now - pvDirty < 350 || (now - pvLast > 400 && (now - pvLast > 1500 || cv.offsetParent !== null));
+  // vista previa ágil: más pequeña mientras se mueve algo y un poco después; a tamaño de pantalla al reproducir; entera en reposo
+  if (pvDragging()) PVQ.hot = now;
+  const inter = now - PVQ.hot < PV_HOLD; PVQ.moving = inter; pvAdapt(now, inter);
+  const q = pvWant(now, inter, playing), qCh = q !== PVQ.q;
+  if (exporting && PVQ.q !== 1) pvApply(1);
+  // en reposo ya no se repinta cada 0,4 s «por si acaso»: se mira si ha cambiado algo de lo que se ve (y, pase lo que pase, cada 1,5 s)
+  const idle = !(pxC || playing || jumping || qCh || now - pvDirty < 350 || pvDirty > pvLast);   // (pvDirty > pvLast: tras cualquier aviso se pinta al menos una vez, aunque el ordenador vaya tan cargado que pasen más de 0,35 s entre fotogramas)
+  const want = !idle || (logoAuto.due && now > logoAuto.due && !drag) || now - pvLast > 1500 || (now - pvLast > 400 && cv.offsetParent !== null && pvChanged(now));
   if (want && (pxC || (!exporting && !(loaded && vid.readyState < 2 && !cropMode)))) {   // mientras busca, se queda el último fotograma
-    pvLast = now;
+    pvLast = now; if (!exporting) pvApply(q);
     if (pxC) draw(pxT, false, pxC);   // el vídeo de verdad aún está saltando: se ve ya el fotograma exacto de la copia ligera
     else { advancePlayback(); rxSync(); draw(vid.currentTime || 0, false); }
     if (logoAuto.due && performance.now() > logoAuto.due && !drag) computeLogoAvoid();
     scTick();
-    if (vid.duration) {
-      const T = curT(), D = totalDur();
+    if (vid.duration && !edCovered()) {   // el contador y la barra del editor: solo si se ven
+      let T = curT(); const D = totalDur(); try { T = mtPhNow(); } catch {}   // lo pedido, aunque el vídeo aún esté saltando
       const sv = Math.round(T / Math.max(0.001, D) * 1000); if (+$('seek').value !== sv) { $('seek').value = sv; if (window.rangeFill) rangeFill($('seek')); }
-      $('time').textContent = fmt(T) + ' / ' + fmt(D);
+      const tt = fmt(T) + ' / ' + fmt(D); if (pvTimeTxt !== tt) { pvTimeTxt = tt; $('time').textContent = tt; }   // el contador solo se toca cuando cambia el texto
     }
   }
   if (actx) {

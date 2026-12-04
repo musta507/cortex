@@ -38,7 +38,7 @@ async function stQuickOpen(fresh = true) {
   $('seT').innerHTML = `<i></i>Tu clip <em>${Math.round(ezDur())} s</em>`; $('seRes').innerHTML = ''; $('seBarW').hidden = true; $('seTitle').value = ''; $('seExp').disabled = true;
   const auto = ezPref('stAutoO') !== '0', aT = auto && ezPref('stAutoT') !== '0', aF = auto && ezPref('stAutoF') !== '0', aS = auto && ezPref('stAutoS') !== '0';
   $('seS').textContent = aT || aF || aS ? '✨ La IA está preparando el clip… puedes ir escribiendo el título' : '⏳ Abriendo el clip…';
-  stEdFmts(''); stEdTT(); stEdAutoUI(); cancelAnimationFrame(stEdRaf); stEdLoop();
+  stEdFmts(''); stEdTT(); stEdAutoUI(); cancelAnimationFrame(stEdRaf); stEdSeq = -1; stEdLoop();
   if (esTactil()) $('seTitle').placeholder = 'Título del clip';   // en el móvil no hay Ctrl+Enter, y no se abre el teclado sin que lo pidas
   else setTimeout(() => $('seTitle').focus(), 60);
   if (fresh && autoOff()) {   // todo lo automático desactivado: el clip se queda tal cual, sin IA
