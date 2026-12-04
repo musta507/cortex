@@ -313,6 +313,9 @@ const exportBlob = p => p.evaluate(async () => {
       const lado = await look();
       check('cabecera del directo con seis canales: una fila ordenada, los que no están en directo recogidos en un menú', ancho.pisa === 0 && ancho.fuera === 0 && ancho.filas === 1 && ancho.modoEntero && ancho.vivos === 3 && !ancho.canalesAbajo && ancho.videoDentro && (!ancho.plegado || menu === 'westcol,sxb,zelika'), { ancho, menu });
       check('con el editor abierto al lado: dos filas (botones arriba, canales debajo), nada se pisa y el directo no queda tapado', lado.pisa === 0 && lado.fuera === 0 && lado.filas === 1 && lado.modoEntero && lado.canalesAbajo && lado.videoDentro && lado.vivos === 3, lado);
+      // con el chat abierto y el editor al lado, el chat queda entre los dos (no tapado por el editor)
+      const ch = await p.evaluate(async () => { if (!$('livePage').classList.contains('chat-on')) $('lvChatB').click(); await sleep(400); const c = $('lvChat').getBoundingClientRect(), e = $('stEd').getBoundingClientRect(), m = $('lvMini').getBoundingClientRect(); return { chatR: Math.round(c.right), edL: Math.round(e.left), miniR: Math.round(m.right), chatL: Math.round(c.left), w: Math.round(c.width) }; });
+      check('chat abierto con el editor al lado: el chat se ve entre el directo y el editor', ch.w > 200 && ch.chatR <= ch.edL + 1 && ch.miniR <= ch.chatL + 1, ch);
       check('sin errores en la cabecera del directo', !errs.length, errs[0]);
       await ctx.close();
     }

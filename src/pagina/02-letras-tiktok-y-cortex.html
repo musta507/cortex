@@ -87,6 +87,10 @@
 :root{--seW:min(54vw,780px)}
 #livePage.dock{right:var(--seW)}
 #livePage.dock .lv-mini,#livePage.dock .lv-stage{min-width:0}
+/* chat abierto + editor al lado: el chat se pone entre el directo y el editor (antes quedaba tapado debajo del editor) */
+body:has(#livePage.dock.chat-on) .lv-chat{right:var(--seW);width:280px;z-index:44}
+#livePage.dock.chat-on{padding-right:280px}
+.st-btns .st-b{white-space:nowrap}
 .st-ed{position:fixed;top:0;right:0;bottom:0;width:var(--seW);z-index:45;background:#0C0C0F;border-left:1px solid rgba(255,255,255,.14);box-shadow:-18px 0 50px rgba(0,0,0,.5);padding:14px 16px;overflow:auto;display:flex;flex-direction:column;gap:10px;animation:seIn .25s ease-out}
 @keyframes seIn{from{transform:translateX(40px);opacity:0}to{transform:none;opacity:1}}
 .st-ed[hidden]{display:none}
