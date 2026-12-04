@@ -2014,4 +2014,18 @@ body.on-home .wrap>header,body.on-home #revPanel,body.on-home #rail,body.on-home
 .ok-btns button{width:auto;height:38px;padding:0 16px;border-radius:999px;font-size:13.5px;font-weight:600}
 .ok-btns .ok-no{background:transparent;border:1px solid rgba(255,255,255,.14);color:#E4E4E7}
 .ok-btns .ok-yes{background:#fff;color:#111;border:0}.ok-btns .ok-yes.danger{background:#EF4444;color:#fff}
+/* plataformas del buscador: sus nombres en su color (en vez de tres puntos) */
+.ls-bar .ls-plat{gap:4px;padding:5px;border-radius:11px}
+.ls-bar .ls-plat b{width:auto;height:auto;border-radius:7px;background:transparent;padding:5px 8px;font-size:12.5px;font-weight:700;line-height:1;letter-spacing:0}
+.ls-bar .ls-plat b.kick{color:#53FC18;background:rgba(83,252,24,.1)}.ls-bar .ls-plat b.tw{color:#B48CFF;background:rgba(145,70,255,.14)}.ls-bar .ls-plat b.yt{color:#FF5C5C;background:rgba(255,61,61,.12)}
+#lsQ{padding:0 0 0 4px;caret-color:#fff}
+@media (max-width:640px){.ls-bar .ls-plat{display:none}}
+/* Manual y Con IA con la misma cabecera, en el mismo sitio: mismo margen y ancho; la ventanita del directo (Con IA) va debajo de la cabecera, no encima */
+#livePage:not(.stage) .home-in{max-width:none;padding:12px 22px 16px!important;gap:12px}
+#livePage:not(.stage) .lv-head{margin-right:0!important}
+#livePage:not(.stage) .lv-mini{top:74px}
+#livePage .lv-head #lvMiniShow{order:1}
+#livePage:not(.stage) .lv-status,#livePage:not(.stage) .lv-crit,#livePage:not(.stage) .lv-auto{margin-right:400px}
+@media (max-width:1100px){#livePage:not(.stage) .lv-status,#livePage:not(.stage) .lv-crit,#livePage:not(.stage) .lv-auto{margin-right:320px}}
+#livePage .lv-head #lvMiniShow[hidden]{display:none!important}
 </style>

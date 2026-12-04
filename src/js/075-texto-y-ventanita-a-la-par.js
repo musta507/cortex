@@ -96,6 +96,8 @@ setTimeout(() => {
   $('lvMiniMin').onclick = () => $('lvMini').classList.toggle('min');
   $('lvMiniBig').onclick = () => $('lvMini').classList.toggle('big');
   // botón para abrirla a mano (aunque el grabador aún no marque el directo)
+  // «Ver el directo» solo hace falta si la ventanita está cerrada o recogida (si no, sobraba y movía la cabecera)
+  setInterval(() => { const b = $('lvMiniShow'), m = $('lvMini'); if (!b || $('livePage').hidden) return; const want = !(m.hidden || m.classList.contains('min')); if (b.hidden !== want) b.hidden = want; }, 500);
   $('lvMiniShow').onclick = () => {
     lvMiniOff = false; $('lvMini').classList.remove('min');
     const all = Object.values(liveSessions).sort((a, b) => b.status.started - a.status.started);
