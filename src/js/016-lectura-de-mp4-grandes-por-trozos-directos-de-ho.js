@@ -201,7 +201,7 @@ async function encDrain(ve, max, what) {
 async function expLogSave(ev) {
   try {
     const P = window.__expProf, f = x => +((x || 0) / 1000).toFixed(2);
-    const row = { cuando: new Date().toISOString(), ...ev, formato: layoutMode, calidad: $('quality').value, app: !!(window.cortexApp && window.cortexApp.isApp), giro: typeof antiRot === 'function' && antiRot(), sinTarjeta: encNoHw, lectorSinTarjeta: decNoHw,
+    const row = { cuando: new Date().toISOString(), ...ev, formato: layoutMode, calidad: expSummary(true), app: !!(window.cortexApp && window.cortexApp.isApp), giro: typeof antiRot === 'function' && antiRot(), sinTarjeta: encNoHw, lectorSinTarjeta: decNoHw,
       pasos: P ? { preparar: f(P.prep), preparado: P.pre || null, audio: f(P.audio), audioComprimir: f(P.audEnc), dibujar: f(P.draw), comprimir: f(P.enc), esperaCompresor: f(P.waitEnc), esperaLector: f(P.waitDec), cierre: f(P.end), montarArchivo: f(P.fin), total: f(P.total), fotogramas: P.n, fps: P.n && P.total ? +(P.n / (P.total / 1000)).toFixed(1) : 0, porSegundo: P.tl ? Array.from(P.tl, x => x || 0).join(' ') : null, capa: P.ov || null, capaModo: P.capaModo || null, capaPrueba: P.capaPrueba || null, tarjeta: P.hw, codec: P.codec, velocidadPrueba: P.probe, origen: P.src || null } : null, compresores: encMem() };
     try { if (!window.__gpu) { const g = document.createElement('canvas').getContext('webgl'), x = g && g.getExtension('WEBGL_debug_renderer_info'); window.__gpu = g ? String(x ? g.getParameter(x.UNMASKED_RENDERER_WEBGL) : g.getParameter(g.RENDERER)).slice(0, 120) : 'sin WebGL'; } row.grafica = window.__gpu; row.nucleos = navigator.hardwareConcurrency; } catch {}
     window.__expLast = row;
@@ -220,12 +220,4 @@ function expBtn(on) {
     b.hidden = !on;
   }
 }
-const expFast = () => $('quality').value === 'fast';
-setTimeout(() => {
-  const q = $('quality'), sq = $('seQ'), f = () => { $('fps').hidden = expFast(); };
-  try { const v = ezPref('expQ'); if (v && [...q.options].some(o => o.value === v)) q.value = v; } catch {}   // la calidad elegida se recuerda
-  if (sq) { sq.value = q.value; sq.addEventListener('change', () => { q.value = sq.value; q.dispatchEvent(new Event('change')); }); }
-  q.addEventListener('change', () => { f(); try { ezPref('expQ', q.value); } catch {} if (sq) sq.value = q.value; }); f();
-}, 0);
-const expBitrate = () => expFast() ? 22e6 : +$('quality').value >= 30e6 ? 45e6 : 30e6;   // rápida 22 Mb/s · normal 30 · máxima 45 (todas con el compresor más rápido que haya)   // rápida: 22 Mb/s (las tarjetas gráficas se quedan cortas con menos)
-const fps30 = () => expFast() || $('fps').value === '30';
+// los ajustes de exportación (tamaño, fotogramas, formato, calidad, sonido) viven en 016a-ajustes-de-exportacion.js

@@ -32,17 +32,20 @@ let expLastVenc = null;
 // exportación costaba hasta un segundo antes de empezar. Si el elegido falla, se olvida y se vuelve a elegir.
 let vencMemo = null, aencMemo = null;
 async function pickVideoEncoder(fps, bitrate, fast) {
-  const mk = () => [W, H, fps, bitrate, fast ? 1 : 0, encNoHw ? 1 : 0, JSON.stringify(encMem()).length].join('|');
+  const z = expSize(), mk = () => [z.w, z.h, expCfg.codec, fps, bitrate, fast ? 1 : 0, encNoHw ? 1 : 0, JSON.stringify(encMem()).length].join('|');
   if (vencMemo && vencMemo.key === mk()) return vencMemo.v;
   const v = await pickVideoEncoder0(fps, bitrate, fast);
   if (v) vencMemo = { key: mk(), v };
   return v;
 }
 async function pickVideoEncoder0(fps, bitrate, fast) {
-  const mk = (codec, hw, br) => { const c = { codec, width: W, height: H, framerate: fps, bitrate: br, bitrateMode: 'variable', latencyMode: 'quality' }; if (hw) c.hardwareAcceleration = 'prefer-hardware'; if (/^h[ve][cv]1/.test(codec)) c.hevc = { format: 'hevc' }; else c.avc = { format: 'avc' }; return c; };
+  const { w: EW, h: EH } = expSize();   // tamaño elegido en los ajustes de exportación (1080×1920 si no se toca)
+  // formato elegido a mano (H.265 o AV1): si este ordenador no puede, se avisa y se sigue con H.264
+  if (expCfg.codec === 'hevc' || expCfg.codec === 'av1') { const x = await expPickCodec(expCfg.codec, EW, EH, fps); if (x) return x; toast('Tu ordenador no puede exportar en ' + EXP_CODEC[expCfg.codec][0] + ': sale en H.264'); }
+  const mk = (codec, hw, br) => { const c = { codec, width: EW, height: EH, framerate: fps, bitrate: br, bitrateMode: 'variable', latencyMode: 'quality' }; if (hw) c.hardwareAcceleration = 'prefer-hardware'; if (/^h[ve][cv]1/.test(codec)) c.hevc = { format: 'hevc' }; else c.avc = { format: 'avc' }; return c; };
   const groups = [];
   // en la aplicación: HEVC con la tarjeta gráfica, como CapCut (mejor imagen con menos peso)
-  if (!encNoHw && window.cortexApp && window.cortexApp.isApp) groups.push(['hevc', ['hvc1.1.6.L123.B0', 'hev1.1.6.L123.B0'].map(c => mk(c, true, Math.round(bitrate * 0.75)))]);
+  if (!encNoHw && expCfg.codec === 'auto' && window.cortexApp && window.cortexApp.isApp) groups.push(['hevc', ['hvc1.1.6.L123.B0', 'hev1.1.6.L123.B0'].map(c => mk(c, true, Math.round(bitrate * 0.75)))]);
   if (!encNoHw) groups.push(['avc', ['avc1.640033', 'avc1.4d0033', 'avc1.640028', 'avc1.42e033'].map(c => mk(c, true, bitrate))]);
   groups.push(['sw', ['avc1.640033', 'avc1.42e033'].map(c => mk(c, false, bitrate))]);   // el compresor del navegador (modo calidad: el «realtime» se ve borroso)
   const mem = encMem(), found = [];
@@ -65,7 +68,7 @@ async function pickVideoEncoder0(fps, bitrate, fast) {
     { codec: 'vp09.00.41.08', mux: 'vp9', q: hi ? 18 : 26 },
   ];
   for (const mode of ['quantizer', 'variable']) for (const c of cands) {
-    const cfg = { codec: c.codec, width: W, height: H, framerate: fps, bitrateMode: mode, latencyMode: 'quality' };
+    const cfg = { codec: c.codec, width: EW, height: EH, framerate: fps, bitrateMode: mode, latencyMode: 'quality' };
     if (mode !== 'quantizer') cfg.bitrate = bitrate;
     if (c.mux === 'avc') cfg.avc = { format: 'avc' };
     try { if ((await VideoEncoder.isConfigSupported(cfg)).supported) return { cfg, mux: c.mux, q: mode === 'quantizer' ? c.q : null }; } catch {}
@@ -73,10 +76,10 @@ async function pickVideoEncoder0(fps, bitrate, fast) {
   return null;
 }
 const encOpts = (venc, key) => venc.q == null ? { keyFrame: key } : venc.mux === 'avc' ? { keyFrame: key, avc: { quantizer: venc.q } } : { keyFrame: key, vp9: { quantizer: venc.q } };
-async function pickAudioEncoder() { const k = aacBad ? 'opus' : 'aac'; if (aencMemo && aencMemo.k === k) return aencMemo.v; const v = await pickAudioEncoder0(); if (v) aencMemo = { k, v }; return v; }
+async function pickAudioEncoder() { const k = (aacBad ? 'opus' : 'aac') + expCfg.audio; if (aencMemo && aencMemo.k === k) return aencMemo.v; const v = await pickAudioEncoder0(); if (v) aencMemo = { k, v }; return v; }
 async function pickAudioEncoder0() {
   // AAC primero (TikTok no siempre acepta Opus dentro de un MP4); el compresor de Windows solo admite 96–192 kb/s
-  const cands = (aacBad ? [] : [320000, 256000, 192000, 160000, 128000, 96000].map(b => ({ codec: 'mp4a.40.2', mux: 'aac', bitrate: b }))).concat([{ codec: 'opus', mux: 'opus', bitrate: 320000 }]);
+  const cands = (aacBad ? [] : [320000, 256000, 192000, 160000, 128000, 96000].filter(b => b <= expCfg.audio * 1000).map(b => ({ codec: 'mp4a.40.2', mux: 'aac', bitrate: b }))).concat([{ codec: 'opus', mux: 'opus', bitrate: expCfg.audio * 1000 }]);
   for (const c of cands) {
     const cfg = { codec: c.codec, sampleRate: 48000, numberOfChannels: 2, bitrate: c.bitrate };
     try { if ((await AudioEncoder.isConfigSupported(cfg)).supported) return { cfg, mux: c.mux }; } catch {}
@@ -119,7 +122,7 @@ async function makeMuxer(fps, venc, aenc) {
   await loadScript(MUXER_URL, 'Mp4Muxer');
   return new Mp4Muxer.Muxer({
     target: new Mp4Muxer.ArrayBufferTarget(),
-    video: { codec: venc.mux, width: W, height: H, frameRate: fps },
+    video: { codec: venc.mux, width: venc.cfg.width, height: venc.cfg.height, frameRate: fps },
     audio: aenc ? { codec: aenc.mux, numberOfChannels: 2, sampleRate: 48000 } : undefined,
     fastStart: 'in-memory', firstTimestampBehavior: 'offset',
   });
@@ -163,11 +166,10 @@ async function expWarm() {
     if (!loaded || exporting || !file || !('VideoEncoder' in window)) return;
     loadScript(MUXER_URL, 'Mp4Muxer').catch(() => {});
     const M = await movieIndex(file); if (!M.vs.length || exporting) return;
-    const srcFps = M.vs.length / (vid.duration || M.dur || 1), fps = fps30() ? Math.min(30, Math.round(srcFps)) : Math.min(60, Math.round(srcFps));
+    const srcFps = M.vs.length / (vid.duration || M.dur || 1), fps = expFps(Math.round(srcFps));
     await pickVideoEncoder(fps, expBitrate(), expFast()); await pickAudioEncoder();
   } catch (e) { console.warn('preparar la exportación', e); }
 }
-for (const id of ['quality', 'fps']) $(id).addEventListener('change', () => setTimeout(expWarm, 300));
 setInterval(() => { try { if (loaded && !exporting && file && expWarmFor !== file && !document.hidden) { expWarmFor = file; setTimeout(expWarm, 1200); } } catch {} }, 1500);
 // exportación fotograma a fotograma (WebCodecs): calidad máxima, respeta los cortes
 // ceder el paso sin el retraso de 4 ms de setTimeout
@@ -197,7 +199,7 @@ async function exportFast(onProg, onStatus) {
 
   const srcD = vid.duration || (vt.duration / vt.timescale);
   const srcFps = samples.length / srcD; demuxFps = srcFps;
-  const fps = fps30() ? Math.min(30, Math.round(srcFps)) : Math.min(60, Math.round(srcFps));
+  const fps = expFps(Math.round(srcFps));
   const venc = EX.venc ? EX.venc(fps) : await pickVideoEncoder(fps, expBitrate(), expFast()); mark('compresor');
   if (!venc) throw new Error('sin codificador de vídeo');
 
@@ -266,7 +268,7 @@ async function exportFast(onProg, onStatus) {
         if (rx) rxFrame = await rx.get(T);
         if (EX.draw) EX.draw(t, f, T); else draw(t, true, f, T); f.close();
         const p1 = performance.now();
-        const vf = EX.frame ? EX.frame(Math.round(T * 1e6), Math.round(fdur * 1e6)) : new VideoFrame(cv, { timestamp: Math.round(T * 1e6), duration: Math.round(fdur * 1e6), alpha: 'discard' });   // el fotograma es opaco: sin canal de transparencia va por el camino corto
+        const vf = EX.frame ? EX.frame(Math.round(T * 1e6), Math.round(fdur * 1e6)) : expFrame(venc.cfg, Math.round(T * 1e6), Math.round(fdur * 1e6), true);   // el fotograma es opaco: sin canal de transparencia va por el camino corto
         if (!EX.noStill) EXS.tick(idx); ve.encode(vf, encOpts(venc, idx % (fps * 2) === 0)); vf.close(); idx++;
         const p2 = performance.now();
         await encDrain(ve, EX.depth || 10, 'comprimir el vídeo');
@@ -290,10 +292,10 @@ async function exportFast(onProg, onStatus) {
   if (vErr) throw encErr(vErr);
   onStatus('Terminando el audio…');
   await audP;
-  PF.audio = performance.now() - pt; PF.total = performance.now() - PF.t0; PF.ov = [OV.made, OV.used]; PF.src = `${config.codec} ${config.codedWidth}x${config.codedHeight} ${srcFps.toFixed(1)}fps → ${W}x${H} ${fps}fps ${Math.round(expBitrate() / 1e6)}Mb`; PF.hw = !!venc.hw; PF.codec = venc.cfg.codec; PF.probe = venc.probe || 0; window.__expProf = PF;
+  PF.audio = performance.now() - pt; PF.total = performance.now() - PF.t0; PF.ov = [OV.made, OV.used]; PF.src = `${config.codec} ${config.codedWidth}x${config.codedHeight} ${srcFps.toFixed(1)}fps → ${venc.cfg.width}x${venc.cfg.height} ${fps}fps ${Math.round(expBitrate() / 1e6)}Mb`; PF.hw = !!venc.hw; PF.codec = venc.cfg.codec; PF.probe = venc.probe || 0; window.__expProf = PF;
   if (!EX.noFreeze && EXS.frozen()) throw Object.assign(new Error('la imagen salió congelada'), { dec: true });   // se repite leyendo el vídeo sin la tarjeta gráfica y, si sigue igual, con otro método
   { const f0 = performance.now(); muxer.finalize(); try { mp4Check(muxer.target.buffer, muxer); } catch (e) { throw encErr(e); } PF.fin = performance.now() - f0; PF.total = performance.now() - PF.t0; }
-  return { blob: new Blob([muxer.target.buffer], { type: 'video/mp4' }), ext: 'mp4', fps, codec: venc.mux, mode: venc.hw ? 'rápida con tarjeta gráfica' : 'rápida', dur };
+  return { blob: new Blob([muxer.target.buffer], { type: 'video/mp4' }), ext: 'mp4', fps, w: venc.cfg.width, h: venc.cfg.height, codec: venc.mux, mode: venc.hw ? 'rápida con tarjeta gráfica' : 'rápida', dur };
   } finally { ovOn = false; shut = true; poke(); for (const f of q) { try { f.close(); } catch {} } q.length = 0; expShut(ve); expShut(dec); rxFrame = null; if (rx) rx.close(); }   // siempre se sueltan el compresor y el lector (si no, la exportación siguiente se quedaba sin ellos)
 }
 
@@ -319,7 +321,7 @@ async function exportPlay(onProg, onStatus) {
   let ve = null;
   try {
   const sf = snapFps(demuxFps || fpsEst || await estimateFps(tv));
-  const fps = fps30() ? Math.min(30, sf) : Math.min(60, sf);
+  const fps = expFps(sf);
   const venc = await pickVideoEncoder(fps, expBitrate(), expFast());
   if (!venc) throw new Error('sin codificador de vídeo');
   const SG = exportSegs(), dur = SG.reduce((a, g) => a + g.e - g.s, 0);
@@ -336,7 +338,7 @@ async function exportPlay(onProg, onStatus) {
   const emit = (frame, t, T) => {   // un fotograma del vídeo final
     if (img === rxVid && rxVid.duration) { const w = T % rxVid.duration; if (Math.abs(rxVid.currentTime - w) > 0.15) rxVid.currentTime = w; if (rxVid.paused) rxVid.play().catch(() => {}); }
     draw(t, true, frame, T);
-    const vf = new VideoFrame(cv, { timestamp: Math.round(T * 1e6), duration: Math.round(fdur * 1e6) });
+    const vf = expFrame(venc.cfg, Math.round(T * 1e6), Math.round(fdur * 1e6));
     EXS.tick(oi); ve.encode(vf, encOpts(venc, oi % (fps * 2) === 0)); vf.close(); oi++;
   };
   onStatus(`Exportando a ${fps} fps…`);
@@ -393,7 +395,7 @@ async function exportPlay(onProg, onStatus) {
   console.info('exportación por reproducción: fotogramas repetidos', dropped);
   if (dropped > total * 0.05) throw new Error('demasiados fotogramas perdidos');
   muxer.finalize(); try { mp4Check(muxer.target.buffer, muxer); } catch (e) { throw encErr(e); }
-  return { blob: new Blob([muxer.target.buffer], { type: 'video/mp4' }), ext: 'mp4', fps, codec: venc.mux, mode: 'completa' };
+  return { blob: new Blob([muxer.target.buffer], { type: 'video/mp4' }), ext: 'mp4', fps, w: venc.cfg.width, h: venc.cfg.height, codec: venc.mux, mode: 'completa' };
   } finally { try { tv.pause(); tv.removeAttribute('src'); tv.load(); tv.remove(); } catch {} expShut(ve); }
 }
 // exportación precisa para cualquier formato (HEVC/H.265, WEBM, MOV…): busca cada fotograma exacto en el vídeo
@@ -406,7 +408,7 @@ async function exportSeek(onProg, onStatus) {
   try {
   await expWait(new Promise((res, rej) => { tv.onloadeddata = res; tv.onerror = () => rej(new Error('vídeo')); }), 20000, 'abrir el vídeo');
   const sf = snapFps(demuxFps || fpsEst || await estimateFps(tv));
-  const fps = fps30() ? Math.min(30, sf) : Math.min(60, sf);
+  const fps = expFps(sf);
   const venc = await pickVideoEncoder(fps, expBitrate(), expFast());
   if (!venc) throw new Error('sin codificador de vídeo');
   const SG = exportSegs(), dur = SG.reduce((a, g) => a + g.e - g.s, 0);
@@ -432,7 +434,7 @@ async function exportSeek(onProg, onStatus) {
     const t = Math.min(L.t + fdur * 0.5, segs.length ? segs[L.i].e - 1e-3 : tv.duration - 1e-3);   // mitad del fotograma: siempre el correcto
     await seekTo(t); await rxSeekTo(T);
     draw(t, true, tv, T);
-    const vf = new VideoFrame(cv, { timestamp: Math.round(T * 1e6), duration: Math.round(fdur * 1e6) });
+    const vf = expFrame(venc.cfg, Math.round(T * 1e6), Math.round(fdur * 1e6));
     EXS.tick(i); ve.encode(vf, encOpts(venc, i % (fps * 2) === 0)); vf.close();
     await encDrain(ve, 4, 'comprimir el vídeo');
     if (vErr) throw encErr(vErr);
@@ -442,7 +444,7 @@ async function exportSeek(onProg, onStatus) {
   await expWait(ve.flush(), 15000, 'terminar de comprimir el vídeo', { enc: true });
   if (vErr) throw encErr(vErr);
   muxer.finalize(); try { mp4Check(muxer.target.buffer, muxer); } catch (e) { throw encErr(e); }
-  return { blob: new Blob([muxer.target.buffer], { type: 'video/mp4' }), ext: 'mp4', fps, codec: venc.mux, mode: 'precisa' + (EXS.frozen() ? ' · ⚠ LA IMAGEN PARECE CONGELADA: revisa el vídeo antes de subirlo' : '') };
+  return { blob: new Blob([muxer.target.buffer], { type: 'video/mp4' }), ext: 'mp4', fps, w: venc.cfg.width, h: venc.cfg.height, codec: venc.mux, mode: 'precisa' + (EXS.frozen() ? ' · ⚠ LA IMAGEN PARECE CONGELADA: revisa el vídeo antes de subirlo' : '') };
   } finally { try { tv.removeAttribute('src'); tv.load(); } catch {} expShut(ve); }
 }
 
@@ -458,7 +460,7 @@ async function exportRealtime(onProg, onStatus, why) {
   ensureAudio();
   const mime = pickMime();
   if (!mime) throw new Error('Este navegador no puede grabar vídeo. Usa Chrome o Edge en el ordenador.');
-  const fps = fps30() ? 30 : 60;
+  const fps = expCfg.fps > 30 ? 60 : 30;
   onStatus('Exportando en tiempo real… no cambies de pestaña.');
   const G = expGen;
   vid.pause();
@@ -467,7 +469,7 @@ async function exportRealtime(onProg, onStatus, why) {
   draw(0, true);
   const vs = cv.captureStream(fps);
   const rec = new MediaRecorder(new MediaStream([vs.getVideoTracks()[0], ...recDest.stream.getAudioTracks()]),
-    { mimeType: mime, videoBitsPerSecond: expBitrate(), audioBitsPerSecond: 320000 });
+    { mimeType: mime, videoBitsPerSecond: expBitrate(), audioBitsPerSecond: expCfg.audio * 1000 });
   const parts = [];
   rec.ondataavailable = e => { if (e.data.size) parts.push(e.data); };
   const done = new Promise(r => rec.onstop = r);
@@ -521,6 +523,8 @@ async function doExport(opts = {}) {
     let o;
     await preloadEmojis(); expTick();
     const next = (e, txt) => { if (e && e.expFatal) throw e; expChk(G); console.warn(txt, e); expTries.push(String(e && e.message || e).slice(0, 90)); bar.style.width = '0%'; if (e && e.stall) toast('Ese método ' + e.message.replace('parada', 'parado') + ': pruebo con otro'); };
+    // «Precisa» (ajustes de exportación): fotograma a fotograma desde el principio; si no puede, sigue con el método rápido de siempre
+    if (expCfg.speed === 'precise') { try { return await exportSeek(onProg, onStatus); } catch (e) { next(e, 'Exportación precisa no disponible, uso la rápida:'); } }
     try {
       for (let k = 0; ; k++) {
         try { o = await exportFast(onProg, onStatus); break; }
@@ -559,7 +563,7 @@ async function doExport(opts = {}) {
 @@fin
     try { clipLogAdd({ tipo: 'exportado', ...clipLogSnap(), exportacion: { modo: out.mode || 'en tiempo real', fps: out.fps, tardo_s: +((performance.now() - t0) / 1000).toFixed(1) } }); } catch (e) { console.warn('registro', e); }
     expLogSave({ ok: true, modo: out.mode || 'en tiempo real', fps: out.fps, codec: out.codec, clip_s: +(out.dur || 0).toFixed(1), tardo_s: +((performance.now() - t0) / 1000).toFixed(1), mb: +(out.blob.size / 1048576).toFixed(1), intentos: expTries });
-    setStatus(st, `Vídeo listo · ${out.fps} fps · ${out.codec === 'avc' ? 'H.264' : out.codec === 'vp9' ? 'VP9' : out.codec} · exportación ${out.mode || 'en tiempo real'} · ${((performance.now() - t0) / 1000).toFixed(1)} s${out.dur ? ` (${(out.dur / Math.max(0.1, (performance.now() - t0) / 1000)).toFixed(1).replace('.', ',')}× más rápido que el clip)` : ''}.`, 'ok');
+    setStatus(st, `Vídeo listo · ${out.w ? out.w + '×' + out.h + ' · ' : ''}${out.fps} fps · ${({ avc: 'H.264', hevc: 'H.265', av1: 'AV1', vp9: 'VP9' })[out.codec] || out.codec} · exportación ${out.mode || 'en tiempo real'} · ${((performance.now() - t0) / 1000).toFixed(1)} s${out.dur ? ` (${(out.dur / Math.max(0.1, (performance.now() - t0) / 1000)).toFixed(1).replace('.', ',')}× más rápido que el clip)` : ''}.`, 'ok');
   } catch (err) {
     console.error(err); out = null;
     expLogSave({ ok: false, error: String(err && err.message || err).slice(0, 160), tardo_s: +((performance.now() - t0) / 1000).toFixed(1), intentos: expTries });
