@@ -246,7 +246,7 @@ body:has(#livePage.dock.chat-on) .lv-chat{right:var(--seW);width:280px;z-index:4
 .st-m span{font-weight:600;min-width:0;overflow:hidden;text-overflow:ellipsis}.st-m b{flex:none}.st-m b+span{color:#A1A1AA;font-weight:500}
 @container (max-width:70px){.st-m b+span{display:none}}
 @container (max-width:30px){.st-m b,.st-m span{display:none}}
-.st-m:hover{background:linear-gradient(180deg,color-mix(in srgb,var(--c) 10%,transparent),color-mix(in srgb,var(--c) 30%,transparent));outline:0}
+.st-items .st-m:hover:not(:disabled){background:linear-gradient(180deg,color-mix(in srgb,var(--c) 10%,transparent),color-mix(in srgb,var(--c) 30%,transparent))!important;border-color:transparent!important;outline:0}
 .st-zone{position:absolute;top:0;bottom:0;right:0;background:rgba(255,255,255,.14);border-left:2px solid #fff;pointer-events:none}
 .st-zone[hidden]{display:none}
 .st-graph{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;border-radius:12px;overflow:hidden}

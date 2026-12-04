@@ -45,12 +45,13 @@ function stGraphDraw(S, a, ref) {
   }
   P.setAttribute('d', d); A.setAttribute('d', d + `L${q[q.length - 1][0].toFixed(1)} 100L${q[0][0].toFixed(1)} 100Z`);
   // un número discreto en los picos (×2 o más)
-  const pk = []; for (let i = 1; i < pts.length - 1; i++) if (pts[i][1] >= 2 && pts[i][3] >= pts[i - 1][3] && pts[i][3] > pts[i + 1][3] && pts[i][0] > a + 4 && pts[i][0] < ref - 2) pk.push(pts[i]);
+  const zones = (S.moments || []).filter(m => m.t1 > a && m.t0 < ref + 5 && !liveHidden.has(m.id)).map(m => [m.t0 - 3, m.t1 + 3]);
+  const pk = []; for (let i = 1; i < pts.length - 1; i++) if (pts[i][1] >= 2 && pts[i][3] >= pts[i - 1][3] && pts[i][3] > pts[i + 1][3] && pts[i][0] > a + 4 && pts[i][0] < ref - 8 && !zones.some(z => pts[i][0] > z[0] && pts[i][0] < z[1])) pk.push(pts[i]);
   pk.sort((x, y) => y[1] - x[1]); const keep = []; for (const p of pk) if (keep.length < 4 && !keep.some(k => Math.abs(k[0] - p[0]) < 14)) keep.push(p);
   keep.sort((x, y) => x[0] - y[0]);
   while (L.childElementCount > keep.length) L.lastChild.remove();
   while (L.childElementCount < keep.length) L.append(document.createElement('span'));
-  keep.forEach((p, i) => { const s = L.children[i], t = fmtX(p[1]); if (s.textContent !== t) s.textContent = t; s.style.left = Math.min(97, Math.max(3, X(p[0]) / 10)).toFixed(2) + '%'; s.style.top = Math.max(26, Y(p[3]) - 3).toFixed(1) + '%'; });
+  keep.forEach((p, i) => { const s = L.children[i], t = fmtX(p[1]); if (s.textContent !== t) s.textContent = t; s.style.left = Math.min(97, Math.max(3, X(p[0]) / 10)).toFixed(2) + '%'; s.style.top = Math.max(44, Y(p[3]) - 3).toFixed(1) + '%'; });
 }
 // hora de la línea, suave: avanza con el reloj en cada fotograma y se corrige poco a poco hacia la del directo
 // (la del directo da saltitos: el retraso del vídeo cambia a cada momento y el vídeo avanza a trompicones)
@@ -96,8 +97,9 @@ function stTick() {
     if (on) { $('stMarkCut').textContent = `✂️ Sacar desde la marca (${Math.round(d)} s)`; $('stMarkT').textContent = d > 180 ? 'La marca es de hace más de 3 min: el clip saldrá largo.' : ''; } else $('stMarkT').textContent = 'Cuando empiece algo bueno, marca el inicio (tecla M) y sácalo cuando acabe.'; }
   const cOff = critOff(), ms = (S.moments || []).filter(m => m.t1 > a && m.t0 < ref + 5 && !liveHidden.has(m.id) && !cOff.has(m.src));
   for (const m of ms) {
-    const l = Math.max(-2, px(m.t0)), r = Math.min(103, px(m.t1)); if (r <= l) continue;
-    const b = document.createElement('button'); b.className = 'st-m'; b.style.left = l + '%'; b.style.width = (r - l) + '%'; b.style.setProperty('--c', ST_COL[m.src] || '#fff');
+    const l0 = px(m.t0), l = Math.max(-2, l0), r = Math.min(103, px(m.t1)); if (r <= l) continue;
+    const b = document.createElement('button'); b.className = 'st-m'; b.style.left = l + '%'; b.style.width = (r - l) + '%';
+    if (l0 < 1.5) b.style.paddingLeft = `calc(${(1.5 - l).toFixed(2)}% + 8px)`;   // empezó antes de lo que se ve: la cifra se queda a la vista, no cortada b.style.setProperty('--c', ST_COL[m.src] || '#fff');
     if (m.src === 'chat') { b.innerHTML = '<b></b><span>chat</span>'; b.firstChild.textContent = fmtX(chatX(m)); } else { b.innerHTML = '<span></span>'; b.lastChild.textContent = m.info || m.src; } b.title = (m.info || m.src) + ' · pulsa para sacar este momento';
     b.onclick = () => stCut(m); box.append(b);
   }
