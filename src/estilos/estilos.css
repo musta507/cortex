@@ -2030,7 +2030,13 @@ body.on-home .wrap>header,body.on-home #revPanel,body.on-home #rail,body.on-home
 #livePage .lv-head #lvMiniShow[hidden]{display:none!important}
 /* canales del directo al pasar el ratón: el elegido sigue blanco con letra oscura (antes se volvía gris y la letra no se leía),
    los demás se aclaran un poco; sin transición, porque la fila se vuelve a pintar cada poco y parpadeaba */
-#livePage .lv-cbar .lv-chip{transition:none!important}
+#livePage .lv-cbar .lv-chip{transition:background-color .18s ease,border-color .18s ease,color .18s ease,transform .18s ease,box-shadow .18s ease!important}
+#livePage .lv-cbar .lv-crow .lv-chip:hover:not(:disabled){transform:translateY(-1px)}
+#livePage .lv-cbar .lv-crow .lv-chip.on:hover:not(:disabled){box-shadow:0 0 0 2px rgba(255,255,255,.14)}
+#livePage .lv-cbar .lv-crow .lv-chip:active:not(:disabled){transform:translateY(0) scale(.97);transition-duration:.08s!important}
+#livePage .lv-cbar .lv-chip .lv-dot{transition:transform .18s ease}
+#livePage .lv-cbar .lv-chip:hover .lv-dot{transform:scale(1.25)}
+@media (prefers-reduced-motion:reduce){#livePage .lv-cbar .lv-chip,#livePage .lv-cbar .lv-chip .lv-dot{transition:none!important;transform:none!important}}
 #livePage .lv-cbar .lv-chip.on,#livePage .lv-cbar .lv-chip.on:hover:not(:disabled){background:#fff!important;color:#111!important;border-color:#fff!important}
 #livePage .lv-cbar .lv-chip.on:hover:not(:disabled){background:#EDEDF0!important}
 #livePage .lv-cbar .lv-chip.on span,#livePage .lv-cbar .lv-chip.on:hover span{color:#111!important}
@@ -2042,4 +2048,12 @@ body.on-home .wrap>header,body.on-home #revPanel,body.on-home #rail,body.on-home
 .st-items .st-m{text-shadow:0 1px 2px rgba(0,0,0,.55)!important;font-size:12.5px!important}
 .st-items .st-m b,.st-items .st-m b+span,.st-items .st-m span{color:var(--c)!important;font-weight:700!important}
 .st-items .st-m.end{justify-content:flex-end;padding-left:0!important;padding-right:8px}
+/* Manual / Con IA al pasar el ratón: el elegido sigue blanco con letra oscura (antes se volvía gris y no se leía);
+   el otro se aclara y su letra pasa a blanco, con una transición suave */
+#livePage .lv-head .lv-modes button{transition:background-color .18s ease,color .18s ease,transform .18s ease!important}
+#livePage .lv-head .lv-modes button.on,#livePage .lv-head .lv-modes button.on:hover:not(:disabled){background:#fff!important;color:#111!important;border-color:transparent!important}
+#livePage .lv-head .lv-modes button.on:hover:not(:disabled){background:#EDEDF0!important}
+#livePage .lv-head .lv-modes button:not(.on):hover:not(:disabled){background:rgba(255,255,255,.1)!important;color:#fff!important;border-color:transparent!important}
+#livePage .lv-head .lv-modes button:active:not(:disabled){transform:scale(.97);transition-duration:.08s!important}
+@media (prefers-reduced-motion:reduce){#livePage .lv-head .lv-modes button{transition:none!important;transform:none!important}}
 </style>

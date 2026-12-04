@@ -54,7 +54,19 @@ function lvChanBar(st, S) {
   add.onclick = () => lvChanAdd(add); bar.append(add);
   const cfg = document.createElement('button'); cfg.type = 'button'; cfg.className = 'lv-chip ghost'; cfg.innerHTML = '⚙<span> Ajustes del directo</span>'; cfg.title = 'Cuentas de clippers, IA que escucha, quitar canales y carpeta del grabador';
   cfg.onclick = () => $('lvCfg').click(); bar.append(cfg);
-  st.append(bar); lvChanFit();
+  // si la fila ya está pintada con los mismos canales, solo se cambian los minutos: los botones siguen siendo los mismos
+  // (rehacerlos cada medio segundo cortaba la animación al pasar el ratón y hacía parpadear)
+  const old = st.querySelector(':scope > .lv-cbar'), nb = [...bar.querySelectorAll('button')];
+  if (old) {
+    const ob = [...old.querySelectorAll('button')], sig = L => L.map(b => b.className + '|' + (b.querySelector('span') || {}).textContent).join('/');
+    if (ob.length === nb.length && sig(ob) === sig(nb)) {
+      nb.forEach((b, i) => { const o = ob[i], e = b.querySelector('em'), oe = o.querySelector('em'); if (e && oe && oe.textContent !== e.textContent) oe.textContent = e.textContent; o.title = b.title; o.onclick = b.onclick; });
+      const om = old.querySelector('.lv-chip.more'); if (om) { const oo = offs.map(b => ob[nb.indexOf(b)]).filter(Boolean); om.onclick = () => lvChanMore(om, oo); }
+      lvChanFit(); return;
+    }
+    old.replaceWith(bar);
+  } else st.prepend(bar);
+  lvChanFit();
   row.onscroll = () => { lvChanFit.x = row.scrollLeft; lvChanEdges(row); };
 }
 // ¿caben todos los canales en la fila? Si no, se recogen los que no están en directo; si aun así no caben, la fila se desliza con la rueda

@@ -117,7 +117,8 @@ function liveRender(state) {
   if (state === 'need-dir') { st.innerHTML = '<p class="hint">Falta elegir la carpeta del grabador (en Ajustes → Directo).</p>'; box.innerHTML = ''; return; }
   if (state === 'no-rec') { st.innerHTML = '<div class="lv-off">⚫ El grabador aún no ha grabado nada. Abre «Grabador Cortex.bat» en la carpeta del grabador y déjalo abierto: en cuanto el streamer empiece, aparecerá aquí.</div>'; box.innerHTML = ''; return; }
   const S = Object.values(liveSessions).sort((a, b) => b.status.started - a.status.started);
-  st.innerHTML = ''; lvChanBar(st, S);
+  { const ob = st.querySelector(':scope > .lv-cbar'); [...st.childNodes].forEach(n => { if (n !== ob) n.remove(); }); }   // la fila de canales no se quita: así el ratón encima no parpadea
+  lvChanBar(st, S);
   if (!S.some(s => s.on)) { const p = document.createElement('div'); p.className = 'lv-off'; p.textContent = '⚫ Ahora mismo no hay ningún directo. Deja el grabador abierto: empieza a grabar solo cuando el streamer entra en directo.'; st.append(p); }
   for (const s of (lvChanBarOn ? [] : S.filter(s => s.on || Date.now() / 1000 - s.status.updated < 3600 * 3))) {
     const p = document.createElement('div'); p.className = 'lv-pill' + (s.on ? ' on' : '');
