@@ -2056,4 +2056,13 @@ body.on-home .wrap>header,body.on-home #revPanel,body.on-home #rail,body.on-home
 #livePage .lv-head .lv-modes button:not(.on):hover:not(:disabled){background:rgba(255,255,255,.1)!important;color:#fff!important;border-color:transparent!important}
 #livePage .lv-head .lv-modes button:active:not(:disabled){transform:scale(.97);transition-duration:.08s!important}
 @media (prefers-reduced-motion:reduce){#livePage .lv-head .lv-modes button{transition:none!important;transform:none!important}}
+/* pantalla de carga al entrar en «En directo» */
+#lvLoad{position:fixed;inset:0;z-index:85;display:grid;place-items:center;background:var(--bg,#0C0C0F);opacity:1;transition:opacity .25s ease}
+#lvLoad[hidden]{display:none}
+#lvLoad.out{opacity:0;pointer-events:none}
+#lvLoad .lvl-in{display:flex;flex-direction:column;align-items:center;gap:10px;text-align:center;animation:seFade .3s ease both}
+#lvLoad .lvl-sp{width:34px;height:34px;border-radius:50%;border:3px solid rgba(255,255,255,.12);border-top-color:#fff;animation:aispin .8s linear infinite;margin-bottom:6px}
+#lvLoad b{font-size:15px;font-weight:600;color:#fff}
+#lvLoad small{font-size:13px;color:#8E8E96}
+@media (prefers-reduced-motion:reduce){#lvLoad .lvl-sp{animation-duration:2s}#lvLoad{transition:none}}
 </style>

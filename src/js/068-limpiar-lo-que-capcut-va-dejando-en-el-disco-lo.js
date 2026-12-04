@@ -117,6 +117,7 @@ async function openLive() {
   }
   try { await writeGrabadorFiles(); await writeLiveConfig(); } catch (e) { console.warn(e); }
   try { liveHidden = new Set((await kv.get('live-hidden')) || []); } catch {}
+  try { lvLoadOn(); } catch {}
   $('home').hidden = true; $('livePage').hidden = false; $('liveBack').hidden = true; lvFmtUI(); lvMiniOff = false; stMode();
   liveNew = 0; document.title = document.title.replace(/^\(\d+\) /, '');
   if (!liveTimer) liveTimer = setInterval(livePoll, 1500);
@@ -192,7 +193,7 @@ async function livePoll() {
     }
     liveRender();
   } catch (e) { console.warn('Directo', e); try { const st = $('lvStatus'); let w = st.querySelector('.lv-err'); if (!w) { w = document.createElement('div'); w.className = 'lv-off lv-err'; st.prepend(w); } w.textContent = '⚠️ No puedo actualizar el panel: ' + String(e.message || e).slice(0, 160); } catch {} }
-  finally { livePolling = false; }
+  finally { livePolling = false; try { lvLoadDone(); } catch {} }
 }
 function liveNotify(S, m) {
   if (!lvExtra() && m.src !== 'ia') return;   // escondido: sin avisos de lo que no se enseña

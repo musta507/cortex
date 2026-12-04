@@ -653,6 +653,8 @@ const exportBlob = p => p.evaluate(async () => {
         await applyPreset(P('Podcast')); await w(400); const a = [logoPos.x, logoPos.y]; await applyPreset(P('Reacción')); await w(400); const b2 = [logoPos.x, logoPos.y];
         const saved = logoCfgNow().byFmt; clearLogo(false); return [a[0] === 300 && a[1] === 1500, b2[0] === 800 && b2[1] === 400, !!(saved.podcast && saved.reaccion)]; });
       check('el logo recuerda su sitio en cada formato (y se guarda con el creador)', lgf.every(Boolean), lgf);
+      const ld = await p.evaluate(async () => { const w = ms => new Promise(r => setTimeout(r, ms)); lvLoadOn(); const a = !$('lvLoad').hidden; lvLoadDone(); await w(4600); return [a, $('lvLoad').hidden]; });
+      check('al entrar en el directo sale «Cargando el directo…» y se quita sola', ld.every(Boolean), ld);
       check('sin errores en el directo', !errs.length, errs[0]);
       await ctx.close();
     }
