@@ -45,7 +45,8 @@ function renderBgThumbs() {
   });
 }
 vid.addEventListener('loadeddata', () => setTimeout(renderBgThumbs, 100));
-vid.addEventListener('seeked', () => { if ($('s5').classList.contains('open')) renderBgThumbs(); });
+let bgThT = 0;
+vid.addEventListener('seeked', () => { if (!$('s5').classList.contains('open') || edCovered()) return; clearTimeout(bgThT); bgThT = setTimeout(function go() { if (pvBusy()) { bgThT = setTimeout(go, 250); return; } renderBgThumbs(); }, 120); });   // al arrastrar la línea: una vez al parar, no en cada salto
 
 function updSummaries() {
   const set = (id, t) => { const el = $('sum-' + id); if (el && el.textContent !== t) el.textContent = t; };
@@ -64,10 +65,10 @@ function updSummaries() {
   $('s1').classList.toggle('done', !!file);
   $('sL').classList.toggle('done', !!logo);
 }
-setInterval(() => { updSummaries(); syncTiles(); callOptsSync(); }, 500);
+setInterval(() => { if (PVQ.moving || edCovered()) return; updSummaries(); syncTiles(); callOptsSync(); }, 500);   // con el panel del clip delante o moviendo algo, no hace falta
 
 function callOptsSync() {
-  const o = $('callOpts'); if (!o) return; const on = callOn() && !multiOn(); o.hidden = !on; if (!on) return;
+  const o = $('callOpts'); if (!o) return; const on = callOn() && !multiOn(); if (o.hidden !== !on) o.hidden = !on; if (!on) return;
   o.querySelectorAll('#callNSeg button').forEach(b => b.classList.toggle('on', +b.dataset.n === (crops.n || 2)));
 }
 setTimeout(() => { const g = $('callNSeg'); if (!g) return; g.addEventListener('click', e => { const b = e.target.closest('button'); if (b) { setCallN(+b.dataset.n); callOptsSync(); } });
@@ -78,7 +79,7 @@ setTimeout(() => { const g = $('callNSeg'); if (!g) return; g.addEventListener('
   const minW = 420, maxW = () => Math.max(minW, innerWidth - 340);
   const set = w => { if (w == null) { document.documentElement.style.removeProperty('--seW'); return; } document.documentElement.style.setProperty('--seW', Math.round(Math.max(minW, Math.min(maxW(), w))) + 'px'); };
   try { const v = +localStorage.getItem('cortex-seW'); if (v) set(v); } catch {}
-  const show = () => { const e = $('stEd'); rz.hidden = !e || e.hidden || e.classList.contains('full'); };
+  const show = () => { const e = $('stEd'), h = !e || e.hidden || e.classList.contains('full'); if (rz.hidden !== h) rz.hidden = h; };   // (solo se escribe si cambia: escribir lo mismo también hace trabajar a la página)
   setInterval(show, 400);
   let d = null;
   rz.addEventListener('pointerdown', e => { e.preventDefault(); rz.setPointerCapture(e.pointerId); d = { x: e.clientX, w: $('stEd').getBoundingClientRect().width }; rz.classList.add('on'); document.body.classList.add('se-rzing'); });
@@ -88,6 +89,6 @@ setTimeout(() => { const g = $('callNSeg'); if (!g) return; g.addEventListener('
   rz.addEventListener('dblclick', () => { set(null); try { localStorage.removeItem('cortex-seW'); } catch {} dispatchEvent(new Event('resize')); });
   addEventListener('resize', () => { const v = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--seW')); if (v > maxW()) set(maxW()); });
 })();
-setTimeout(() => { const hb = $('lvPrepH'); if (hb) { hb.onclick = () => stEdPrep(); setInterval(() => { const ed = $('stEd'); hb.hidden = !!(ed && !ed.hidden); }, 600); }
+setTimeout(() => { const hb = $('lvPrepH'); if (hb) { hb.onclick = () => stEdPrep(); setInterval(() => { const ed = $('stEd'), h = !!(ed && !ed.hidden); if (hb.hidden !== h) hb.hidden = h; }, 600); }
 }, 0);
 

@@ -52,6 +52,7 @@ function thumbFill(tv, mt) {
 async function bgWait(first) {
   if (first) for (let k = 0; k < 8; k++) { if (clipScan || !loaded) break; const [a, b] = srcRange(); if (b - a > SCAN_AUTO_MAX) break; await sleep(250); }   // un momento para que arranque el estudio (si toca)
   while (exporting || scanBusy() || (clipScan && !clipScan.dead && clipScan.ms == null)) await sleep(250);
+  await pvCalm();   // y mientras mueves algo o se reproduce el clip, las miniaturas no le quitan sitio
 }
 // la pasada: el vídeo se reproduce sin sonido lo más deprisa que da el ordenador y se va tomando nota
 // (cambios de imagen para los cortes de escena y una muestra pequeña cada poco para seguir la cara)

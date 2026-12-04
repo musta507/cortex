@@ -349,7 +349,7 @@ $('tlInner').addEventListener('pointerdown', e => {
 });
 $('tlInner').addEventListener('pointermove', e => {
   const d = tlDrag; if (!d) return;
-  if (d.mode === 'scrub') { seekOut(tAtClient(e.clientX)); return; }
+  if (d.mode === 'scrub') { mtSeekOut(Math.max(0, Math.min(totalDur() - 0.0005, tAtClient(e.clientX)))); return; }   // sin atascar el vídeo: solo se pide otro salto cuando acaba el anterior
   const k = pps(), dT = (e.clientX - d.x0) / k;
   if (Math.abs(e.clientX - d.x0) > 2) d.moved = true;
   if (!d.moved) return;
@@ -391,6 +391,7 @@ $('tlInner').addEventListener('pointermove', e => {
 });
 function endTlDrag() {
   const d = tlDrag; tlDrag = null; $('snapline').hidden = true; ppsLock = null; tlSig = '';
+  if (d && d.mode === 'scrub') { try { mtPhSync(); } catch {} }
   if (!d || d.mode === 'scrub') return;
   if (!d.moved) {   // clic sin arrastrar: seleccionar solo esto
     if (d.key && tsel.size > 1 && tsel.has(d.key)) selectKey(d.key);

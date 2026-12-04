@@ -160,13 +160,15 @@ function seChipsSync() {
   words.forEach((w, i) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'chip' + (titleHL.has(i) ? ' on' : ''); b.textContent = w; b.setAttribute('aria-pressed', titleHL.has(i));
     b.onclick = () => { titleHL.has(i) ? titleHL.delete(i) : titleHL.add(i); try { renderChips(); } catch {} pushHistory(); seChipsSync(); }; box.append(b); });
 }
+let stEdSeq = -1, stEdAt = 0;
 function stEdLoop() {
   if ($('stEd').hidden) return;
-  if (stPend) { stEdRaf = requestAnimationFrame(stEdLoop); return; }   // aún se está preparando: no se pisa lo que escribes
-  try { const c = $('seCv'), src = $('cv'); c.getContext('2d').drawImage(src, 0, 0, c.width, c.height); } catch {}
+  if (stPend) { stEdSeq = -1; stEdRaf = requestAnimationFrame(stEdLoop); return; }   // aún se está preparando: no se pisa lo que escribes
+  // la copia de la vista previa solo se rehace cuando la vista previa ha cambiado (antes, 60 veces por segundo aunque estuviera quieta)
+  { const now = performance.now(); if (stEdSeq !== PVQ.seq || now - stEdAt > 700) { stEdSeq = PVQ.seq; stEdAt = now; try { const c = $('seCv'), src = $('cv'); c.getContext('2d').drawImage(src, 0, 0, c.width, c.height); } catch {} } }
   try { mtRender(); } catch (e) { if (!mtRender.w) { mtRender.w = 1; console.warn('línea de tiempo', e); } }
   try { seChipsSync(); } catch {}
-  $('sePlay').textContent = vid.paused ? '▶' : '❚❚';
+  { const b = $('sePlay'), t = vid.paused ? '▶' : '❚❚'; if (b.dataset.st !== t) { b.dataset.st = t; b.textContent = t; } }   // solo cuando cambia (escribirlo en cada fotograma obligaba a repintar el panel 60 veces por segundo)
   { const tv = titleIsDefault() ? '' : $('title').value; if (document.activeElement !== $('seTitle') && $('seTitle').value !== tv) $('seTitle').value = tv; }
   if (exporting) { $('seBarW').hidden = false; $('seBar').style.width = $('eBar').style.width; $('seS').textContent = $('eStatus').textContent; }
   stEdRaf = requestAnimationFrame(stEdLoop);
@@ -180,7 +182,7 @@ function stEdPrep() {
   stPend = 'prep'; stPendFmt = k ? k.f : ''; stDock = true; $('livePage').classList.add('dock'); $('stEd').classList.remove('full'); $('stEd').hidden = false;
   $('seT').innerHTML = '<i></i>Tu clip <em>vacío</em>'; $('seRes').innerHTML = ''; $('seBarW').hidden = true; $('seTitle').value = k ? k.t : ''; $('seExp').disabled = true;
   $('seS').textContent = 'Editor vacío: saca un clip del directo o sube un vídeo (➕ Subir un vídeo, o arrástralo aquí). El título, el formato y la plantilla que pongas se usan en él.';
-  stEdFmts(stPendFmt); stPrepDraw(); stEdTT(); try { mtBlank(); } catch {} cancelAnimationFrame(stEdRaf); stEdLoop(); setTimeout(() => $('seTitle').focus(), 50);
+  stEdFmts(stPendFmt); stPrepDraw(); stEdTT(); try { mtBlank(); } catch {} cancelAnimationFrame(stEdRaf); stEdSeq = -1; stEdLoop(); setTimeout(() => $('seTitle').focus(), 50);
 }
 // vaciar el panel sin cerrarlo: el reproductor queda vacío y listo para el siguiente clip (se guardan el título y el formato)
 function stEdEmpty() {
@@ -236,7 +238,7 @@ function stEdPend(m) {
   $('seT').innerHTML = `<i></i>Tu clip <em>${Math.round(m.t1 - m.t0)} s</em>`; $('seRes').innerHTML = ''; $('seBarW').hidden = true; $('seTitle').value = prep ? prep.t : ''; $('seExp').disabled = true;
   $('seS').textContent = prep && (prep.t.trim() || prep.f) ? '⏳ Guardando el clip… Le pongo el título y el formato que preparaste.' : '⏳ Guardando el clip… Mientras, ve poniendo el título y el formato.';
   const c = $('seCv'), x = c.getContext('2d'); x.fillStyle = '#000'; x.fillRect(0, 0, c.width, c.height); x.fillStyle = '#A1A1AA'; x.font = '600 26px system-ui'; x.textAlign = 'center'; x.fillText('Guardando el clip…', c.width / 2, c.height / 2);
-  stEdFmts(stPendFmt); stEdTT(); try { mtBlank(); } catch {} cancelAnimationFrame(stEdRaf); stEdLoop(); setTimeout(() => $('seTitle').focus(), 50);
+  stEdFmts(stPendFmt); stEdTT(); try { mtBlank(); } catch {} cancelAnimationFrame(stEdRaf); stEdSeq = -1; stEdLoop(); setTimeout(() => $('seTitle').focus(), 50);
 }
 async function stEdOpen(S, g, c) {
   const aT = ezPref('stAutoT') !== '0', aF = ezPref('stAutoF') !== '0', aS = ezPref('stAutoS') !== '0';
