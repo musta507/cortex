@@ -63,7 +63,9 @@ async function lsRenderMine(fetch = true) {
   const slugs = await lsMineSlugs();
   $('lsMineH').hidden = box.hidden = !slugs.length;
   const known = new Map((LS.mine || []).map(x => [x.slug, x]));
-  const draw = () => { box.innerHTML = ''; const arr = slugs.map(s => known.get(s) || { slug: s, name: lvNick(s), wait: !LS.mine }); arr.sort((a, b) => (b.live ? 1 : 0) - (a.live ? 1 : 0) || b.viewers - a.viewers); for (const x of arr) box.append(lsCard(x, true)); };
+  // si Kick no da la portada de tu canal, se usa la de la lista de directos de abajo (es el mismo directo)
+  const withThumb = x => { if (!x.live || x.thumb) return x; const y = (LS.live || []).find(z => z.slug === x.slug && z.thumb); return y ? { ...x, thumb: y.thumb } : x; };
+  const draw = () => { box.innerHTML = ''; const arr = slugs.map(s => withThumb(known.get(s) || { slug: s, name: lvNick(s), wait: !LS.mine })); arr.sort((a, b) => (b.live ? 1 : 0) - (a.live ? 1 : 0) || b.viewers - a.viewers); for (const x of arr) box.append(lsCard(x, true)); };
   draw();
   if (!fetch || !slugs.length) return;
   const r = await ksAsk({ kind: 'canales', slugs }, 25000);
@@ -72,6 +74,8 @@ async function lsRenderMine(fetch = true) {
 }
 function lsRenderLive() {
   const box = $('lsLive'), cats = $('lsCats'), plats = $('lsPlats'); if (!box) return;
+  // tus canales en directo sin portada: ahora que llega la lista, se les pone la suya
+  if (LS.live) { let ch = 0; for (const x of LS.mine || []) if (x.live && !x.thumb) { const y = LS.live.find(z => z.slug === x.slug && z.thumb); if (y) { x.thumb = y.thumb; ch++; } } if (ch) setTimeout(() => lsRenderMine(false).catch(() => {}), 0); }
   box.innerHTML = ''; cats.innerHTML = ''; if (plats) plats.innerHTML = '';
   if (!LS.live) { box.innerHTML = '<div class="ls-empty">' + (LS.liveErr || 'Mirando quién está en directo…') + '</div>'; return; }
   // de qué plataforma: Todas, Kick, Twitch o YouTube (se recuerda)

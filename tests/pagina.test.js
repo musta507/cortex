@@ -655,6 +655,11 @@ const exportBlob = p => p.evaluate(async () => {
       check('el logo recuerda su sitio en cada formato (y se guarda con el creador)', lgf.every(Boolean), lgf);
       const ld = await p.evaluate(async () => { const w = ms => new Promise(r => setTimeout(r, ms)); lvLoadOn(); const a = !$('lvLoad').hidden; lvLoadDone(); await w(4600); return [a, $('lvLoad').hidden]; });
       check('al entrar en el directo sale «Cargando el directo…» y se quita sola', ld.every(Boolean), ld);
+      const mth = await p.evaluate(async () => { const px = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg==';
+        const s1 = lsMineSlugs, s2 = ksAsk, l0 = LS.live, m0 = LS.mine; lsMineSlugs = async () => ['samulx']; ksAsk = async () => ({ items: [{ slug: 'samulx', name: 'Samulx', live: true, viewers: 5, thumb: '' }] });
+        await lsRenderMine(true); const a = !$('lsMine').querySelector('.ls-img'); LS.live = [{ slug: 'samulx', name: 'Samulx', live: true, viewers: 5, thumb: px }]; lsRenderLive();
+        await new Promise(r => setTimeout(r, 400)); const b2 = !!$('lsMine').querySelector('.ls-img'); lsMineSlugs = s1; ksAsk = s2; LS.live = l0; LS.mine = m0; return [a, b2]; });
+      check('tus canales en directo sin portada cogen la de la lista de directos', mth.every(Boolean), mth);
       check('sin errores en el directo', !errs.length, errs[0]);
       await ctx.close();
     }

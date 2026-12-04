@@ -12,7 +12,7 @@ No hace falta tocar nada aquí: Cortex escribe config.json y tú solo abres
 """
 import os, sys, json, time, threading, subprocess, shutil, re, glob, wave, traceback, datetime, uuid
 
-GRABADOR_VERSION = 40   # Cortex solo lo sobrescribe con una versión más nueva
+GRABADOR_VERSION = 41   # Cortex solo lo sobrescribe con una versión más nueva
 BASE = os.path.dirname(os.path.abspath(__file__))
 CFG = os.path.join(BASE, 'config.json')
 DIRS = os.path.join(BASE, 'directos')
@@ -1758,7 +1758,10 @@ def _kget(url, ttl):
 
 def _kpic(x):
     if isinstance(x, dict):
-        return x.get('src') or x.get('url') or x.get('responsive') or ''
+        s = x.get('src') or x.get('url') or ''
+        if not s:   # a veces solo viene «srcset»/«responsive»: «url 1080w, url 720w…» → la primera
+            s = str(x.get('srcset') or x.get('responsive') or '').split(',')[0].strip().split(' ')[0]
+        return s if s.startswith('http') else ''
     return x or ''
 
 
@@ -1786,7 +1789,7 @@ def _knorm(it):
         'title': (src.get('session_title') or src.get('title') or '')[:160] if live else '',
         'viewers': int(src.get('viewer_count') or src.get('viewers') or 0) if live else 0,
         'started': src.get('start_time') or src.get('created_at') or '' if live else '',
-        'thumb': _kpic(src.get('thumbnail')) if live else '',
+        'thumb': (_kpic(src.get('thumbnail')) or _kpic(it.get('thumbnail'))) if live else '',
         'cat': cat if live else '',
         'lang': src.get('language') or '',
         'plat': 'kick',
