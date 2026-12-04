@@ -2028,4 +2028,13 @@ body.on-home .wrap>header,body.on-home #revPanel,body.on-home #rail,body.on-home
 #livePage:not(.stage) .lv-status,#livePage:not(.stage) .lv-crit,#livePage:not(.stage) .lv-auto{margin-right:400px}
 @media (max-width:1100px){#livePage:not(.stage) .lv-status,#livePage:not(.stage) .lv-crit,#livePage:not(.stage) .lv-auto{margin-right:320px}}
 #livePage .lv-head #lvMiniShow[hidden]{display:none!important}
+/* canales del directo al pasar el ratón: el elegido sigue blanco con letra oscura (antes se volvía gris y la letra no se leía),
+   los demás se aclaran un poco; sin transición, porque la fila se vuelve a pintar cada poco y parpadeaba */
+#livePage .lv-cbar .lv-chip{transition:none!important}
+#livePage .lv-cbar .lv-chip.on,#livePage .lv-cbar .lv-chip.on:hover:not(:disabled){background:#fff!important;color:#111!important;border-color:#fff!important}
+#livePage .lv-cbar .lv-chip.on:hover:not(:disabled){background:#EDEDF0!important}
+#livePage .lv-cbar .lv-chip.on span,#livePage .lv-cbar .lv-chip.on:hover span{color:#111!important}
+#livePage .lv-cbar .lv-chip.on em,#livePage .lv-cbar .lv-chip.on:hover em{color:#55555C!important}
+#livePage .lv-cbar .lv-chip:not(.on):hover:not(:disabled){background:rgba(255,255,255,.1)!important;color:#fff!important;border-color:rgba(255,255,255,.2)!important}
+#livePage .lv-cbar .lv-chip:not(.on):hover span{color:#fff!important}
 </style>
