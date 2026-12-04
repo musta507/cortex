@@ -221,7 +221,7 @@ function refineLater(fmt, pr, apply, opt = {}) {
   R.armed = new Promise(ok => { R.arm = () => { R.sig = fmtState(); ok(); }; });
   bgChip(opt.chip || 'La IA está afinando el encuadre…');
   (async () => {
-    let r = null, why = ''; try { r = await pr; } catch (e) { console.warn('afinado con la IA', e); why = e && e.message === 'QUOTA' ? 'has llegado al límite gratuito de Gemini' : e && e.message === 'BADKEY' ? 'tu clave de Gemini no es válida' : e && e.message === 'NET' ? 'no hay conexión con Gemini' : ''; }
+    let r = null, why = ''; try { r = await pr; } catch (e) { console.warn('afinado con la IA', e); why = e && e.message === 'QUOTA' ? (e.server ? 'has llegado al límite de hoy' : 'has llegado al límite gratuito de ' + NOM_IA) : e && e.message === 'BADKEY' ? 'tu clave de Gemini no es válida' : e && e.message === 'NET' ? 'no hay conexión con ' + NOM_IA : ''; }
     await R.armed;
     const here = !R.off && clipMeta.fmt === fmt && scanKey() === R.key;
     if (here && r && !exporting && !ptrDown && fmtState() === R.sig) {

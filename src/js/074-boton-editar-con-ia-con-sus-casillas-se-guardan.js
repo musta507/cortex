@@ -38,7 +38,9 @@ async function stQuickOpen(fresh = true) {
   $('seT').innerHTML = `<i></i>Tu clip <em>${Math.round(ezDur())} s</em>`; $('seRes').innerHTML = ''; $('seBarW').hidden = true; $('seTitle').value = ''; $('seExp').disabled = true;
   const auto = ezPref('stAutoO') !== '0', aT = auto && ezPref('stAutoT') !== '0', aF = auto && ezPref('stAutoF') !== '0', aS = auto && ezPref('stAutoS') !== '0';
   $('seS').textContent = aT || aF || aS ? '✨ La IA está preparando el clip… puedes ir escribiendo el título' : '⏳ Abriendo el clip…';
-  stEdFmts(''); stEdTT(); stEdAutoUI(); cancelAnimationFrame(stEdRaf); stEdLoop(); setTimeout(() => $('seTitle').focus(), 60);
+  stEdFmts(''); stEdTT(); stEdAutoUI(); cancelAnimationFrame(stEdRaf); stEdLoop();
+  if (esTactil()) $('seTitle').placeholder = 'Título del clip';   // en el móvil no hay Ctrl+Enter, y no se abre el teclado sin que lo pidas
+  else setTimeout(() => $('seTitle').focus(), 60);
   if (fresh && autoOff()) {   // todo lo automático desactivado: el clip se queda tal cual, sin IA
     ezA = 0; ezB = ezDur(); ezApplyTrim(); ezShow('edit'); fresh = false;
   }
@@ -51,7 +53,14 @@ async function stQuickOpen(fresh = true) {
   const fmt0 = aF ? null : (ezPref('stFmtDef') || 'horizontal');
   if (fmt0) { $('ezFmtAuto').checked = false; ezFmtSel = fmt0; }
   stPend = 'quick';   // mientras la IA trabaja, lo que escribas no se pisa
-  try { await ezRunAI(); } catch (e) { console.warn(e); } finally { ezSkip.title = ezSkip.subs = ezSkip.scenes = false; stPend = null; }
+  // la IA no se espera sin fin: en la web, como mucho 20 s de reintentos; y si tarda, se dice en el panel (se puede exportar mientras tanto)
+  const tIA = Date.now(); iaFail = null;
+@@solo-web
+  if (CORTEX_PROXY) iaWaitLeft = 20;
+@@fin
+  const slow = setTimeout(() => { if (stQuick && stPend === 'quick' && /preparando el clip/.test($('seS').textContent)) $('seS').textContent = '⏳ La IA está tardando más de lo normal. Puedes esperar o exportar ya el clip como está.'; }, 30000);
+  try { await ezRunAI(); } catch (e) { console.warn(e); } finally { clearTimeout(slow); iaWaitLeft = null; ezSkip.title = ezSkip.subs = ezSkip.scenes = false; stPend = null; }
+  const iaWhy = (aT || aF || aS) && iaFail && iaFail.at >= tIA ? iaFailText(iaFail) : '';
   if (!stQuick) return;
   const mine = $('seTitle').value.trim();
   if (mine) { try { titleHL.clear(); } catch {} $('title').value = mine; $('title').dispatchEvent(new Event('input', { bubbles: true })); try { renderChips(); pushHistory(); } catch {} }
@@ -62,11 +71,13 @@ async function stQuickOpen(fresh = true) {
   if (auto && ezPref('stAutoX') !== '0' && !titleIsDefault() && ezDur() > 40) await stAiTrim();
   mtSig = '';
   $('seExp').disabled = false;
-  if (titleIsDefault()) $('seS').textContent = '✍️ Escribe el título y pulsa Ctrl+Enter' + (ezDur() > 40 ? ': la IA recorta el clip y te lo deja listo.' : '.');
+  if (titleIsDefault()) $('seS').textContent = esTactil() ? '✍️ Escribe el título del clip.' : '✍️ Escribe el título y pulsa Ctrl+Enter' + (ezDur() > 40 ? ': la IA recorta el clip y te lo deja listo.' : '.');
+  // si la IA ha fallado o se ha acabado el cupo, se dice aquí con su motivo (el clip se puede editar a mano y exportar)
+  if (iaWhy) { $('seS').textContent = '⚠ ' + iaWhy; $('seS').classList.add('se-warn'); setTimeout(() => $('seS').classList.remove('se-warn'), 60000); }
 }
 async function stEdClose(full) {
   try { mtInspClose(); mtCapCommit(true); } catch {}
-  if (stQuick) {   // panel rápido: ✕ guarda y vuelve al inicio; «Editor completo» se queda en el editor
+  if (stQuick) {   // panel rápido: ✕ guarda y vuelve al inicio; «Editor avanzado» se queda en el editor
     stEdSound = false; $('seSnd').textContent = '🔇'; stQuick = false; stPend = null; cancelAnimationFrame(stEdRaf); $('stEd').hidden = true; $('stEd').classList.remove('full'); vid.muted = false; stDock = false;
     if (!full) { try { vid.pause(); await saveNow(); } catch (e) { console.warn(e); } try { $('homeBtn').click(); } catch {} }
     return;
@@ -82,7 +93,7 @@ setTimeout(() => {
   if (!$('stEd')) return;
   $('stEd').addEventListener('keydown', e => e.stopPropagation());
   $('seX').onclick = () => { if (exporting) { toast('Espera a que termine de exportar'); return; } stEdClose(); };
-  $('seFull').onclick = () => { if (stPend) { toast('Espera a que el clip esté listo'); return; } if (!exporting) stEdClose(true); };
+  $('seFull').onclick = () => { if (!advEdFits()) { toast('El editor avanzado necesita una pantalla ancha: ábrelo desde un ordenador'); return; } if (stPend) { toast('Espera a que el clip esté listo'); return; } if (!exporting) stEdClose(true); };
   $('sePlay').onclick = () => togglePlay();
   { // el reproductor del panel se maneja como el del editor: arrastrar mueve (vídeo, título, logo…), la rueda hace zoom
     const m = $('seCv'); let down = null;
@@ -153,7 +164,8 @@ setTimeout(() => {
     const lab = () => {
       if (exporting) { if (b.disabled) b.disabled = false; }   // mientras exporta, el mismo botón sirve para cancelar
       const rd = $('seRedo'); if (rd) { const show = !!loaded && (exporting || stExpFail); if (rd.hidden === show) rd.hidden = !show; }
-      else if (b.disabled && can() && !b.dataset.busy) b.disabled = false;
+      // (esta línea estaba colgada del «if» de arriba con un «else» y no se ejecutaba nunca: el botón se quedaba apagado mientras la IA trabajaba)
+      if (b.disabled && can() && !b.dataset.busy) b.disabled = false;
       const t = b.lastChild; if (!t || t.nodeType !== 3) return;
       const w = exporting ? 'Cancelar (exportando…)' : b.disabled ? (stPend === 'prep' || !loaded ? 'Sin clip todavía' : 'Guardando el clip…') : 'Exportar';
       if (t.textContent !== w) t.textContent = w;
@@ -180,12 +192,18 @@ setTimeout(() => {
     const out = await doExport(); $('seBarW').hidden = true; $('seExp').disabled = false;
     if (!out) { stExpFail = true; $('seS').textContent = $('eStatus').textContent || 'No se pudo exportar'; return; }
     // se descarga solo en la carpeta Descargas (sin ventana de «Guardar como»)
-    const src = $('result').querySelector('a'), name = (src && src.download) || ('clip-' + Date.now() + '.mp4');
+    const src = $('result').querySelector('a'); let name = (src && src.download) || ('clip-' + Date.now() + '.mp4');
+    if (titleIsDefault()) name = name.replace(/^cortex_.*?(\.\w+)$/, 'cortex_clip$1');   // sin título: el archivo no se llama como el texto de relleno
     const a = document.createElement('a'); a.href = src ? src.href : URL.createObjectURL(out.blob); a.download = name; a.click();
     a.textContent = '✅ En Descargas: ' + name + ' · descargar otra vez'; $('seRes').append(a);
     if (window.cortexApp && window.cortexApp.openFolder) { const o = document.createElement('button'); o.type = 'button'; o.textContent = '📂 Abrir Descargas'; o.style.cssText = 'width:auto;margin-top:6px;padding:6px 12px'; o.onclick = () => window.cortexApp.openFolder('descargas'); $('seRes').append(o); }
+@@solo-pc
     toast('✅ Exportado: está en tu carpeta de Descargas');
     $('seS').textContent = 'Exportado. Cierra con ✕ para seguir con el directo.';
+@@fin
+@@solo-web
+    $('seS').textContent = 'Exportado. Está en tu carpeta de Descargas.';   // en la web no hay directo, y con un aviso basta
+@@fin
   };
 }, 0);
 setTimeout(() => {

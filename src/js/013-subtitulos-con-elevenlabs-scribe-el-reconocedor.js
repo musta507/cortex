@@ -17,7 +17,12 @@ async function elevenWords(audio, a0, lang) {
   if (elWeb()) {
     const r = await fetch('/api/voz', { method: 'POST', headers: { 'Content-Type': 'audio/wav', 'x-lang': lc }, body: wav });
     j = await r.json().catch(() => ({}));
-    if (!r.ok) { if (r.status === 503 || r.status === 404) elOff = Date.now(); throw new Error((j.error && j.error.message) || ('servidor ' + r.status)); }
+    if (!r.ok) {
+      if (r.status === 503 || r.status === 404) elOff = Date.now();
+      if (r.status === 401) { try { sesionCaducada(); } catch {} iaFailSet('sesion'); }
+      else if (j.error && j.error.cortex === 'limite') { elOff = Date.now(); iaFailSet('limite', j.error.message); }
+      throw new Error((j.error && j.error.message) || ('servidor ' + r.status));
+    }
   } else {
     for (const model of ['scribe_v3', 'scribe_v2', 'scribe_v1']) {   // primero el más nuevo; si la cuenta no lo tiene, se baja al anterior
       const fd = new FormData(); fd.append('file', wav, 'clip.wav'); fd.append('model_id', model); fd.append('timestamps_granularity', 'word'); fd.append('tag_audio_events', 'false'); if (lc) fd.append('language_code', lc);

@@ -94,8 +94,8 @@ Responde solo JSON: {"title": "...", "highlight": [n, ...], "emoji": "...", "str
     setStatus(st, '✨ Título escrito por la IA. Pulsa «Otro título» si quieres otra opción.', 'ok');
   } catch (e) {
     console.warn('Título IA:', e);
-    const why = e.message === 'BADKEY' ? 'la clave de Gemini no es válida' : e.message === 'QUOTA' ? 'has llegado al límite gratuito de Gemini por hoy' : e.message === 'NET' ? 'no hay conexión con Gemini' : 'Gemini no respondió bien, prueba otra vez';
-    setStatus(st, 'No se pudo escribir el título: ' + why + '.' + (/^(BADKEY|QUOTA|NET)$/.test(e.message) ? '' : ` (Detalle: ${String(e.message).slice(0, 140)})`), 'err');
+    const why = e.message === 'BADKEY' ? 'la clave de Gemini no es válida' : e.sesion ? 'tu sesión ha caducado' : e.message === 'QUOTA' ? (e.server ? 'has llegado al límite de hoy' : 'has llegado al límite gratuito de ' + NOM_IA + ' por hoy') : e.message === 'NET' ? 'no hay conexión con ' + NOM_IA : NOM_IA + ' no respondió bien, prueba otra vez';
+    setStatus(st, 'No se pudo escribir el título: ' + why + '.' + (/^(BADKEY|QUOTA|NET)$/.test(e.message) || e.final ? '' : ` (Detalle: ${String(e.message).slice(0, 140)})`), 'err');
   } finally { titleBusy = false; $('aiTitle').disabled = false; }
 }
 $('aiTitle').onclick = () => aiTitle(false);

@@ -1,7 +1,16 @@
 /* ---------- 1) insertar el clip ---------- */
 @@solo-web
 // web: lo que abre y exporta cada clipper queda en su cuenta (lo ve el administrador en /panel)
-async function webLog(data) { if (!CORTEX_PROXY) return null; try { const r = await fetch('/api/registro', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) }); if (r.status === 401) { location.reload(); return null; } return (await r.json()).id || null; } catch (e) { console.warn('registro web', e); return null; } }
+async function webLog(data) { if (!CORTEX_PROXY) return null; try { const r = await fetch('/api/registro', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) }); if (r.status === 401) { sesionCaducada(); return null; } return (await r.json()).id || null; } catch (e) { console.warn('registro web', e); return null; } }
+// la sesión ha caducado (el servidor contesta 401): se dice claro, con un botón para volver a entrar. No se recarga sola: el clip que
+// tengas abierto se guarda antes en este navegador.
+function sesionCaducada() {
+  if ($('cxSesion')) return;
+  const d = document.createElement('div'); d.id = 'cxSesion'; d.className = 'cx-sesion'; d.setAttribute('role', 'alert');
+  d.innerHTML = '<span><strong>Tu sesión ha caducado.</strong> Vuelve a entrar para seguir usando la IA y guardar tus clips.</span><button type="button" class="primary">Volver a entrar</button>';
+  d.querySelector('button').onclick = async () => { try { if (loaded) await saveNow(); } catch {} location.reload(); };
+  document.body.append(d);
+}
 function webThumb() { try { const c = $('cv'), w = 270, h = Math.round(w * c.height / c.width), t = document.createElement('canvas'); t.width = w; t.height = h; t.getContext('2d').drawImage(c, 0, 0, w, h); return t.toDataURL('image/jpeg', 0.72); } catch { return null; } }
 async function webExported(out) {
   if (!CORTEX_PROXY || !out || !out.blob) return;
@@ -69,7 +78,12 @@ async function ezLinkInsert() {
     const r = await grabFetch(url, null, null, (m, p) => bar.set(p || 0, /grabador|cola/i.test(m) ? m : null));
     await bar.done(); info.innerHTML = ''; inp.value = '';
     await ezInsertFile(r.file);
-  } catch (e) { bar.fail(); await sleep(500); info.innerHTML = ''; toast(e.auth ? e.message : 'No se pudo descargar: ' + e.message); }
+  } catch (e) {   // el motivo se queda escrito bajo el campo (antes era un aviso de 3 s, y repetía «No se pudo descargar: No se pudo descargar.»)
+    bar.fail(); await sleep(500);
+    const m = String(e.message || e), txt = e.auth || /^no se pudo descargar/i.test(m) ? m : 'No se pudo descargar: ' + m;
+    info.innerHTML = ''; const p = document.createElement('p'); p.className = 'ez-linkerr'; p.setAttribute('role', 'alert'); p.textContent = txt.charAt(0).toUpperCase() + txt.slice(1); info.append(p);
+    toast(p.textContent);
+  }
   finally { btn.disabled = false; }
 }
 $('ezLinkRow').onclick = ev => ev.stopPropagation();

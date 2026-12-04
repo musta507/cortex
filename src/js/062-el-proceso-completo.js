@@ -70,7 +70,7 @@ async function repRun(vf) {
     console.error(e);
     const why = e.message === 'NOFOUND' ? 'No he encontrado este clip en el vídeo en crudo. ¿Es del mismo directo? Si el clip está acelerado o con la voz cambiada, no se puede encontrar.'
       : e.message === 'SHORT' ? 'El clip viral es demasiado corto.' : e.message === 'SILENT' ? 'El clip viral casi no tiene sonido: no puedo buscarlo por el audio.'
-      : e.message === 'QUOTA' ? 'Se ha acabado el límite de Gemini por ahora.' : 'Error: ' + e.message;
+      : e.message === 'QUOTA' ? 'Se ha acabado el límite de la IA por ahora.' : 'Error: ' + e.message;
     clipMeta.replica = { from: vf.name, fail: why }; renderSide(); toast(why);
   } finally { busy(false); seekOut(0); }
 }

@@ -6,6 +6,27 @@ const fmt = t => { t = Math.max(0, t || 0); const m = Math.floor(t / 60), s = Ma
 const fmtc = t => fmt(t) + '.' + Math.floor((t % 1) * 10);
 const mmss = t => Math.floor(t / 60) + ':' + String(Math.floor(t % 60)).padStart(2, '0');
 function setStatus(el, msg, cls) { el.textContent = msg; el.className = 'status' + (cls ? ' ' + cls : ''); }
+const esTactil = () => { try { return matchMedia('(pointer:coarse)').matches; } catch { return false; } };   // móvil o tableta: sin ratón ni teclado
+// cómo se nombra la IA en los avisos: en el PC «Gemini» (cada uno pone su clave); en la web, «la IA»
+@@solo-pc
+const NOM_IA = 'Gemini';
+@@fin
+@@solo-web
+const NOM_IA = 'la IA';
+@@fin
+// por qué falló la IA la última vez: se apunta aquí para poder decirlo donde se ve (el panel del clip), no solo en la consola
+let iaFail = null;   // { at, kind: 'limite' | 'sesion' | 'nodisponible' | 'red' | 'clave' | 'error', msg }
+function iaFailSet(kind, msg) { iaFail = { at: Date.now(), kind, msg: String(msg || '') }; }
+function iaFailText(f) {
+  if (!f) return '';
+  if (f.kind === 'sesion') return 'Tu sesión ha caducado: vuelve a entrar para usar la IA.';
+  if (f.kind === 'limite') return (f.msg || 'Has llegado al límite de la IA de hoy.') + ' Puedes seguir a mano: escribe el título y exporta.';
+  if (f.kind === 'red') return 'No hay conexión con la IA. Puedes editar a mano y exportar.';
+  if (f.kind === 'clave') return 'La clave de ' + NOM_IA + ' falta o no vale. Puedes editar a mano y exportar.';
+  return 'La IA no está disponible ahora. Puedes editar a mano y exportar.';
+}
+// en el panel rápido del clip no se espera a la IA sin fin: segundos de espera (reintentos) que se le dan; null = sin tope
+let iaWaitLeft = null;
 function cleanWord(w, upper) {
   let t = w.replace(/[.,;:"“”«»]/g, '').trim();
   return upper ? t.toLocaleUpperCase('es') : t;

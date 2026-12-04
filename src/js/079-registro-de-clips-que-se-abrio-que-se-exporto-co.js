@@ -13,7 +13,7 @@ function clipLogSnap() {
   o.cliente = cl ? cl.name : null; o.archivo = file ? file.name : null;
   o.duracion_s = +segs.reduce((q, x) => q + (x.e - x.s), 0).toFixed(1); o.trozos = segs.length;
   o.formato = curFmtOf(); o.escenas = (clipMeta.scenes || []).map(x => ({ de_s: +Math.max(a, x.s).toFixed(1), a_s: +Math.min(b, x.e).toFixed(1), formato: x.f })).filter(x => x.a_s > x.de_s);
-  o.titulo = $('title').value; o.titulo_ia = clipMeta.aiTitle || null; o.titulo_cambiado_a_mano = !!clipMeta.aiTitle && clipMeta.aiTitle !== $('title').value;
+  o.titulo = titleIsDefault() ? '' : $('title').value; o.titulo_ia = clipMeta.aiTitle || null; o.titulo_cambiado_a_mano = !!clipMeta.aiTitle && clipMeta.aiTitle !== $('title').value;
   o.plantilla_titulo = titleDef || null; o.subtitulos = captions.map(c => c.text || (c.words || []).map(w => w.text).join(' ')).join(' ').slice(0, 4000);
   if (lv) {   // clip sacado del directo: su momento exacto y cuánto lo has movido respecto a lo propuesto
     const t0 = lv.fileT0 + a, t1 = lv.fileT0 + b;
@@ -33,7 +33,9 @@ async function clipLogDownload() {
 }
 setTimeout(() => {
   const b1 = $('lvData'); if (b1) b1.onclick = clipLogDownload;
+@@solo-pc
   const st = $('eStatus'); if (st && !$('logDl')) { const b = document.createElement('button'); b.id = 'logDl'; b.type = 'button'; b.textContent = 'Descargar datos de mis clips'; b.title = 'Un archivo con todo lo que has exportado, abierto y descartado, para analizarlo'; b.style.cssText = 'width:auto;margin-top:8px;font-size:12.5px;padding:6px 12px'; b.onclick = clipLogDownload; st.after(b); }
+@@fin
 }, 0);
 async function liveDrop(g) {
   try { const S = Object.values(liveSessions).find(s => (s.moments || []).some(m => g.items.some(i => i.id === m.id))); if (S) clipLogAdd({ tipo: 'descartado', directo: momentInfo(S, g) }); } catch (e) { console.warn(e); }

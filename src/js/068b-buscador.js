@@ -5,9 +5,9 @@ function cmdkAll() {
   for (const [k, l] of HSECS) out.push({ g: 'Ir a', t: l, run: () => setHomeSec(k) });
   out.push({ g: 'Acciones', t: 'Nuevo clip', k: 'crear subir editar', run: () => newClip() });
   out.push({ g: 'Acciones', t: 'Notas', k: 'apuntes', run: () => notesOpen() });
+@@solo-pc
   out.push({ g: 'Acciones', t: 'Limpiar CapCut', k: 'disco espacio borrar', run: () => ccCleanOpen() });
   out.push({ g: 'Acciones', t: 'Claves de la IA', k: 'gemini elevenlabs api key ajustes', run: () => setHomeSec('ajustes') });
-@@solo-pc
   out.push({ g: 'Acciones', t: 'Replicar un viral', k: 'copiar clip vod crudo', run: () => setHomeSec('replicar') });
 @@fin
 @@solo-pc
@@ -57,22 +57,27 @@ setTimeout(() => {
 
 /* ---------- Ajustes: lo que se configura una vez (claves, mantenimiento) en un solo sitio ---------- */
 function setRender() {
-  const web = typeof CORTEX_PROXY !== 'undefined' && CORTEX_PROXY; $('setKeys').hidden = !!web;
+@@solo-pc
   const st = (id, v) => { $(id).textContent = v ? '· puesta' : '· falta'; $(id).className = v ? 'set-ok' : 'set-no'; };
   let g = '', e = ''; try { g = (localStorage.getItem('cortex-gemini') || '').trim(); e = (localStorage.getItem('cortex-eleven') || '').trim(); } catch {}
   if (document.activeElement !== $('setGem')) $('setGem').value = g; if (document.activeElement !== $('setEl')) $('setEl').value = e;
   st('setGemSt', g); st('setElSt', e);
+@@fin
+@@solo-web
+  // en la web no hay claves ni mantenimiento del PC: solo tu cuenta, el editor avanzado y los atajos
+  $('setCuentaN').textContent = window.__cxMe ? 'Has entrado como ' + window.__cxMe + '.' : '';
+@@fin
   keysSync();
 @@solo-pc
   $('setToApp').hidden = !!(window.cortexApp && window.cortexApp.isApp);
 @@fin
 }
 setTimeout(() => {
+@@solo-pc
   if (!$('setGem')) return;
   $('setGem').addEventListener('input', () => { const v = $('setGem').value.trim(); try { localStorage.setItem('cortex-gemini', v); } catch {} for (const id of ['gemKey', 'gemKey2', 'ezKey']) if ($(id)) $(id).value = v; setRender(); });
   $('setEl').addEventListener('input', () => { const v = $('setEl').value.trim(); try { localStorage.setItem('cortex-eleven', v); } catch {} if ($('elKey')) $('elKey').value = v; setRender(); });
   $('setCC').onclick = () => ccCleanOpen(); $('setLog').onclick = () => { try { clipLogDownload(); } catch (e) { toast('Todavía no hay datos de clips'); } };
-@@solo-pc
   $('setLiveHost').append($('liveBox'));   // canales, cuentas y carpeta: se configuran una vez, van en Ajustes
   $('lvCfg').onclick = () => { $('lvBackHome').click(); setHomeSec('ajustes'); setTimeout(() => $('liveBox').scrollIntoView({ block: 'center', behavior: 'smooth' }), 60); };
 @@fin
@@ -95,14 +100,17 @@ async function liveGo() {
 // las casillas de clave repartidas por el editor solo salen si la clave falta: una vez puesta, se cambia en Ajustes
 function keysSync() {
   let g = '', e = ''; try { g = (localStorage.getItem('cortex-gemini') || '').trim(); e = (localStorage.getItem('cortex-eleven') || '').trim(); } catch {}
-  const gl = $('gemKey') && $('gemKey').closest('label'); if (gl && document.activeElement !== $('gemKey')) gl.hidden = !!g;
+  const enWeb = typeof CORTEX_PROXY !== 'undefined' && CORTEX_PROXY;   // en la web no hay claves que poner: la IA va por el servidor
+  const gl = $('gemKey') && $('gemKey').closest('label'); if (gl && document.activeElement !== $('gemKey')) gl.hidden = !!g || !!enWeb;
   if ($('elKeyW') && document.activeElement !== $('elKey') && !$('elKeyW').dataset.web) { const web = typeof elWeb === 'function' && elWeb(); if (!web) { $('elKeyW').hidden = !!e; if ($('elKeyH')) $('elKeyH').hidden = !!e; } }
 }
 
 /* ---------- editor avanzado escondido: sin botón salvo que lo actives en Ajustes; se entra con Ctrl+Mayús+E ---------- */
 const advEdOn = () => ezPref('advEd') === '1';
 function advEdSync() { document.body.classList.toggle('adv-ed', advEdOn()); if ($('setAdv')) $('setAdv').checked = advEdOn(); }
+const advEdFits = () => innerWidth >= 900;   // en el móvil el editor avanzado no cabe: no se ofrece
 function advEdOpen() {
+  if (!advEdFits()) { toast('El editor avanzado necesita una pantalla ancha: ábrelo desde un ordenador'); return; }
   if (!$('home').hidden) { toast('Abre primero un clip'); return; }
   if ($('stEd') && !$('stEd').hidden) { $('seFull').click(); return; }
   if (typeof ezMode !== 'undefined' && ezMode) { setEasy(false); toast('Editor avanzado: aquí tienes todas las herramientas'); }
