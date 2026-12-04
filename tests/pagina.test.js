@@ -49,6 +49,80 @@ const exportBlob = p => p.evaluate(async () => {
       check('si el compresor se atasca, termina con otro intento', !!r2.b64, ((Date.now() - t) / 1000).toFixed(0) + ' s, ' + (r2.mode || r2.err));
       await p2.context().close();
     }
+    // ajustes de exportación: ventana con tamaño, fotogramas, formato, calidad y sonido; lo elegido se usa de verdad y se recuerda
+    {
+      const { execFileSync } = require('child_process');
+      const probe = (r, name) => { const f = path.join(TMP, name); fs.writeFileSync(f, Buffer.from(r.b64 || '', 'base64'));
+        try { const [codec, w, h, fr, n] = execFileSync('ffprobe', ['-v', 'error', '-select_streams', 'v:0', '-count_frames', '-show_entries', 'stream=codec_name,width,height,r_frame_rate,nb_read_frames', '-of', 'csv=p=0', f]).toString().trim().split(','); return { codec, w: +w, h: +h, fps: Math.round(eval(fr)), n: +n }; } catch (e) { return { err: String(e.message).slice(0, 80) }; } };
+      const corto = p => p.evaluate(() => { window.EXD = { secs: 2 }; });   // exportaciones de 2 s: se comprueba el archivo, no la paciencia
+      const p = await openWithClip(b); await corto(p);
+      const d0 = await p.evaluate(() => ({ cfg: JSON.stringify(expCfg), def: JSON.stringify(EXP_DEF), br: expBitrate(), fps: expFps(30), z: expSize(), viejos: !!($('quality') || $('fps') || $('seQ')) }));
+      check('sin tocar nada se exporta como siempre: 1080×1920, 30 fps, H.264 a 22 Mb/s', d0.cfg === d0.def && d0.br === 22e6 && d0.fps === 30 && d0.z.w === 1080 && d0.z.h === 1920 && !d0.viejos, d0);
+      await p.click('#expCfg'); await p.waitForFunction(() => window.__expSup && expSrc.fps > 0); await p.waitForTimeout(150);
+      const ui = await p.evaluate(async () => {
+        const bk = $('xpBk'), on = n => (bk.querySelector(`input[name="${n}"]:checked`) || {}).value, r = (n, v) => bk.querySelector(`input[name="${n}"][value="${v}"]`);
+        const real = {}; for (const [k, list] of [['hevc', ['hvc1.1.6.L123.B0', 'hev1.1.6.L123.B0']], ['av1', ['av01.0.09M.08', 'av01.0.08M.08']]]) { real[k] = false; for (const codec of list) for (const hw of [1, 0]) { const c = { codec, width: 1080, height: 1920, framerate: 30, bitrate: 16e6 }; if (hw) c.hardwareAcceleration = 'prefer-hardware'; try { if ((await VideoEncoder.isConfigSupported(c)).supported) real[k] = true; } catch {} } }
+        return { abierta: !bk.hidden && $('xpCard').getAttribute('role') === 'dialog' && $('xpCard').getAttribute('aria-modal') === 'true' && bk.contains(document.activeElement),
+          marcado: [on('xpRes'), on('xpFps'), on('xpCodec'), on('xpQ'), on('xpAud'), on('xpSpd')].join(' '), pre: [...bk.querySelectorAll('[data-pre].on')].map(x => x.dataset.pre).join(),
+          f60: r('xpFps', 60).disabled, f50: r('xpFps', 50).disabled, f24: r('xpFps', 24).disabled, fH: $('xpFpsH').textContent,
+          real, hevcOff: r('xpCodec', 'hevc').disabled, av1Off: r('xpCodec', 'av1').disabled, codecH: $('xpCodecH').textContent,
+          peso: $('xpSize').textContent, sum: $('xpSum').textContent, letra: getComputedStyle($('xpCard')).fontFamily, may: [...bk.querySelectorAll('legend,b,small,span,p,strong')].some(e => getComputedStyle(e).textTransform === 'uppercase') };
+      });
+      check('el engranaje abre la ventana de ajustes con lo de siempre marcado', ui.abierta && ui.marcado === '1080 30 auto rec 320 fast' && ui.pre === 'tiktok' && /1080 × 1920 · 30 fps · H\.264/.test(ui.sum), ui);
+      check('60 y 50 fps no se pueden elegir si el vídeo va a 30 (y se dice por qué)', ui.f60 && ui.f50 && !ui.f24 && /va a 30 fps/.test(ui.fH), ui.fH);
+      check('solo se ofrecen los formatos que este ordenador puede comprimir', ui.hevcOff === !ui.real.hevc && ui.av1Off === !ui.real.av1 && (ui.real.hevc || /H\.265.*no lo.* admite/.test(ui.codecH)), { real: ui.real, hevcOff: ui.hevcOff, av1Off: ui.av1Off });
+      check('la ventana va con Inter y sin rótulos en mayúsculas', /Inter/.test(ui.letra) && !ui.may, ui.letra);
+      // el peso cambia al momento; 720p pesa la mitad
+      await p.click('label.xp-c:has(input[name="xpRes"][value="720"])'); await p.waitForTimeout(100);
+      const u2 = await p.evaluate(() => ({ peso: $('xpSize').textContent, sum: $('xpSum').textContent, btn: $('expCfgT').textContent, se: $('seCfgT').textContent, pre: [...$('xpBk').querySelectorAll('[data-pre].on')].length }));
+      const mb = t => parseFloat(String(t).replace(/[^\d,]/g, '').replace(',', '.'));
+      check('al elegir 720p baja el peso estimado y el botón lo dice', mb(u2.peso) < mb(ui.peso) * 0.6 && /720 × 1280/.test(u2.sum) && /^720p/.test(u2.btn) && u2.btn === u2.se, u2);
+      // teclado: las flechas cambian la opción, el tabulador no se sale y Esc cierra y devuelve el foco
+      await p.focus('input[name="xpAud"]:checked'); await p.keyboard.press('ArrowLeft');
+      let dentro = true; for (let i = 0; i < 30; i++) { await p.keyboard.press('Tab'); if (!await p.evaluate(() => $('xpBk').contains(document.activeElement))) dentro = false; }
+      await p.keyboard.press('Escape');
+      const k = await p.evaluate(() => ({ cerrada: $('xpBk').hidden, foco: document.activeElement && document.activeElement.id, audio: expCfg.audio }));
+      check('se maneja con el teclado: flechas, tabulador dentro de la ventana y Esc para cerrar', dentro && k.cerrada && k.foco === 'expCfg' && k.audio === 192, { dentro, ...k });
+      const r7 = await exportBlob(p), v7 = probe(r7, 'export-720.mp4');
+      check('a 720p sale un MP4 de 720×1280', v7.w === 720 && v7.h === 1280 && v7.codec === 'h264', v7.err || r7.err || v7);
+      const a7 = await p.evaluate(async () => { const a = await pickAudioEncoder(); return a && a.cfg.bitrate; });
+      check('el sonido no pasa de lo elegido (192 kb/s)', a7 > 0 && a7 <= 192000, a7);
+      // fotogramas
+      await p.evaluate(() => expSet({ fps: 24 }));
+      const r24 = await exportBlob(p), v24 = probe(r24, 'export-24.mp4');
+      check('a 24 fps sale a 24 (2 s = 48 fotogramas)', v24.fps === 24 && Math.abs(v24.n - 48) <= 2 && v24.w === 720, v24.err || r24.err || v24);
+      await p.evaluate(() => expSet({ fps: 60, res: '1080' }));
+      const r60 = await exportBlob(p), v60 = probe(r60, 'export-60.mp4');
+      check('nunca más fotogramas que el original: 60 sobre un vídeo de 30 sale a 30', v60.fps === 30 && Math.abs(v60.n - 60) <= 2 && v60.w === 1080 && v60.h === 1920, v60.err || r60.err || v60);
+      // calidad a mano y ajustes rápidos
+      await p.evaluate(() => expOpen('top')); await p.click('label.xp-c:has(input[name="xpQ"][value="custom"])'); await p.fill('#xpMb', '6'); await p.waitForTimeout(100);
+      const cu = await p.evaluate(() => ({ br: expBitrate(), visible: !$('xpMbW').hidden, peso: $('xpSize').textContent }));
+      await p.click('[data-pre="light"]'); const lg = await p.evaluate(() => JSON.stringify([expCfg.res, expCfg.fps, expCfg.q, expBitrate()]));
+      await p.click('[data-pre="max"]'); const mx = await p.evaluate(() => JSON.stringify([expCfg.res, expCfg.fps, expCfg.q, expBitrate()]));
+      check('calidad personalizada en Mb/s y ajustes rápidos (ligero y máxima)', cu.br === 6e6 && cu.visible && lg === '["720",30,"rec",11000000]' && mx === '["1080",30,"max",45000000]', { cu, lg, mx });
+      // se recuerda al volver a abrir Cortex
+      await p.click('[data-pre="light"]'); await p.click('#xpOk'); await p.reload(); await p.waitForTimeout(1200);
+      const rec = await p.evaluate(() => ({ cfg: [expCfg.res, expCfg.fps, expCfg.q, expCfg.audio].join(' '), btn: $('expCfgT').textContent, guardado: !!localStorage.getItem('cortex-expCfg') }));
+      check('lo elegido se recuerda al volver a abrir', rec.cfg === '720 30 rec 192' && /^720p · 30 fps/.test(rec.btn) && rec.guardado, rec);
+      await p.evaluate(() => { $('home').hidden = true; expOpen('top'); $('xpDef').click(); });
+      check('«Restablecer» vuelve a lo de siempre', await p.evaluate(() => JSON.stringify(expCfg) === JSON.stringify(EXP_DEF) && expBitrate() === 22e6));
+      check('sin errores en los ajustes de exportación', !p.errs.length, p.errs[0]);
+      await p.context().close();
+      // un ordenador que no comprime ni H.265 ni AV1: no se ofrecen, y si venían elegidos de otro ordenador se vuelve a H.264
+      const p2 = await openWithClip(b, { init: () => { try { localStorage.setItem('cortex-expCfg', JSON.stringify({ res: '720', codec: 'hevc' })); } catch {} const of = VideoEncoder.isConfigSupported.bind(VideoEncoder); VideoEncoder.isConfigSupported = c => /^(hvc1|hev1|av01)/.test(c.codec) ? Promise.resolve({ supported: false, config: c }) : of(c); } });
+      await corto(p2); await p2.evaluate(() => expOpen('top')); await p2.waitForFunction(() => window.__expSup); await p2.waitForTimeout(150);
+      const no = await p2.evaluate(() => { const r = v => $('xpBk').querySelector(`input[name="xpCodec"][value="${v}"]`); return { hevc: r('hevc').disabled, av1: r('av1').disabled, cfg: expCfg.codec, res: expCfg.res, marcado: $('xpBk').querySelector('input[name="xpCodec"]:checked').value, h: $('xpCodecH').textContent }; });
+      check('formatos que el ordenador no admite: apagados, con su motivo, y lo elegido vuelve a H.264', no.hevc && no.av1 && no.cfg === 'auto' && no.res === '720' && no.marcado === 'auto' && /H\.265 y AV1: tu ordenador no los admite/.test(no.h), no);
+      await p2.keyboard.press('Escape'); await p2.evaluate(() => { expCfg.codec = 'hevc'; });   // aunque se colara, la exportación no se rompe
+      const rh = await exportBlob(p2), vh = probe(rh, 'export-sin-hevc.mp4');
+      check('si se pide un formato que no hay, exporta en H.264 en vez de fallar', vh.codec === 'h264' && vh.w === 720, vh.err || rh.err || vh);
+      await p2.context().close();
+      // el panel sencillo («Tu clip») tiene el mismo botón
+      const p3 = await openWithClip(b);
+      const se = await p3.evaluate(() => { const b = $('seCfg'); if (!b) return { falta: true }; b.click(); const ok = !$('xpBk').hidden; $('xpX').click(); return { ok, cerrada: $('xpBk').hidden, txt: $('seCfgT').textContent }; });
+      check('«Tu clip» abre los mismos ajustes', se.ok && se.cerrada && /1080p · 30 fps/.test(se.txt), se);
+      await p3.context().close();
+    }
     // palabras malas: silencio corto en el centro de la palabra
     {
       const p = await openWithClip(b);

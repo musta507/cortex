@@ -21,15 +21,7 @@
       <button id="redo" class="ico" disabled title="Rehacer (Ctrl+Y)"><svg viewBox="0 0 24 24"><path d="M15 7l5 5-5 5M20 12H9a5 5 0 000 10h2"/></svg></button>
       <button id="resetPos" title="Devuelve título y subtítulos a su sitio">Recolocar textos</button>
       <span class="sep"></span>
-      <select id="quality" aria-label="Calidad">
-        <option value="fast" selected>⚡ Rápida (30 fps)</option>
-        <option value="20000000">⚖️ Normal: más calidad</option>
-        <option value="35000000">💎 Máxima (más lenta)</option>
-      </select>
-      <select id="fps" aria-label="Fotogramas por segundo">
-        <option value="auto">FPS del original</option>
-        <option value="30">30 fps</option>
-      </select>
+      <button id="expCfg" class="xp-open" aria-haspopup="dialog" title="Ajustes de exportación: resolución, fotogramas, formato, calidad y sonido"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 01-2.83 2.83l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-4 0v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 01-2.83-2.83l.06-.06a1.65 1.65 0 00.33-1.82 1.65 1.65 0 00-1.51-1H3a2 2 0 010-4h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 012.83-2.83l.06.06a1.65 1.65 0 001.82.33H9a1.65 1.65 0 001-1.51V3a2 2 0 014 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 012.83 2.83l-.06.06a1.65 1.65 0 00-.33 1.82V9a1.65 1.65 0 001.51 1H21a2 2 0 010 4h-.09a1.65 1.65 0 00-1.51 1z"/></svg><span id="expCfgT">1080p · 30 fps</span></button>
       <button class="primary" id="export" disabled><svg viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5M4 19h16"/></svg>Exportar vídeo <span id="fmt" hidden></span></button>
       <button id="ccBtn" title="Crea un proyecto de CapCut con este clip ya montado: cortes, encuadre, título, subtítulos, logo y música"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M8 9l3 3-3 3M13 15h3"/></svg>CapCut</button>
       <button id="modeBtn" class="modebtn" hidden title="Abre el editor completo con todas las herramientas"><svg viewBox="0 0 24 24"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg>Editor avanzado</button>
@@ -221,6 +213,31 @@
         </div>
       </div>
     </section>
+    <div class="xp-bk" id="xpBk" hidden>
+      <div class="xp-card" id="xpCard" role="dialog" aria-modal="true" aria-labelledby="xpT" tabindex="-1">
+        <div class="xp-h"><strong id="xpT">Ajustes de exportación</strong><button class="ib" id="xpX" aria-label="Cerrar" title="Cerrar (Esc)">✕</button></div>
+        <div class="xp-body">
+          <div class="xp-pre" role="group" aria-label="Ajustes rápidos">
+            <button type="button" data-pre="tiktok"><b>TikTok, Reels y Shorts</b><small>1080p · 30 fps · recomendado</small></button>
+            <button type="button" data-pre="light"><b>Archivo ligero</b><small>720p · 30 fps · pesa la mitad</small></button>
+            <button type="button" data-pre="max"><b>Máxima calidad</b><small>1080p · 60 fps si tu vídeo los trae</small></button>
+          </div>
+          <fieldset class="xp-f"><legend>Resolución</legend><div class="xp-opts"><label class="xp-c"><input type="radio" name="xpRes" value="1080"><span>1080p</span></label><label class="xp-c"><input type="radio" name="xpRes" value="720"><span>720p</span></label></div><p class="xp-hint" id="xpResH" aria-live="polite"></p></fieldset>
+          <fieldset class="xp-f"><legend>Fotogramas por segundo</legend><div class="xp-opts"><label class="xp-c"><input type="radio" name="xpFps" value="24"><span>24</span></label><label class="xp-c"><input type="radio" name="xpFps" value="25"><span>25</span></label><label class="xp-c"><input type="radio" name="xpFps" value="30"><span>30</span></label><label class="xp-c"><input type="radio" name="xpFps" value="50"><span>50</span></label><label class="xp-c"><input type="radio" name="xpFps" value="60"><span>60</span></label></div><p class="xp-hint" id="xpFpsH" aria-live="polite"></p></fieldset>
+          <fieldset class="xp-f"><legend>Formato de vídeo</legend><div class="xp-opts"><label class="xp-c"><input type="radio" name="xpCodec" value="auto"><span id="xpCodecAutoT">H.264</span></label><label class="xp-c" id="xpCodecH264" hidden><input type="radio" name="xpCodec" value="h264"><span>H.264</span></label><label class="xp-c"><input type="radio" name="xpCodec" value="hevc"><span>H.265</span></label><label class="xp-c"><input type="radio" name="xpCodec" value="av1"><span>AV1</span></label></div><p class="xp-hint" id="xpCodecH" aria-live="polite"></p></fieldset>
+          <fieldset class="xp-f"><legend>Calidad</legend><div class="xp-opts"><label class="xp-c"><input type="radio" name="xpQ" value="rec"><span>Recomendada</span></label><label class="xp-c"><input type="radio" name="xpQ" value="alta"><span>Alta</span></label><label class="xp-c"><input type="radio" name="xpQ" value="max"><span>Máxima</span></label><label class="xp-c"><input type="radio" name="xpQ" value="custom"><span>Personalizada</span></label><label class="xp-mb" id="xpMbW" hidden><input type="number" id="xpMb" min="1" max="80" step="0.5" inputmode="decimal" aria-label="Megabits por segundo"><span>Mb/s</span></label></div><p class="xp-hint" id="xpQH" aria-live="polite"></p></fieldset>
+          <fieldset class="xp-f"><legend>Sonido</legend><div class="xp-opts"><label class="xp-c"><input type="radio" name="xpAud" value="128"><span>128 kb/s</span></label><label class="xp-c"><input type="radio" name="xpAud" value="192"><span>192 kb/s</span></label><label class="xp-c"><input type="radio" name="xpAud" value="320"><span>320 kb/s</span></label></div><p class="xp-hint" id="xpAudH" aria-live="polite"></p></fieldset>
+          <fieldset class="xp-f"><legend>Velocidad</legend><div class="xp-spd">
+            <label><input type="radio" name="xpSpd" value="fast"><span><b>Rápida</b><small>Usa la tarjeta gráfica: un clip de un minuto sale en unos segundos.</small></span></label>
+            <label><input type="radio" name="xpSpd" value="precise"><span><b>Precisa</b><small>Fotograma a fotograma. Mucho más lenta: solo si el vídeo sale con saltos o congelado.</small></span></label>
+          </div></fieldset>
+        </div>
+        <div class="xp-foot">
+          <div class="xp-est" aria-live="polite"><span id="xpSizeL">Peso aproximado</span><b id="xpSize"></b><small id="xpSum"></small></div>
+          <div class="xp-btns"><button type="button" id="xpDef" title="Volver a los ajustes de fábrica">Restablecer</button><button type="button" id="xpOk">Listo</button><button type="button" class="primary" id="xpGo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M4 19h16"/></svg>Exportar</button></div>
+        </div>
+      </div>
+    </div>
     <div class="keys" id="keysModal" hidden>
       <div class="keys-card" role="dialog" aria-label="Atajos de teclado">
         <div class="keys-h"><strong>Atajos de teclado</strong><button class="ib" id="keysClose" title="Cerrar (Esc)">✕</button></div>
@@ -308,7 +325,7 @@
               <label class="toggle se-subt"><input type="checkbox" id="seSubsOn"><span></span>Subtítulos en este clip <em class="hint">(apágalo y los siguientes clips también saldrán sin subtítulos)</em></label>
               <div class="se-l">Más<div class="se-more"><button type="button" id="seSubSt" title="Letra, tamaño, color, contorno y fondo de los subtítulos">💬 Estilo de subtítulos</button><button type="button" id="seTxtAdd" title="Añade un texto encima del vídeo">T Añadir texto</button><button type="button" id="seLogoT" title="Poner o cambiar el logo de este creador">🖼️ Logo</button><button type="button" id="seMoreM" title="Todas las opciones: lo mismo que el clic derecho en el vídeo">⋯ Más opciones</button></div><span class="hint">Clic derecho en el vídeo para ver todas las opciones de cada cosa.</span></div>
               <div hidden><span id="seTrimT"></span><button id="seAiTrim"></button><input type="range" id="seA" step="0.1"><input type="range" id="seB" step="0.1"></div>
-              <label class="se-l se-q">Calidad del vídeo<select id="seQ" title="Las tres exportan igual de rápido, con el compresor más rápido de tu ordenador. Cambia cuánto pesa el archivo: a más calidad, más megas."><option value="fast">⚡ Rápida: buena calidad, pesa menos</option><option value="20000000">⚖️ Normal: más calidad, pesa más</option><option value="35000000">💎 Máxima: la mejor, la que más pesa</option></select></label>
+              <div class="se-l se-q">Exportación<button type="button" id="seCfg" class="xp-open" aria-haspopup="dialog" title="Ajustes de exportación: resolución, fotogramas, formato, calidad y sonido"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 01-2.83 2.83l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-4 0v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 01-2.83-2.83l.06-.06a1.65 1.65 0 00.33-1.82 1.65 1.65 0 00-1.51-1H3a2 2 0 010-4h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 012.83-2.83l.06.06a1.65 1.65 0 001.82.33H9a1.65 1.65 0 001-1.51V3a2 2 0 014 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 012.83 2.83l-.06.06a1.65 1.65 0 00-.33 1.82V9a1.65 1.65 0 001.51 1H21a2 2 0 010 4h-.09a1.65 1.65 0 00-1.51 1z"/></svg><span id="seCfgT">1080p · 30 fps</span><svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button></div>
               <div class="se-btns"><button id="seFull" title="Abrir este clip en el editor completo"><svg viewBox="0 0 24 24"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg>Editor completo</button></div>
               <button class="se-cc" id="seCC" title="Crea un proyecto de CapCut con este clip ya montado: cortes, encuadre, título, subtítulos, logo y música"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M8 9l3 3-3 3M13 15h3"/></svg>Abrir en CapCut</button>
               <details class="se-adv" id="seAdv"><summary>Otras opciones <span class="hint">palabras malas, girar, lo automático</span></summary>
