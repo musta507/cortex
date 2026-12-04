@@ -57,8 +57,11 @@ function stGraphDraw(S, a, ref) {
 let stSm = null;
 function stRefSm() {
   const now = performance.now(), want = stRef();
-  if (!stSm || Math.abs(want - stSm.r) > 3 || now - stSm.at > 1500) stSm = { r: want, at: now };
-  else { stSm.r += (now - stSm.at) / 1000; stSm.r += (want - stSm.r) * 0.04; stSm.at = now; }
+  if (!stSm) { stSm = { r: want, at: now }; return want; }
+  const r = stSm.r + (now - stSm.at) / 1000; stSm.at = now;
+  if (Math.abs(want - r) > 3) stSm.r = want;   // salto de verdad (rebobinar, volver al directo)
+  else stSm.r = Math.max(stSm.r, r + (want - r) * 0.04);   // nunca hacia atrás
+
   return stSm.r;
 }
 // las marcas y los momentos se colocan dos veces por segundo; entre medias se deslizan con la gráfica
