@@ -16,7 +16,8 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
     r.end(JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify({ title: 'El streamer gana la partida en el último segundo', highlight: [1], emoji: '', streamer: '', format: 'horizontal' }) }] } }] }));
   }); });
   await new Promise(r => gem.listen(0, r));
-  const env = { ...process.env, PORT, YTDLP: 'true', GEMINI_KEY: 'x', GEMINI_URL: 'http://localhost:' + gem.address().port, ELEVENLABS_KEY: '', LIMITE_POR_PERSONA: '1' };
+  const PYZ = path.join(os.tmpdir(), 'cx-python-windows.zip'); fs.writeFileSync(PYZ, Buffer.alloc(3 * 1024 * 1024, 7));
+  const env = { ...process.env, PYWIN: PYZ, PORT, YTDLP: 'true', GEMINI_KEY: 'x', GEMINI_URL: 'http://localhost:' + gem.address().port, ELEVENLABS_KEY: '', LIMITE_POR_PERSONA: '1' };
   let srv = spawn('node', [path.join(ROOT, 'server.js')], { env, stdio: 'ignore' });
   const b = await chromium.launch();
   const open = async (vp, extra) => {
@@ -44,6 +45,10 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
       check('web: «En directo» funciona (guía, buscador y botón de carpeta; sin «Próximamente»)', d.guia && d.buscador && !d.no && /carpeta/i.test(d.boton) && !d.pronto && !d.prox && d.grab, d);
       await p.evaluate(() => setHomeSec('ajustes')); await p.waitForTimeout(300);
       check('web: en Ajustes están los canales y la carpeta del grabador', await p.evaluate(() => !!document.querySelector('#setLiveHost #liveBox') && !!document.getElementById('liveBox').offsetParent));
+      const py = await p.evaluate(async () => { const d = await navigator.storage.getDirectory(); try { await d.removeEntry('python-windows.zip'); } catch {}
+        await lsWebPy(d); const f = await (await d.getFileHandle('python-windows.zip')).getFile(); let tmp = true; try { await d.getFileHandle('python-windows.zip.descargando'); } catch { tmp = false; }
+        const t0 = Date.now(); await lsWebPy(d); return { size: f.size, tmp, again: Date.now() - t0 < 300 }; });
+      check('web: al elegir la carpeta se deja el grabador con Python dentro (sin instalar nada)', py.size === fs.statSync(PYZ).size && !py.tmp && py.again, py);
       check('web: «En directo» sin errores', !p.errs.length, p.errs[0]);
       await p.screenshot({ path: path.join(os.tmpdir(), 'cx-web-directo.png') });
       await p.context().close();

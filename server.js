@@ -39,6 +39,7 @@ const REG_EST_PER = 4000;                                        // avisos de «
 const DL_PER_IP = +process.env.DESCARGAS_POR_PERSONA || 40;   // enlaces por persona y día
 const DL_AT_ONCE = +process.env.DESCARGAS_A_LA_VEZ || 3;      // descargas a la vez en el servidor
 const DL_MAX_MIN = +process.env.MINUTOS_MAX || 15;            // duración máxima (minutos) del vídeo de un enlace, o del trozo que se pide de un vídeo largo
+const PYWIN = process.env.PYWIN || path.join(__dirname, 'descargas', 'python-windows.zip');
 const YTDLP = (process.env.YTDLP || 'python3 -m yt_dlp').split(' ');
 const TMP = path.join(os.tmpdir(), 'cortex-dl'); fs.mkdirSync(TMP, { recursive: true });
 
@@ -305,6 +306,13 @@ http.createServer(async (req, res) => {
       const gz = /\bgzip\b/.test(req.headers['accept-encoding'] || '');
       res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', ...head, ...(gz ? { 'Content-Encoding': 'gzip' } : {}) });
       return res.end(req.method === 'HEAD' ? undefined : gz ? pageGz : page);
+    }
+    // el Python de Windows con todo lo del grabador (lo monta el Dockerfile): la página lo deja en la carpeta del grabador
+    if (me && (req.method === 'GET' || req.method === 'HEAD') && url.pathname === '/descargas/python-windows.zip') {   // solo con sesión: son 150 MB
+      let st; try { st = fs.statSync(PYWIN); } catch { return json(res, 404, { error: 'no existe' }); }
+      res.writeHead(200, { 'Content-Type': 'application/zip', 'Content-Length': st.size, 'Cache-Control': 'private, max-age=86400', 'X-Content-Type-Options': 'nosniff' });
+      if (req.method === 'HEAD') return res.end();
+      return fs.createReadStream(PYWIN).on('error', () => res.destroy()).pipe(res);
     }
     const m = url.pathname.match(/^\/api\/gemini\/([\w.-]{3,60})$/);
     if (req.method === 'POST' && m) {

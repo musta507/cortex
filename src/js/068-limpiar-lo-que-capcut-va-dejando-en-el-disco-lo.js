@@ -74,7 +74,7 @@ async function pickLiveDir(change) {
   pickAborts = 0;
   try { if ((await d.queryPermission({ mode: 'readwrite' })) !== 'granted' && (await d.requestPermission({ mode: 'readwrite' })) !== 'granted') { toastLong('Has elegido la carpeta, pero el navegador no me deja guardar en ella. Cuando salga el aviso «¿Guardar cambios?», pulsa «Guardar cambios» / «Editar archivos».'); return null; } } catch (e) { console.warn(e); }
   liveDir = d; kv.set('grabDir', d).then(() => ldg('carpeta recordada: sí')).catch(e => { ldg('NO se pudo recordar la carpeta: ' + e.name + ' · ' + e.message); liveDiagShow(); console.warn('carpeta', e); toast('He abierto la carpeta, pero el navegador no me deja recordarla: te la pedirá otra vez al recargar. Cierra todas las ventanas de Edge y vuelve a abrirlo.'); });
-  try { await writeGrabadorFiles(); await writeLiveConfig(); toast('Listo: en esa carpeta abre «Grabador Cortex.bat» con doble clic'); }
+  try { await writeGrabadorFiles(); await writeLiveConfig(); toast(typeof CORTEX_PROXY !== 'undefined' && CORTEX_PROXY ? 'Carpeta puesta. Preparando el grabador…' : 'Listo: en esa carpeta abre «Grabador Cortex.bat» con doble clic'); }
   catch (e) { console.warn(e); ldg('no pude escribir en la carpeta: ' + e.name + ' · ' + e.message); liveDiagShow(); toast('No pude escribir en esa carpeta'); }
   return d;
 }

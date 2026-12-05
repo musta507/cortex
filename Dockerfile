@@ -5,6 +5,11 @@ RUN apt-get update \
  && rm -rf /var/lib/apt/lists/* \
  && pip3 install --no-cache-dir --break-system-packages "yt-dlp[default,curl-cffi]"
 WORKDIR /app
+# el Python de Windows para el grabador (se monta aquí, sin Windows): quien entra en la web no tiene que instalar nada
+COPY tools/python_windows.py ./tools/
+RUN pip3 install --no-cache-dir --break-system-packages zstandard \
+ && mkdir -p descargas \
+ && (python3 tools/python_windows.py descargas/python-windows.zip || echo 'AVISO: no se pudo montar el Python de Windows; la web funciona igual y el .bat pedirá Python')
 COPY package.json server.js cuentas.js ./
 COPY public ./public
 COPY app-files ./app-files
