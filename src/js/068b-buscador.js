@@ -78,12 +78,9 @@ setTimeout(() => {
   $('setGem').addEventListener('input', () => { const v = $('setGem').value.trim(); try { localStorage.setItem('cortex-gemini', v); } catch {} for (const id of ['gemKey', 'gemKey2', 'ezKey']) if ($(id)) $(id).value = v; setRender(); });
   $('setEl').addEventListener('input', () => { const v = $('setEl').value.trim(); try { localStorage.setItem('cortex-eleven', v); } catch {} if ($('elKey')) $('elKey').value = v; setRender(); });
   $('setCC').onclick = () => ccCleanOpen(); $('setLog').onclick = () => { try { clipLogDownload(); } catch (e) { toast('Todavía no hay datos de clips'); } };
+@@fin
   $('setLiveHost').append($('liveBox'));   // canales, cuentas y carpeta: se configuran una vez, van en Ajustes
   $('lvCfg').onclick = () => { $('lvBackHome').click(); setHomeSec('ajustes'); setTimeout(() => $('liveBox').scrollIntoView({ block: 'center', behavior: 'smooth' }), 60); };
-@@fin
-@@solo-web
-  $('lvCfg').hidden = true;
-@@fin
   keysSync();
 @@solo-pc
   $('setToApp').onclick = () => cxToApp();

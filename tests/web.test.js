@@ -34,6 +34,24 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
       check(`${nm}: sin desplazamiento de lado`, m.ancho <= m.vw, m);
       await p.context().close();
     }
+    // ---------- «En directo» en la web: ya no es «Próximamente»; dice lo que hace falta y deja elegir la carpeta ----------
+    {
+      const p = await open({ width: 1440, height: 900 });
+      await p.evaluate(() => setHomeSec('directo')); await p.waitForTimeout(2600);
+      const d = await p.evaluate(() => { const v = id => { const e = document.getElementById(id); return !!e && !e.hidden && !!e.offsetParent; };
+        return { guia: v('lsWeb'), buscador: v('ls'), no: v('lsWebNo'), boton: (document.getElementById('lsWebDir') || {}).textContent, pronto: !!document.querySelector('#hnav .hi[data-sec="directo"] .hpro'),
+          prox: /Próximamente/.test(document.querySelector('.hsec[data-sec="directo"]').innerText), grab: document.getElementById('grabPy').textContent.includes('GRABADOR_VERSION') }; });
+      check('web: «En directo» funciona (guía, buscador y botón de carpeta; sin «Próximamente»)', d.guia && d.buscador && !d.no && /carpeta/i.test(d.boton) && !d.pronto && !d.prox && d.grab, d);
+      await p.evaluate(() => setHomeSec('ajustes')); await p.waitForTimeout(300);
+      check('web: en Ajustes están los canales y la carpeta del grabador', await p.evaluate(() => !!document.querySelector('#setLiveHost #liveBox') && !!document.getElementById('liveBox').offsetParent));
+      check('web: «En directo» sin errores', !p.errs.length, p.errs[0]);
+      await p.screenshot({ path: path.join(os.tmpdir(), 'cx-web-directo.png') });
+      await p.context().close();
+      const m = await open({ width: 375, height: 812 }, { isMobile: true, hasTouch: true });
+      await m.evaluate(() => setHomeSec('directo')); await m.waitForTimeout(2600);
+      check('web en el móvil: «En directo» explica que hace falta un ordenador', await m.evaluate(() => { const e = document.getElementById('lsWebNo'); return !e.hidden && !!e.offsetParent && document.getElementById('ls').hidden; }));
+      await m.context().close();
+    }
     // ---------- menú del móvil (375 px): no lo tapa el contenido y se llega a todas las secciones y a «Salir» ----------
     {
       const p = await open({ width: 375, height: 812 }, { isMobile: true, hasTouch: true });
@@ -64,7 +82,8 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
     // ---------- lo que no es de la web no va en la web ----------
     {
       const page = fs.readFileSync(path.join(ROOT, 'public', 'index.html'), 'utf8'), pc = fs.readFileSync(path.join(ROOT, 'app-files', 'Cortex.html'), 'utf8');
-      check('web: el grabador (Python y .bat) no va dentro de la página; en el PC sí', !/GRABADOR_VERSION = \d+/.test(page) && !page.includes('chcp 65001') && /GRABADOR_VERSION = \d+/.test(pc) && pc.includes('chcp 65001'));
+      // desde que el directo funciona en la web, el grabador va dentro de las dos (Cortex lo deja en la carpeta que elijas)
+      check('web y PC: llevan el grabador (Python y .bat) para dejarlo en la carpeta', /GRABADOR_VERSION = \d+/.test(page) && page.includes('chcp 65001') && /GRABADOR_VERSION = \d+/.test(pc) && pc.includes('chcp 65001'));
       check('web: sin «Descargar datos de mis clips», «Limpiar CapCut» ni «Claves de la IA»', !/Descargar datos de mis clips|Descargar los datos de clips|Claves de la IA|t: 'Limpiar CapCut'/.test(page) && /Descargar datos de mis clips/.test(pc) && /Claves de la IA/.test(pc));
       check('web: Replicar un viral no habla del Grabador del PC', !/Los enlaces los descarga el Grabador Cortex/.test(page) && /Los enlaces los descarga el Grabador Cortex/.test(pc));
       check('se llama «Editor avanzado» en todas partes', !/Editor completo/.test(page.replace(/\/\/.*|\/\*[\s\S]*?\*\//g, '')));

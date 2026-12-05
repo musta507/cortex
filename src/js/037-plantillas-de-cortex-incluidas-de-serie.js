@@ -376,7 +376,7 @@ const HSECS = [
 @@solo-web
   ['viral', 'Qué hace viral un clip', '<path d="M3 17l6-6 4 4 8-8"/><path d="M14 7h7v7"/>'],
   ['agente', 'Clips de un vídeo largo', '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M10 9l5 3-5 3z"/>'],
-  ['directo', 'Clips en directo', '<circle cx="12" cy="12" r="3"/><path d="M5 5a10 10 0 0 0 0 14M19 5a10 10 0 0 1 0 14"/>'],
+  ['directo', 'En directo', '<circle cx="12" cy="12" r="3"/><path d="M5 5a10 10 0 0 0 0 14M19 5a10 10 0 0 1 0 14"/>'],
 @@fin
   ['replicar', 'Replicar un viral', '<path d="M8 4h9a2 2 0 0 1 2 2v9"/><rect x="4" y="8" width="11" height="12" rx="2"/>'],
   ['reacciones', 'Reacciones', '<rect x="3" y="3" width="18" height="8" rx="2"/><rect x="3" y="13" width="18" height="8" rx="2"/><path d="M10 15.5l4 1.5-4 1.5z"/>'],
@@ -400,9 +400,7 @@ function setHomeSec(k) {
   $('hSecName').hidden = k === 'agente';   // el agente ya lleva su título en el cuadro de arriba
   if (k === 'radar') { $('hSecName').textContent = '¿Qué está petando?'; try { rdRender(); } catch (e) { console.warn(e); } }
 @@fin
-@@solo-pc
-  if (k === 'directo') { $('hSecName').textContent = '¿A quién clipeas hoy?'; try { lsRender(); } catch (e) { console.warn(e); } }
-@@fin
+  if (k === 'directo') { $('hSecName').textContent = '¿A quién clipeas hoy?'; try { lsRender(); } catch (e) { console.warn(e); } try { lsWebSync(); } catch {} }
 }
 function renderHnav(c) {
   const n = $('hnav'); n.innerHTML = '';
@@ -430,7 +428,7 @@ function renderHnav(c) {
     for (const [k, l, ic] of secs) {
       const b = item(l, ic, homeSec === k, () => setHomeSec(k), k);
 @@solo-web
-      if (k === 'agente' || k === 'directo') { const t = document.createElement('em'); t.className = 'hpro'; t.textContent = 'Pronto'; b.append(t); }
+      if (k === 'agente') { const t = document.createElement('em'); t.className = 'hpro'; t.textContent = 'Pronto'; b.append(t); }
 @@fin
     }
     if (g === 'Biblioteca') item('Notas', '<path d="M5 3h10l4 4v14H5z"/><path d="M14 3v5h5M8 12h8M8 16h6"/>', false, notesOpen);

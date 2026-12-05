@@ -500,6 +500,7 @@
             </div>
 @@fin
 @@solo-web
+            <div id="setLiveHost"></div>
             <div class="agent set-card" id="setCuenta">
               <div class="agent-h"><strong>Tu cuenta</strong><span class="hint" id="setCuentaN"></span></div>
               <div class="presets"><button type="button" id="setSalir" onclick="location.href='/salir'">Salir</button></div>
@@ -627,24 +628,18 @@
           </div>
           <div class="hsec" data-sec="directo" hidden>
 @@solo-web
-<div class="pub" data-pub="directo">
-  <div class="pub-hero"><span class="pub-badge">Próximamente</span>
-    <h3>Clipea mientras el streamer está en directo.</h3>
-    <p>Elige la plataforma, busca al streamer y Cortex escucha su directo contigo. Cuando pasa algo —el chat explota, alguien grita, llega un invitado— te avisa al momento y te deja el clip listo para editar. Sin ver horas de directo.</p>
-    <div class="pub-bar"><label class="pub-plat"><span class="sr">Plataforma</span><select disabled><option>Kick</option><option>Twitch</option><option>YouTube</option></select></label><span class="pub-q"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>westcol</span><button disabled>Seguir directo</button></div>
-  </div>
-  <div class="pub-live">
-    <div class="pub-live-h"><span class="pub-av">W</span><div style="display:grid"><strong>WestCOL</strong><span class="hint">en directo en Kick · 2 h 14 min · ejemplo</span></div><span class="pub-rec"></span><span style="color:#F87171;font-size:12px;font-weight:700">En directo</span></div>
-    <div class="pub-wave"><i style="height:18%" class=""></i><i style="height:22%" class=""></i><i style="height:15%" class=""></i><i style="height:30%" class=""></i><i style="height:26%" class=""></i><i style="height:20%" class=""></i><i style="height:35%" class=""></i><i style="height:28%" class=""></i><i style="height:24%" class=""></i><i style="height:19%" class=""></i><i style="height:88%" class="hot"></i><i style="height:62%" class=""></i><i style="height:30%" class=""></i><i style="height:25%" class=""></i><i style="height:21%" class=""></i><i style="height:27%" class=""></i><i style="height:33%" class=""></i><i style="height:29%" class=""></i><i style="height:22%" class=""></i><i style="height:18%" class=""></i><i style="height:24%" class=""></i><i style="height:95%" class="hot"></i><i style="height:70%" class=""></i><i style="height:41%" class=""></i><i style="height:28%" class=""></i><i style="height:23%" class=""></i><i style="height:26%" class=""></i><i style="height:20%" class=""></i><i style="height:31%" class=""></i><i style="height:25%" class=""></i><i style="height:22%" class=""></i><i style="height:19%" class=""></i></div>
-    <div class="pub-alerts">
-      <div><span class="dot" style="background:#F87171"></span><div><strong>El chat explotó: el robot tumba a WestCOL</strong><span class="hint">1:12:40 · 4.300 mensajes en 30 s · acción (rinde ×2,8)</span></div><button disabled>Editar clip</button></div>
-      <div><span class="dot" style="background:#FB923C"></span><div><strong>Blessd entra al directo y reta a WestCOL</strong><span class="hint">1:48:05 · invitado + reto · rinde ×2,4</span></div><button disabled>Editar clip</button></div>
-      <div><span class="dot" style="background:#FBBF24"></span><div><strong>WestCOL cuenta qué pasó con MrStiven</strong><span class="hint">2:03:31 · revelación · rinde ×2,6</span></div><button disabled>Editar clip</button></div>
-    </div>
-  </div>
-  <div class="pub-soon"><span>Próximamente</span>Estamos terminando esta función. Mientras tanto, puedes editar tus clips ya cortados en <a href="#" data-go="inicio">Inicio</a>.</div></div>
+          <div class="ls-web" id="lsWeb" hidden>
+            <strong>Para clipear en directo desde la web</strong>
+            <ol>
+              <li><b>Ordenador con Windows y Google Chrome o Microsoft Edge.</b> En el móvil, en Safari y en Firefox no se puede: el navegador no deja que Cortex use una carpeta de tu ordenador.</li>
+              <li><b>Instala Python</b> (gratis, <a href="https://www.python.org/downloads/" target="_blank" rel="noopener">python.org</a>). Al instalarlo, marca «Add python.exe to PATH».</li>
+              <li><b>Crea una carpeta vacía</b> (por ejemplo «Cortex Grabador») y elígela aquí. Cortex deja dentro el grabador.</li>
+              <li><b>Abre «Grabador Cortex.bat»</b> en esa carpeta y déjalo abierto: es el que graba el directo en tu ordenador. La primera vez tarda un par de minutos en instalarse.</li>
+            </ol>
+            <div class="presets"><button class="primary" id="lsWebDir">📁 Elegir la carpeta</button><span class="hint" id="lsWebSt"></span></div>
+          </div>
+          <div class="ls-web no" id="lsWebNo" hidden><strong>El directo necesita un ordenador con Chrome o Edge</strong><span>Este navegador no deja que Cortex use una carpeta de tu ordenador, que es donde se graba el directo. Ábrelo en un PC con Google Chrome o Microsoft Edge.</span></div>
 @@fin
-@@solo-pc
           <div class="ls" id="ls">
             <p class="ls-sub">Elige un streamer que esté en directo en Kick, Twitch o YouTube y Cortex empieza a grabarlo y a avisarte de los buenos momentos.</p>
             <div class="ls-bar" id="lsBar"><span class="ls-plat" title="Busca en Kick, Twitch y YouTube"><b class="kick">Kick</b><b class="tw">Twitch</b><b class="yt">YouTube</b></span><svg class="ls-ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg><input type="text" id="lsQ" placeholder="Busca un streamer o pega el enlace de su canal…" autocomplete="off" spellcheck="false" aria-label="Buscar streamer"><button class="primary" id="lsGo">Empezar</button><div class="ls-dd" id="lsDd" role="listbox" hidden></div></div>
@@ -655,7 +650,6 @@
             <div class="ls-fil"><span class="ls-chips" id="lsPlats" role="group" aria-label="Plataforma"></span><span class="ls-chips" id="lsCats" role="group" aria-label="Categoría"></span></div>
             <div class="ls-grid" id="lsLive"></div>
           </div>
-@@fin
           <div class="agent" id="liveBox">
             <div class="agent-h"><strong>Directo: canales y grabador</strong><span class="hint">Mientras el streamer está en directo, Cortex te avisa de los buenos momentos (picos del chat ×2, ×3…, clips de otros clippers y lo que oye la IA), te escribe la transcripción en vivo para que subrayes y saques clips, y puedes pedirle clips a la IA con tus palabras. Con un clic lo tienes editado.</span></div>
             <div class="lv-chans" id="lvChans"></div>

@@ -17,7 +17,7 @@ function pieces() {
   const hole = '<script type="text/plain" id="grabPy">@@grabador';
   if (full.split(hole).length !== 2) throw new Error('falta el hueco del grabador');
   // el grabador solo va dentro de la versión del PC; en la web el hueco se queda vacío (allí no se usa y son más de 100 KB)
-  const fill = which => full.replace(hole, () => '<script type="text/plain" id="grabPy">' + (which === 'pc' ? grab.replace(/\n+$/, '') : ''));
+  const fill = which => full.replace(hole, () => '<script type="text/plain" id="grabPy">' + grab.replace(/\n+$/, ''));
   return { fill, grab };
 }
 
