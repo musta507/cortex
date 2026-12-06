@@ -2251,4 +2251,9 @@ body.cx-beta #setKeys,body.cx-beta #lvClippers,body.cx-beta .field:has(> #lvClip
 .xfmt button.on{background:#fff;color:#111}
 .xfmt button:focus-visible{outline:2px solid #fff;outline-offset:1px}
 .se-xfmt{display:flex;width:max-content;margin:6px 0 2px}
+/* el directo se oscurecía de golpe un instante al aparecer o esconderse los botones: Windows pasaba el vídeo de «directo a pantalla»
+   a «mezclado con lo de encima» y cambiaba el color. Una capa casi invisible siempre encima lo deja siempre igual */
+#livePage.stage .lv-mini{position:relative}
+#livePage.stage .lv-mini::after{content:"";position:absolute;inset:0;z-index:3;pointer-events:none;background:rgba(0,0,0,.012)}
+#livePage.stage .lv-mini video{transform:translateZ(0)}
 </style>
