@@ -438,6 +438,20 @@ const exportBlob = p => p.evaluate(async () => {
       const off = await p.evaluate(async () => { const fr = () => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))); window.__off = 'agil'; pvTouch(); await fr(); const w = cv.width; window.__off = ''; return w; });
       check('modo ágil apagado (__off): no se toca el tamaño', off === 1080, off);
       check('sin errores con el modo ágil', !p.errs.length, p.errs[0]);
+      // vertical, horizontal o los dos
+      const hz = await p.evaluate(async () => {
+        const dims = async o => { const v = document.createElement('video'); v.muted = true; v.src = URL.createObjectURL(o.blob); await new Promise(r => { v.onloadedmetadata = r; v.onerror = r; setTimeout(r, 5000); }); return [v.videoWidth, v.videoHeight]; };
+        const clicks = []; const c0 = HTMLAnchorElement.prototype.click; HTMLAnchorElement.prototype.click = function () { clicks.push(this.download); };
+        try {
+          expSet({ fmt: 'h' }); const h = await doExport(); if (!h) return { err: $('eStatus').textContent };
+          const hd = await dims(h), hn = $('result').querySelector('a').download;
+          expSet({ fmt: 'vh' }); const v = await doExport(); const links = [...$('result').querySelectorAll('a')].map(a => a.download);
+          const vd = await dims(v);
+          return { hd, hn, vd, links, clicks, ui: document.querySelectorAll('.xfmt').length };
+        } finally { HTMLAnchorElement.prototype.click = c0; expSet({ fmt: 'v' }); }
+      });
+      check('exportar en horizontal: 1920×1080 y «(horizontal)» en el nombre', hz.hd && hz.hd[0] === 1920 && hz.hd[1] === 1080 && /\(horizontal\)\.mp4$/.test(hz.hn), hz);
+      check('«Los dos»: se descargan el vertical y el horizontal', hz.vd && hz.vd[0] === 1080 && hz.links.length === 2 && hz.clicks.length === 2 && hz.clicks.some(n => /horizontal/.test(n)) && hz.clicks.some(n => !/horizontal/.test(n)) && hz.ui >= 1, hz);
       await p.context().close();
     }
     // línea de tiempo del panel, como la de CapCut (vídeo de referencia de Mustapha, dic 2026)

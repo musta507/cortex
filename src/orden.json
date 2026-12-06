@@ -34,6 +34,7 @@
     "js/016a-ajustes-de-exportacion.js",
     "js/016b-progreso-al-exportar.js",
     "js/017-elegir-el-compresor-de-video-mas-rapido-que-func.js",
+    "js/017b-exportar-en-horizontal.js",
     "js/017a-banco-de-pruebas-del-compresor.js",
     "js/018-etiquetas-de-los-sliders.js",
     "js/019-mover-iman-al-centro-linea-divisoria-recorte-y-r.js",

@@ -455,6 +455,7 @@ function pickMime() {
   return types.find(t => window.MediaRecorder && MediaRecorder.isTypeSupported(t)) || '';
 }
 async function exportRealtime(onProg, onStatus, why) {
+  if (expHz) throw new Error('la versión horizontal no se puede grabar en tiempo real');   // graba el lienzo vertical: saldría mal
   // este último recurso graba el vídeo entero tal cual: si el clip tiene cortes saldría otra cosa, así que mejor avisar
   if (segs.length && (segs.length > 1 || segs[0].s > 0.05 || segs[0].e < (vid.duration || 0) - 0.05)) throw new Error('no se pudo con ningún método' + (why ? ' (' + why + ')' : ''));
   ensureAudio();
@@ -504,7 +505,7 @@ function clipFileBase(t) {
   if (t.length > 80) t = t.slice(0, 80).replace(/\s+\S*$/, '') || t.slice(0, 80);
   return t || 'Clip de Cortex';
 }
-const exportName = out => clipFileBase(typeof titleIsDefault === 'function' && titleIsDefault() ? '' : $('title').value) + '.' + out.ext;
+const exportName = out => clipFileBase(typeof titleIsDefault === 'function' && titleIsDefault() ? '' : $('title').value) + (out && out.hz || expHz ? ' (horizontal)' : '') + '.' + out.ext;
 $('export').onclick = () => doExport({ auto: true });
 async function doExport(opts = {}) {
   if (!loaded || exporting) return null;

@@ -4,7 +4,8 @@
    El clip se dibuja siempre a 1080×1920 (todo el diseño está medido así); si se elige otro tamaño, cada fotograma se reduce entero
    justo antes de comprimirlo, de modo que título, subtítulos y logo quedan exactamente en su sitio. */
 const EXP_KEY = 'cortex-expCfg';
-const EXP_DEF = { res: '1080', fps: 30, codec: 'auto', q: 'rec', mbps: 20, audio: 320, speed: 'fast' };
+const EXP_DEF = { res: '1080', fps: 30, codec: 'auto', q: 'rec', mbps: 20, audio: 320, speed: 'fast', fmt: 'v' };   // fmt: v vertical · h horizontal · vh los dos
+let expHz = false, hzC = null;   // exportando ahora la versión horizontal (y su lienzo)
 const EXP_RES = { '1080': [1080, 1920], '720': [720, 1280] };
 const EXP_FPS = [24, 25, 30, 50, 60];
 const EXP_Q = { rec: 22, alta: 30, max: 45 };                 // Mb/s a 1080p (a 720p, la mitad)
@@ -22,6 +23,7 @@ function expClean(o) {
   if (isFinite(+o.mbps) && +o.mbps > 0) c.mbps = Math.max(1, Math.min(80, Math.round(+o.mbps * 10) / 10));
   if (EXP_AUD.includes(+o.audio)) c.audio = +o.audio;
   if (o.speed === 'precise') c.speed = 'precise';
+  if (['v', 'h', 'vh'].includes(o.fmt)) c.fmt = o.fmt;
   return c;
 }
 function expLoad() {
@@ -35,7 +37,7 @@ function expLoad() {
   return { ...EXP_DEF };
 }
 let expCfg = expLoad();
-const expSize = () => { const r = EXP_RES[expCfg.res] || EXP_RES['1080']; return { w: r[0], h: r[1] }; };
+const expSize = () => { const r = EXP_RES[expCfg.res] || EXP_RES['1080']; return expHz ? { w: r[1], h: r[0] } : { w: r[0], h: r[1] }; };   // en horizontal, al revés
 // fotogramas: nunca más de los que trae el vídeo (repetir fotogramas solo engorda el archivo)
 const expFps = src => Math.max(1, Math.min(expCfg.fps, src || expCfg.fps));
 const expFast = () => expCfg.q === 'rec';
@@ -55,6 +57,7 @@ let expSc = null;
 function expFrame(cfg, ts, dur, opaque) {
   const o = { timestamp: ts, duration: dur }; if (opaque) o.alpha = 'discard';   // opaco: sin canal de transparencia va por el camino corto
   const w = cfg && cfg.width || W, h = cfg && cfg.height || H;
+  if (expHz && hzC) return new VideoFrame(hzC.c, o);   // la versión horizontal se dibuja en su propio lienzo, ya a su tamaño
   if (w === cv.width && h === cv.height) return new VideoFrame(cv, o);
   if (!expSc || expSc.c.width !== w || expSc.c.height !== h) { const c = new OffscreenCanvas(w, h), x = c.getContext('2d', { alpha: false }); x.imageSmoothingEnabled = true; x.imageSmoothingQuality = 'high'; expSc = { c, x }; }
   expSc.x.drawImage(cv, 0, 0, w, h);
@@ -125,10 +128,11 @@ function expSet(patch) {
 const expMb = n => n >= 1000 ? (n / 1024).toFixed(1).replace('.', ',') + ' GB' : n >= 10 ? Math.round(n) + ' MB' : n.toFixed(1).replace('.', ',') + ' MB';
 // pinta la ventana con lo elegido (y los textos de ayuda de cada opción)
 function expSync() {
+  try { fmtSync(); } catch {}
   for (const id of ['expCfgT', 'seCfgT']) { const e = $(id); if (e) e.textContent = expSummary(false); }
   const bk = $('xpBk'); if (!bk || bk.hidden) return;
   const set = (name, v) => { for (const r of bk.querySelectorAll(`input[name="${name}"]`)) r.checked = r.value === String(v); };
-  set('xpRes', expCfg.res); set('xpFps', expCfg.fps); set('xpQ', expCfg.q); set('xpAud', expCfg.audio); set('xpSpd', expCfg.speed);
+  set('xpFmt', expCfg.fmt || 'v'); set('xpRes', expCfg.res); set('xpFps', expCfg.fps); set('xpQ', expCfg.q); set('xpAud', expCfg.audio); set('xpSpd', expCfg.speed);
   set('xpCodec', expCfg.codec === 'h264' && !expIsApp() ? 'auto' : expCfg.codec);
   for (const b of bk.querySelectorAll('[data-pre]')) { const on = expPreOn(b.dataset.pre); b.classList.toggle('on', on); b.setAttribute('aria-pressed', on ? 'true' : 'false'); }
   // resolución
@@ -190,7 +194,7 @@ setTimeout(() => {
   bk.addEventListener('pointerdown', e => { if (e.target === bk) expClose(); });
   bk.addEventListener('change', e => {
     const r = e.target; if (!r || r.type !== 'radio' || !r.checked) return;
-    const k = ({ xpRes: 'res', xpFps: 'fps', xpCodec: 'codec', xpQ: 'q', xpAud: 'audio', xpSpd: 'speed' })[r.name]; if (!k) return;
+    const k = ({ xpRes: 'res', xpFps: 'fps', xpCodec: 'codec', xpQ: 'q', xpAud: 'audio', xpSpd: 'speed', xpFmt: 'fmt' })[r.name]; if (!k) return;
     expSet(k === 'q' && r.value === 'custom' && expCfg.q !== 'custom' ? { q: 'custom', mbps: expBitrate() / 1e6 } : { [k]: r.value });   // «Personalizada» arranca en lo que había
     if (k === 'q' && r.value === 'custom') { $('xpMb').focus(); $('xpMb').select(); }
   });

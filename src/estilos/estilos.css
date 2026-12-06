@@ -2244,4 +2244,11 @@ body.cx-beta #setKeys,body.cx-beta #lvClippers,body.cx-beta .field:has(> #lvClip
 @media (prefers-reduced-motion:reduce){.ha-rec::before{animation:none}.hbento.hc .hlink,.ha-clips b,.hl-go{transition:none}}
 @media (max-width:420px){.hl-art{width:104px;height:70px}}
 .hl-t{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.hl-t .hl-tag{align-self:center}
+/* elegir vertical, horizontal o los dos junto a «Exportar» */
+.xfmt{display:inline-flex;gap:2px;padding:3px;border-radius:99px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.10);flex:none}
+.xfmt button{all:unset;cursor:pointer;font-size:12px;font-weight:600;color:#C9C9CF;padding:5px 10px;border-radius:99px;white-space:nowrap;transition:background-color .15s ease,color .15s ease}
+.xfmt button:hover{color:#fff;background:rgba(255,255,255,.08)}
+.xfmt button.on{background:#fff;color:#111}
+.xfmt button:focus-visible{outline:2px solid #fff;outline-offset:1px}
+.se-xfmt{display:flex;width:max-content;margin:6px 0 2px}
 </style>

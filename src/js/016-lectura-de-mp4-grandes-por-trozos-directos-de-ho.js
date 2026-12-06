@@ -176,7 +176,7 @@ let EXS = { tick() {}, frozen: () => false };
 function expStill() {
   const c = document.createElement('canvas'); c.width = c.height = 24; const x = c.getContext('2d', { willReadFrequently: true }), seen = new Set(); let n = 0;
   return { tick(i) { if (i % (i < 150 ? 15 : 60)) return;   // al principio a menudo (por si sale congelada); después de vez en cuando: mirar el lienzo cuesta
-     try { x.drawImage(cv, 0, 0, 24, 24); const d = x.getImageData(0, 0, 24, 24).data; let h = 0; for (let k = 0; k < d.length; k += 4) h = (h * 31 + ((d[k] >> 3) << 10) + ((d[k + 1] >> 3) << 5) + (d[k + 2] >> 3)) | 0; seen.add(h); n++; } catch {} },
+     try { x.drawImage(expHz && hzC ? hzC.c : cv, 0, 0, 24, 24); const d = x.getImageData(0, 0, 24, 24).data; let h = 0; for (let k = 0; k < d.length; k += 4) h = (h * 31 + ((d[k] >> 3) << 10) + ((d[k + 1] >> 3) << 5) + (d[k + 2] >> 3)) | 0; seen.add(h); n++; } catch {} },
     frozen: () => n >= 8 && seen.size <= 1 };
 }
 let expGen = 0, expBeat = 0, expStage = '', expAbort = null;
