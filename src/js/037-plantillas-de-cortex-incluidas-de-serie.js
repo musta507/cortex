@@ -453,78 +453,36 @@ function renderBento(c) {
   const b = $('hBento'); b.innerHTML = '';
   const mine = projIndex.filter(x => x.client === c.id && !x.batch), week = mine.filter(x => Date.now() - x.time < 7 * 864e5).length;
   const ag = projIndex.filter(x => x.client === c.id && x.batch), agOk = ag.filter(x => x.status === 'approved').length;
+  // Inicio (diseño C): a la izquierda, soltar el clip o pegar el enlace; a la derecha, clips hechos, el directo y tu estilo
+  b.classList.add('hc');
   const hero = document.createElement('section'); hero.className = 'hero';
-@@solo-pc
-  hero.innerHTML = `<div><span class="k">Editor con IA</span><h2>Sube tu clip.<br><span>Sale listo para petar.</span></h2></div>
-    <div style="display:grid;gap:10px"><div class="hin"><input type="url" id="hUrl" placeholder="Pega un enlace de Kick, Twitch, YouTube o TikTok…" aria-label="Enlace del clip"><button class="primary" id="hGo">Hacer clip</button></div>
-    <span class="hint">o <a href="#" id="hFile" style="color:#fff">sube un archivo</a> · MP4 o MOV</span><input type="file" id="hFileIn" accept="video/*" hidden></div>`;
-@@fin
-@@solo-web
-  hero.innerHTML = `<div><span class="k">Editor con IA</span><h2>Sube tu clip.<br><span>Sale listo para petar.</span></h2><p class="hint" style="margin-top:10px;font-size:15px">Lo pone en vertical, le escribe el título que engancha y le añade subtítulos. Tú solo lo revisas.</p></div>
-    <div style="display:grid;gap:10px"><div class="hin hdrop" id="hDrop"><span class="hint" style="flex:1;padding:12px">Arrastra aquí tu clip ya cortado</span><button class="primary" id="hFile">Subir clip</button></div>
-    <div class="hin"><input type="url" id="hUrl" placeholder="…o pega el enlace de un clip de Kick, Twitch, YouTube o TikTok" aria-label="Enlace del clip"><button class="primary" id="hGo">Usar enlace</button></div>
-    <span class="hint">MP4 o MOV · hasta 3 minutos · tus clips exportados se guardan en tu cuenta</span><input type="file" id="hFileIn" accept="video/*" hidden></div>`;
-@@fin
-  const st1 = document.createElement('section');
-  st1.innerHTML = `<span class="lb">Clips hechos</span><span class="big">${mine.length}</span><span class="${week ? 'up' : 'hint'}">${week ? '+' + week + ' esta semana' : 'Ninguno esta semana'}</span>`;
-  const st2 = document.createElement('section');
-@@solo-pc
-  st2.innerHTML = `<span class="lb">Clips del agente</span><span class="big">${agOk}<small> / ${ag.length}</small></span><span class="hint">aprobados</span>`;
-@@fin
-@@solo-web
-  st2.innerHTML = `<span class="lb">Clips de un vídeo largo</span><span class="big soon">Próximamente</span><button id="hToAg" style="align-self:flex-start;padding:6px 12px;font-size:13px">Ver cómo será</button>`;
-@@fin
-  const qp = document.createElement('section'); qp.className = 'wide';
-@@solo-pc
-  const data = QUE_PETA[(c.name || '').toLowerCase().replace(/[^a-z]/g, '')];
-@@fin
-@@solo-web
-  const data = QUE_PETA_GEN;
-@@fin
-  if (data) {
-    const mx = Math.max(...data.map(d => d[1]));
-@@solo-pc
-    qp.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:baseline"><strong style="font-size:14px">Qué peta</strong><span class="hint" style="font-size:11px">rinde frente a un clip normal</span></div>` +
-@@fin
-@@solo-web
-    qp.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:baseline"><strong style="font-size:14px">Qué hace petar un clip</strong><span class="hint" style="font-size:11px">3.714 clips virales analizados</span></div>` +
-@@fin
-      data.map(([n, v, col]) => `<div class="qp"><span>${n}</span><i><b style="width:${Math.round(v / mx * 100)}%;background:${col}"></b></i><span style="color:${col}">×${String(v).replace('.', ',')}</span></div>`).join('');
-  } else {
-    qp.innerHTML = `<strong style="font-size:14px">Qué peta</strong><span class="hint">Analiza clips virales para saber qué temas funcionan mejor.</span><button id="hToViral" style="justify-self:start;align-self:flex-start">Ir a «Qué peta»</button>`;
-  }
-  // versión de pruebas: nada del análisis propio. En su lugar, el directo a un clic y tus últimos clips
-  st2.innerHTML = `<span class="lb">Clipear en directo</span><span class="hint" style="font-size:13.5px;line-height:1.4">Mira el directo, marca el momento y sale editado.</span><button id="hToLive" class="primary" style="align-self:flex-start;padding:7px 14px;font-size:13px">Ir a En directo</button>`;
-  // primeros pasos: lo que conviene probar, con lo ya hecho marcado
-  const rc = document.createElement('section'); rc.className = 'wide hsteps';
-  const steps = [['Haz tu primer clip', 'Sube un vídeo o pega un enlace', mine.length > 0, () => newClip()],
-    ['Pon tu logo', 'En Marca, y sale en todos tus clips', !!logo, () => setHomeSec('marca')],
-    ['Guarda una plantilla', 'Tu estilo listo para el siguiente clip', Object.keys(templates || {}).length > 0, () => setHomeSec('plantillas')],
-    ['Clipea un directo', 'Marca el momento mientras lo ves', !!liveDir, () => setHomeSec('directo')]];
-  const done = steps.filter(x => x[2]).length;
-  rc.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:baseline"><strong style="font-size:14px">Primeros pasos</strong><span class="hint" style="font-size:11px">${done} de ${steps.length} hechos</span></div>` +
-    `<div class="hsteps-row">${steps.map(([t, d, ok], i) => `<button class="hstep${ok ? ' ok' : ''}" data-i="${i}"><span class="hstep-ck" aria-hidden="true">${ok ? '✓' : i + 1}</span><span><b>${t}</b><small>${d}</small></span></button>`).join('')}</div>`;
-  rc.querySelectorAll('.hstep').forEach(x => x.onclick = () => steps[+x.dataset.i][3]());
-  st2.querySelector('#hToLive').onclick = () => setHomeSec('directo');
-  b.append(hero, st1, st2, rc);
+  hero.innerHTML = `<div><span class="k">Editor de clips</span><h2>Sube tu clip.</h2></div>
+    <div class="hdz" id="hDrop"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5"/><path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/></svg><b>Arrastra tu clip aquí</b><span class="hint">o <a href="#" id="hFile">elige un archivo</a> · MP4 o MOV</span></div>
+    <div class="hin"><input type="url" id="hUrl" placeholder="…o pega un enlace de Kick, Twitch, YouTube o TikTok" aria-label="Enlace del clip"><button class="primary" id="hGo">Hacer clip</button></div>
+    <input type="file" id="hFileIn" accept="video/*" hidden>`;
+  const card = (lb, txt, btn, fn) => { const s = document.createElement('section'); s.className = 'hcard';
+    s.innerHTML = `<span class="lb"></span>${txt ? '<span class="hint htxt"></span>' : ''}${btn ? '<button class="primary hbtn"></button>' : ''}`;
+    s.querySelector('.lb').textContent = lb; if (txt) s.querySelector('.htxt').textContent = txt; if (btn) { const x = s.querySelector('.hbtn'); x.textContent = btn; x.onclick = fn; } return s; };
+  const st1 = document.createElement('section'); st1.className = 'hcard hcount';
+  st1.innerHTML = `<div><span class="lb">Clips hechos</span><span class="big">${mine.length}</span></div><span class="${week ? 'up' : 'hint'}">${week ? '+' + week + ' esta semana' : 'Ninguno esta semana'}</span>`;
+  const st2 = card('Clipear en directo', 'Mira el directo, marca el momento y sale editado.', 'Ir a En directo', () => setHomeSec('directo'));
+  const st3 = card('Tu estilo', 'Tu logo y tus plantillas salen en todos tus clips.', 'Ir a Plantillas', () => setHomeSec('plantillas'));
+  b.append(hero, st1, st2, st3);
 @@solo-pc
   const go = async () => { const v = $('hUrl').value.trim(); await newClip(); if (v) { $('ezLinkUrl').value = v; $('ezLinkGo').click(); } };
   $('hGo').onclick = go; $('hUrl').onkeydown = ev => { if (ev.key === 'Enter') go(); };
 @@fin
 @@solo-web
-  if ($('hToAg')) $('hToAg').onclick = () => setHomeSec('agente');
   const goUrl = async () => { const v = $('hUrl').value.trim(); if (!/^https?:\/\/\S+\.\S+/.test(v)) { toast('Pega el enlace del clip'); $('hUrl').focus(); return; } await newClip(); $('ezLinkUrl').value = v; $('ezLinkGo').click(); };
   $('hGo').onclick = goUrl; $('hUrl').onkeydown = ev => { if (ev.key === 'Enter') goUrl(); };
 @@fin
-  $('hFile').onclick = ev => { ev.preventDefault(); $('hFileIn').click(); };
-@@solo-web
-  const hd = $('hDrop'); hd.ondragover = ev => { ev.preventDefault(); hd.classList.add('over'); }; hd.ondragleave = () => hd.classList.remove('over');
-  hd.ondrop = ev => { ev.preventDefault(); hd.classList.remove('over'); const f = [...ev.dataTransfer.files][0]; if (f) useFile(f); };
   const useFile = async f => { await newClip();
     try { const dt = new DataTransfer(); dt.items.add(f); $('ezFile').files = dt.files; $('ezFile').dispatchEvent(new Event('change', { bubbles: true })); } catch (e) { console.warn(e); toast('Pulsa «Insertar clip» para elegirlo'); } };
-@@fin
-  $('hFileIn').onchange = async () => { const f = $('hFileIn').files[0]; if (!f) return; await newClip();
-    try { const dt = new DataTransfer(); dt.items.add(f); $('ezFile').files = dt.files; $('ezFile').dispatchEvent(new Event('change', { bubbles: true })); } catch (e) { console.warn(e); toast('Pulsa «Insertar clip» para elegirlo'); } };
+  $('hFile').onclick = ev => { ev.preventDefault(); $('hFileIn').click(); };
+  const hd = $('hDrop'); hd.onclick = ev => { if (!ev.target.closest('a')) $('hFileIn').click(); };
+  hd.ondragover = ev => { ev.preventDefault(); hd.classList.add('over'); }; hd.ondragleave = () => hd.classList.remove('over');
+  hd.ondrop = ev => { ev.preventDefault(); hd.classList.remove('over'); const f = [...ev.dataTransfer.files][0]; if (f) useFile(f); };
+  $('hFileIn').onchange = () => { const f = $('hFileIn').files[0]; if (f) useFile(f); };
   if ($('hToViral')) $('hToViral').onclick = () => setHomeSec('viral');
 }
 function renderHome() {
