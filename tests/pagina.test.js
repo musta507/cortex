@@ -201,14 +201,14 @@ const exportBlob = p => p.evaluate(async () => {
       check('sin clientes: todos los clips juntos y un solo juego de plantillas', o.main === 'WestCOL' && o.cur === 'cw' && o.clips === 3 && !o.lista && o.grupos === 1 && o.ov === '120' && ['Mía', 'Mía · Pablo', 'Otra', 'Podcast · Pablo'].every(n => o.tpl.includes(n)), o);
       await p.click('#hnav .hi[data-sec=ajustes]'); await p.waitForTimeout(700);
       check('los canales de Kick están en Ajustes', await p.evaluate(() => [...$('lvChans').querySelectorAll('.lv-chip')].map(x => x.textContent).join('|')).then(t => t.includes('westcol') && t.includes('pablo')));
-      await p.click('#hnav .hi[data-sec=reacciones]'); await p.waitForTimeout(400);
-      check('Marca tiene las fuentes y los logos; el agente enseña primero la acción', await p.evaluate(() => { setHomeSec('marca'); const m = !$('fnBox').closest('.hsec').hidden && $('lgBox').closest('.hsec').dataset.sec === 'marca'; setHomeSec('agente'); return m && !$('agCfg').open && $('agLinkGo').offsetParent !== null; }));
-      await p.click('#hnav .hi[data-sec=reacciones]'); await p.waitForTimeout(300);
+      await p.evaluate(() => setHomeSec('reacciones')); await p.waitForTimeout(400);
+      check('Marca tiene las fuentes y los logos; el agente enseña primero la acción', await p.evaluate(() => { setHomeSec('marca'); const m = !$('fnBox').closest('.hsec').hidden && $('lgBox').closest('.hsec').dataset.sec === 'marca'; setHomeSec('agente'); return m && $('agLinkGo').offsetParent === null && !!document.querySelector('.cia').offsetParent; }));   // versión de pruebas: el agente es «Próximamente»
+      await p.evaluate(() => setHomeSec('reacciones')); await p.waitForTimeout(300);
       check('Reacciones es una sección del menú', await p.evaluate(() => !$('rxHome').closest('.hsec').hidden && !!$('rxHome').querySelector('#rxAdd')));
       await p.evaluate(() => setHomeSec('inicio')); await p.keyboard.press('Control+k'); await p.keyboard.type('pablo1'); await p.waitForTimeout(300);
       const found = await p.evaluate(() => [...document.querySelectorAll('.cmdk-i')].map(x => x.textContent).join('|'));
-      await p.keyboard.press('Escape'); await p.keyboard.press('Control+k'); await p.keyboard.type('reaccion'); await p.keyboard.press('Enter'); await p.waitForTimeout(300);
-      check('el buscador (Ctrl+K) encuentra clips y lleva a las secciones', found.includes('pablo1') && await p.evaluate(() => homeSec === 'reacciones' && $('cmdk').hidden), found);
+      await p.keyboard.press('Escape'); await p.keyboard.press('Control+k'); await p.keyboard.type('plantillas'); await p.keyboard.press('Enter'); await p.waitForTimeout(300);
+      check('el buscador (Ctrl+K) encuentra clips y lleva a las secciones', found.includes('pablo1') && await p.evaluate(() => homeSec === 'plantillas' && $('cmdk').hidden), found);
       await p.click('#hnav .hi[data-sec=ajustes]'); await p.fill('#setGem', 'CLAVE-DE-PRUEBA');
       check('Ajustes: la clave puesta ahí vale para toda la app', await p.evaluate(() => getGemKey() === 'CLAVE-DE-PRUEBA' && $('gemKey').value === 'CLAVE-DE-PRUEBA' && /puesta/.test($('setGemSt').textContent)));
       await p.evaluate(() => localStorage.removeItem('cortex-gemini'));
@@ -334,7 +334,7 @@ const exportBlob = p => p.evaluate(async () => {
         window.__x = { calls: [], shown: [], items: [mk('1', 'uno', 'westcol se enfada', 300, 90000), mk('2', 'dos', 'momento random', 5, 40)], mk };
         window.cortexApp = { isApp: true, xcom: async q => { window.__x.calls.push(q); return window.__x.login ? { ok: true, items: [], login: true } : { ok: true, items: window.__x.items, name: 'Clips ES' }; }, xShow: async u => { window.__x.shown.push(u); return true; } };
         lsMineSlugs = async () => ['westcol', 'tw.ibai']; });
-      await p.click('#hnav .hi[data-sec=radar]'); await p.waitForTimeout(300);
+      await p.evaluate(() => setHomeSec('radar')); await p.waitForTimeout(300);
       const antes = await p.evaluate(() => [[...$('rdWho').children].map(x => x.textContent).join('|'), $('rdXEvery').value, [...$('rdSrcs').children].map(x => x.children[1] ? x.children[1].textContent : x.textContent).join('|')]);
       await p.fill('#rdXUrl', 'https://x.com/elonmusk'); await p.dispatchEvent('#rdXUrl', 'change'); await p.waitForTimeout(200);
       const malo = await p.evaluate(() => [window.__x.calls.length, [...$('rdWho').children].some(x => x.textContent === 'Comunidad de X')]);
@@ -370,7 +370,7 @@ const exportBlob = p => p.evaluate(async () => {
         const d = document.createElement('div'); d.innerHTML = '<button>🗑️ Borrar</button><span class="rinfo"><strong>🔥 MI TÍTULO</strong></span><select><option>⚡ Rápida</option></select>'; document.body.append(d); await new Promise(r => setTimeout(r, 30));
         const out = { seen, btn: d.querySelector('button').innerHTML.startsWith('<svg'), user: d.querySelector('strong').textContent === '🔥 MI TÍTULO', opt: d.querySelector('option').textContent === 'Rápida' }; d.remove(); return out; });
       check('sin emojis en la interfaz (iconos), pero los títulos de la gente intactos', !r.seen.length && r.btn && r.user && r.opt, r);
-      await p.click('#hnav .hi[data-sec=replicar]'); await p.waitForTimeout(300);
+      await p.evaluate(() => setHomeSec('replicar')); await p.waitForTimeout(300);
       check('Replicar un viral se abre con el menú lateral a la vista', await p.evaluate(() => !$('home').hidden && homeSec === 'replicar' && !!$('repHomeBox').querySelector('#ezRep') && !$('ezRep').hidden));
       check('sin errores con los iconos', !errs.length, errs[0]);
       await ctx.close();
@@ -382,7 +382,7 @@ const exportBlob = p => p.evaluate(async () => {
       await p.evaluate(async () => { const now = Date.now() / 1000, it = (src, id, h, v) => ({ id, url: 'https://x/' + id, acc: 'a', desc: 'd', ts: now - h * 3600, views: v, src });
         window.cortexApp = { isApp: true, radar: async q => ({ ok: true, items: q.kind === 'tag' ? [] : [it('tiktok', 't1', 2, 180000), it('tiktok', 'viejo', 30, 900000)] }), radarShow: async () => true };
         ksAsk = async q => ({ items: q.kind === 'radar_yt' ? [it('youtube', 'y1', 1, 100000)] : [it('kick', 'k1', 3, 3000)] }); dlAsk = async () => ({ items: [] }); await saveLive(clients[0], { kick: 'westcol' }); });
-      await p.click('#hnav .hi[data-sec=radar]'); await p.click('#rdGo'); await p.waitForFunction(() => !RD.busy, null, { timeout: 10000 });
+      await p.evaluate(() => setHomeSec('radar')); await p.click('#rdGo'); await p.waitForFunction(() => !RD.busy, null, { timeout: 10000 });
       const r = await p.evaluate(() => [...$('rdList').querySelectorAll('.rd-card')].map(c => c.querySelector('.rd-src-b').textContent));
       check('Radar: junta TikTok, YouTube y Kick, sin lo de hace más de 24 h, y el que más sube primero', r.join() === 'YouTube,TikTok,Kick', r);
       check('sin errores en el radar', !errs.length, errs[0]);
@@ -624,9 +624,9 @@ const exportBlob = p => p.evaluate(async () => {
       check('el chat de dos canales sale en una columna (máximo 100)', c.filas === 100 && c.chips === 2 && c.emote, c);
       const cb = await p.evaluate(() => { liveWant = ['westcol', 'otro']; liveRender(); const chips = [...document.querySelectorAll('.lv-cbar .lv-chip')]; const o = chips.find(b => b.classList.contains('live') && !b.classList.contains('on')); const want = o.querySelector('span').textContent; o.click(); return [chips.filter(b => b.classList.contains('live')).length, lvTrSess().status.slug === want, !!document.querySelector('.lv-cbar .add')]; });
       check('barra de canales: se ve quién está en directo y se elige cuál seguir', cb[0] === 2 && cb[1] && cb[2], cb);
-      const md = await p.evaluate(() => { $('lvModeSt').click(); const a = stOn() && $('livePage').classList.contains('stage'); $('lvModeTr').click(); return [a, !stOn(), $('lvModeSt').textContent.includes('Manual'), $('lvModeTr').textContent.includes('Con IA'), getComputedStyle($('lvTrBox')).display === 'none', lvTrOn() === false]; });
+      const md = await p.evaluate(() => { $('lvModeSt').click(); const a = stOn() && $('livePage').classList.contains('stage'); $('lvModeTr').click(); const blq = stOn(); stMode.full('tr'); return [a && blq, !stOn(), $('lvModeSt').textContent.includes('Manual'), $('lvModeTr').textContent.includes('Con IA'), getComputedStyle($('lvTrBox')).display === 'none', lvTrOn() === false]; });
       check('directo: Manual (la pantalla) y Con IA (los momentos), sin transcripción', md.every(Boolean), md);
-      const ia = await p.evaluate(async () => { localStorage.setItem('cortex-gemini', 'x'); lvFocusSet('westcol'); $('lvModeTr').click(); await lvIaBar(); const hid = getComputedStyle($('lvCrit')).display === 'none' && getComputedStyle($('lvAuto')).display === 'none';
+      const ia = await p.evaluate(async () => { localStorage.setItem('cortex-gemini', 'x'); lvFocusSet('westcol'); stMode.full('tr'); await lvIaBar(); const hid = getComputedStyle($('lvCrit')).display === 'none' && getComputedStyle($('lvAuto')).display === 'none';
         const b = [...$('lvIa').querySelectorAll('button')].find(x => /escuche/.test(x.textContent)); b.click(); await new Promise(r => setTimeout(r, 400)); const on = (await getLive(await lvClientOf('westcol'))).ai;
         ezPref('lvExtra', '1'); lvSoloSync(); const back = getComputedStyle($('lvCrit')).display !== 'none'; ezPref('lvExtra', '0'); lvSoloSync(); localStorage.removeItem('cortex-gemini'); return [hid, on, back]; });
       check('Con IA: solo lo de la IA (lo demás escondido) y se enciende desde ahí', ia.every(Boolean), ia);
@@ -660,6 +660,12 @@ const exportBlob = p => p.evaluate(async () => {
         await lsRenderMine(true); const a = !$('lsMine').querySelector('.ls-img'); LS.live = [{ slug: 'samulx', name: 'Samulx', live: true, viewers: 5, thumb: px }]; lsRenderLive();
         await new Promise(r => setTimeout(r, 400)); const b2 = !!$('lsMine').querySelector('.ls-img'); lsMineSlugs = s1; ksAsk = s2; LS.live = l0; LS.mine = m0; return [a, b2]; });
       check('tus canales en directo sin portada cogen la de la lista de directos', mth.every(Boolean), mth);
+      const beta = await p.evaluate(() => { const secs = [...document.querySelectorAll('#hnav .hi[data-sec]')].map(b => b.dataset.sec), nav = $('hnav').innerText;
+        return { fuera: ['radar', 'viral', 'replicar', 'reacciones'].filter(k => secs.includes(k)), notas: /Notas/.test(nav), pronto: !!document.querySelector('#hnav .hi[data-sec="agente"] .hpro'), ia: $('lvModeTr').classList.contains('pronto') }; });
+      check('versión de pruebas: sin Radar, Qué peta, Replicar, Reacciones ni Notas; el clipping con IA, «Pronto»', !beta.fuera.length && !beta.notas && beta.pronto && beta.ia, beta);
+      const beta2 = await p.evaluate(() => { const v = id => { const e = $(id); return !!e && getComputedStyle(e).display !== 'none'; };
+        return { wipe: !!$('setWipe'), cc: v('ccBtn') || v('seCC'), ai: v('ezGo') || !!document.querySelector('.se-ai') && getComputedStyle(document.querySelector('.se-ai')).display !== 'none', subs: $('seSubsOn').disabled, mant: getComputedStyle(document.querySelector('.set-mant')).display };  });
+      check('versión de pruebas: sin CapCut ni «Editar con IA», subtítulos «Pronto» y un botón para borrar todo', beta2.wipe && !beta2.cc && !beta2.ai && beta2.subs && beta2.mant === 'none', beta2);
       check('sin errores en el directo', !errs.length, errs[0]);
       await ctx.close();
     }
