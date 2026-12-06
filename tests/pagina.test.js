@@ -681,6 +681,12 @@ const exportBlob = p => p.evaluate(async () => {
       const beta2 = await p.evaluate(() => { const v = id => { const e = $(id); return !!e && getComputedStyle(e).display !== 'none'; };
         return { wipe: !!$('setWipe'), cc: v('ccBtn') || v('seCC'), ai: v('ezGo') || !!document.querySelector('.se-ai') && getComputedStyle(document.querySelector('.se-ai')).display !== 'none', subs: $('seSubsOn').disabled, mant: getComputedStyle(document.querySelector('.set-mant')).display };  });
       check('versión de pruebas: sin CapCut ni «Editar con IA», subtítulos «Pronto» y un botón para borrar todo', beta2.wipe && !beta2.cc && !beta2.ai && beta2.subs && beta2.mant === 'none', beta2);
+      const cx3 = await p.evaluate(async () => { const S0 = liveSessions, w0 = liveWant, f0 = lvFocus, pl = livePoll; const mk = () => ({ getFileHandle: async () => { throw new Error('no'); }, getDirectoryHandle: async () => { throw new Error('no'); } }); const now = Date.now() / 1000;
+        liveSessions = { zz: { name: 'zz_x', h: mk(), on: true, segs: [{ t0: now - 600, t1: now }], status: { slug: 'zz', started: now - 600, updated: now, live: true }, moments: [{ id: 'c1', src: 'chat', t0: now - 150, t1: now - 120, x: 2.4 }, { id: 'c2', src: 'chat', t0: now - 60, t1: now - 30, x: 3.4 }] } };
+        const co = ezPref('critOff'), xe = ezPref('lvExtra'); $('home').hidden = true; $('livePage').hidden = false; ezPref('critOff', '[]'); ezPref('lvExtra', '1'); liveWant = ['zz']; lvFocus = 'zz'; livePoll = async () => {}; liveRender(); $('lvModeSt').click(); await new Promise(r => setTimeout(r, 600)); stTick();
+        const n = document.querySelectorAll('#stItems .st-m').length; let t = 0; const t0 = toast; toast = () => t++; liveNotify(liveSessions.zz, { src: 'chat', x: 2.5 }); const low = t; liveNotify(liveSessions.zz, { src: 'chat', x: 3.5 }); toast = t0;
+        ezPref('critOff', co || ''); ezPref('lvExtra', xe || '0'); liveSessions = S0; liveWant = w0; lvFocus = f0; livePoll = pl; return { n, low, high: t - low }; });
+      check('el chat solo avisa desde ×3 (bandas y avisos)', cx3.n === 1 && cx3.low === 0 && cx3.high === 1, cx3);
       check('sin errores en el directo', !errs.length, errs[0]);
       await ctx.close();
     }

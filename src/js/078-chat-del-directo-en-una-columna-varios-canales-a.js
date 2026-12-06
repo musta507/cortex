@@ -138,7 +138,7 @@ function liveRender(state) {
     for (const m of ms) { const g = mergeMoments([m])[0]; if (g && !liveHidden.has(g.id)) all.push([s, g]); }
   }
   // filtro del chat: solo los picos de ×N o más
-  const xMin = +(ezPref('chatMin') || 2);
+  const xMin = chatMinX();
   for (let i = all.length - 1; i >= 0; i--) { const g = all[i][1]; if (g.kinds.size === 1 && g.kinds.has('chat') && groupX(g) < xMin) all.splice(i, 1); }
   // por secciones: cada criterio en la suya; si coinciden varios a la vez, en «Varios criterios»
   const SECS = [['agente', '🧑‍💼 Tus clips', 'Los que has pedido a la IA o subrayado en la transcripción'], ['multi', '🔥 Varios criterios a la vez', 'Coinciden dos o más señales en el mismo momento: los más seguros'], ['clipper', '📱 Otros clippers', 'Mismo inicio y final que el clip que subieron'], ['ia', '🤖 La IA que escucha', 'Momentos que la IA ha oído en el directo'], ['chat', '💬 Chat', 'Picos del chat: ×2 = el doble de mensajes de lo normal, ×5 = cinco veces…'], ['kick', '🎬 Clips de Kick', '']];
@@ -156,7 +156,7 @@ function liveRender(state) {
     w.querySelector('strong').textContent = d[1]; w.querySelector('.lv-n').textContent = n; w.querySelector('.hint').textContent = d[2];
     if (k === 'chat') {   // elegir desde qué multiplicador se ven
       const f = document.createElement('div'); f.className = 'lv-xf'; f.innerHTML = '<span>Ver desde</span>';
-      for (const v of [2, 3, 4, 5, 7, 10]) { const b = document.createElement('button'); b.type = 'button'; b.textContent = '×' + v + '+'; b.className = v === xMin ? 'on' : ''; b.onclick = () => { ezPref('chatMin', String(v)); liveRender(); }; f.append(b); }
+      for (const v of [3, 4, 5, 7, 10]) { const b = document.createElement('button'); b.type = 'button'; b.textContent = '×' + v + '+'; b.className = v === xMin ? 'on' : ''; b.onclick = () => { ezPref('chatMin', String(v)); liveRender(); }; f.append(b); }
       w.querySelector('.lv-sh').after(f);
     }
     box.append(w); return secBox[k] = w.querySelector('.lv-g');

@@ -95,7 +95,7 @@ function stTick() {
   box.innerHTML = h;
   { const on = stMarkAt != null, d = on ? ref - stMarkAt : 0; $('stMarkCut').hidden = $('stMarkX').hidden = !on; $('stMark').textContent = on ? '📍 Mover la marca aquí' : '📍 Marcar inicio';
     if (on) { $('stMarkCut').textContent = `✂️ Sacar desde la marca (${Math.round(d)} s)`; $('stMarkT').textContent = d > 180 ? 'La marca es de hace más de 3 min: el clip saldrá largo.' : ''; } else $('stMarkT').textContent = 'Cuando empiece algo bueno, marca el inicio (tecla M) y sácalo cuando acabe.'; }
-  const cOff = critOff(), ms = (S.moments || []).filter(m => m.t1 > a && m.t0 < ref + 5 && !liveHidden.has(m.id) && !cOff.has(m.src));
+  const cOff = critOff(), ms = (S.moments || []).filter(m => m.t1 > a && m.t0 < ref + 5 && !liveHidden.has(m.id) && !cOff.has(m.src) && !(m.src === 'chat' && chatX(m) < chatMinX()));   // el chat, solo desde ×3
   for (const m of ms) {
     const l0 = px(m.t0), l = Math.max(-2, l0), r = Math.min(103, px(m.t1)); if (r <= l) continue;
     const b = document.createElement('button'); b.className = 'st-m'; b.style.left = l + '%'; b.style.width = (r - l) + '%';

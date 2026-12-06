@@ -196,6 +196,7 @@ async function livePoll() {
   finally { livePolling = false; try { lvLoadDone(); } catch {} }
 }
 function liveNotify(S, m) {
+  if (m.src === 'chat' && chatX(m) < chatMinX()) return;   // el chat avisa solo desde ×3
   if (!lvExtra() && m.src !== 'ia') return;   // escondido: sin avisos de lo que no se enseña
   const who = { chat: '💬 El chat ha explotado', kick: '🎬 Un espectador ha hecho un clip', clipper: '📱 ' + (m.who || 'Un clipper') + ' ha subido este momento', ia: '🤖 La IA ha visto un momento' }[m.src] || 'Nuevo momento';
   toast(`📡 ${lvNick(S.status.slug)}: ${who}`);
@@ -232,7 +233,7 @@ let liveOpened = new Set(); kv.get('live-opened').then(v => { if (Array.isArray(
 function liveMarkOpen(g) { if (liveOpened.has(g.id)) return; liveOpened.add(g.id); kv.set('live-opened', [...liveOpened].slice(-3000)).catch(() => {}); for (const c of document.querySelectorAll('.lv-card.new')) if (c.dataset.gid === g.id) c.classList.remove('new'); }
 const clockOf = s => { const d = Math.max(0, s); const h = Math.floor(d / 3600), m = Math.floor(d % 3600 / 60), x = Math.floor(d % 60); return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(x).padStart(2, '0'); };
 // ventanita con el directo (arriba a la derecha)
-let lvMiniSlug = '', lvMiniOff = false, lvMiniSound = false, lvMiniMutedNow = null;
+let lvMiniSlug = '', lvMiniOff = false, lvMiniSound = (() => { try { return localStorage.getItem('cortex-lvSnd') !== '0'; } catch { return true; } })(), lvMiniMutedNow = null;   // al entrar, con sonido (salvo que lo hayas quitado)
 // se silencia solo mientras ves un clip, editas o la pestaña no está delante
 // al reproducir el clip con sonido, el directo se calla mientras suena
 let stEdHush = false;

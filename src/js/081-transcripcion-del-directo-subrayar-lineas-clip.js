@@ -295,8 +295,8 @@ function lvTrBadges(S) {
       if (m.src === 'chat') { if (m.t1 - 6 > a && m.t1 - 28 < b) x = Math.max(x, chatX(m)); }   // el chat reacciona unos segundos después de lo que se dijo
       else if (m.t1 > a && m.t0 < b) { if (m.src === 'ia') ia = true; else if (m.src === 'clipper') cl = true; }
     }
-    const txt = (x >= 2 ? '🔥' + fmtX(x) + ' ' : '') + (cl ? '📱' : '') + (ia ? '🤖' : '');
-    const el = p.querySelector('.tr-m'); if (el && el.textContent !== txt) { el.textContent = txt; el.title = [x >= 2 ? 'El chat fue ' + fmtX(x) + ' más rápido de lo normal' : '', cl ? 'Otro clipper subió este momento' : '', ia ? 'La IA marcó este momento' : ''].filter(Boolean).join(' · '); p.classList.toggle('hot', x >= 3 || cl); }
+    const txt = (x >= chatMinX() ? '🔥' + fmtX(x) + ' ' : '') + (cl ? '📱' : '') + (ia ? '🤖' : '');
+    const el = p.querySelector('.tr-m'); if (el && el.textContent !== txt) { el.textContent = txt; el.title = [x >= chatMinX() ? 'El chat fue ' + fmtX(x) + ' más rápido de lo normal' : '', cl ? 'Otro clipper subió este momento' : '', ia ? 'La IA marcó este momento' : ''].filter(Boolean).join(' · '); p.classList.toggle('hot', x >= 3 || cl); }
   }
 }
 // buscar en lo que se ha dicho

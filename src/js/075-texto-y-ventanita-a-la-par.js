@@ -92,7 +92,7 @@ function liveMini(s) {
 setTimeout(() => {
   if (!$('lvMini')) return;
   $('lvMiniX').onclick = () => { lvMiniOff = true; $('lvMini').hidden = true; $('lvMiniF').src = 'about:blank'; lvMiniSlug = ''; if (lvHls) { try { lvHls.destroy(); } catch {} lvHls = null; lvHlsUrl = ''; $('lvMiniV').hidden = true; $('lvMiniF').hidden = false; } toast('Ventanita cerrada: vuelve a salir al volver a abrir «En directo»'); };
-  $('lvMiniSnd').onclick = () => { lvMiniSound = !lvMiniSound; lvMiniLoad(); if (lvMiniSound) toast('Sonido activado. Si aún no se oye, sube el volumen dentro del vídeo'); };
+  $('lvMiniSnd').onclick = () => { lvMiniSound = !lvMiniSound; try { localStorage.setItem('cortex-lvSnd', lvMiniSound ? '1' : '0'); } catch {} lvMiniLoad(); if (lvMiniSound) toast('Sonido activado. Si aún no se oye, sube el volumen dentro del vídeo'); };
   $('lvMiniMin').onclick = () => $('lvMini').classList.toggle('min');
   $('lvMiniBig').onclick = () => $('lvMini').classList.toggle('big');
   // botón para abrirla a mano (aunque el grabador aún no marque el directo)
@@ -107,6 +107,8 @@ setTimeout(() => {
   };
 }, 0);
 // cuántas veces más rápido que lo normal fue el chat (×2, ×3, ×8…)
+// el chat solo avisa desde ×3 (se puede subir en «Con IA»; nunca por debajo de ×3)
+const chatMinX = () => Math.max(3, +(ezPref('chatMin') || 3) || 3);
 const chatX = m => { if (m.x) return +m.x; const r = /(\d+) mensajes en 5 s \(normal: (\d+)\)/.exec(m.info || ''); return r ? +r[1] / Math.max(1, +r[2]) : 0; };
 const groupX = g => Math.max(0, ...g.items.filter(x => x.src === 'chat').map(chatX));
 const fmtX = x => '×' + (x >= 10 ? Math.round(x) : (Math.round(x * 10) / 10)).toLocaleString('es-ES');
