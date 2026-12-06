@@ -5,6 +5,8 @@ const { ROOT, tone, check, result } = require('./comun');
 const DATA = fs.mkdtempSync(path.join(os.tmpdir(), 'cortex-datos-')); process.env.DATA_DIR = DATA;
 const PORT = 4060 + Math.floor(Math.random() * 50), U = 'http://localhost:' + PORT;
 const wait = ms => new Promise(r => setTimeout(r, ms));
+// la web solo se sirve a la app: las pruebas se presentan como ella
+const UA_APP = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36 CortexApp/1.0.0';
 (async () => {
   console.log('Web');
   await require(path.join(ROOT, 'cuentas')).addUser('prueba', 'clave1234'); await wait(700);
@@ -21,7 +23,7 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
   let srv = spawn('node', [path.join(ROOT, 'server.js')], { env, stdio: 'ignore' });
   const b = await chromium.launch();
   const open = async (vp, extra) => {
-    const ctx = await b.newContext({ viewport: vp, ...(extra || {}) }); const p = await ctx.newPage(); p.errs = []; p.on('pageerror', e => p.errs.push(e.message));
+    const ctx = await b.newContext({ viewport: vp, userAgent: UA_APP, ...(extra || {}) }); const p = await ctx.newPage(); p.errs = []; p.on('pageerror', e => p.errs.push(e.message));
     await ctx.route(/^https?:\/\/(?!localhost)/, r => r.abort());
     await p.goto(U + '/'); await p.fill('#p', 'clave1234'); await Promise.all([p.waitForNavigation(), p.press('#p', 'Enter')]); await p.waitForTimeout(2500);
     return p;

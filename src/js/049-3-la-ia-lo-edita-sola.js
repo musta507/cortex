@@ -62,7 +62,7 @@ function ezDefaultFmt() {
 async function ezPickFormat(A) {
   const fr = await sampleFrames(3), ps = [];
   for (const c of fr) { const t = document.createElement('canvas'); t.width = 512; t.height = Math.round(512 * c.height / c.width); t.getContext('2d').drawImage(c, 0, 0, t.width, t.height); ps.push({ inline_data: { mime_type: 'image/jpeg', data: t.toDataURL('image/jpeg', 0.7).split(',')[1] } }); }
-  ps.push({ text: `Son 3 fotogramas (al principio, a la mitad y al final) de un clip horizontal de un streamer que vamos a pasar a vertical para TikTok.
+  ps.push({ text: cxP`Son 3 fotogramas (al principio, a la mitad y al final) de un clip horizontal de un streamer que vamos a pasar a vertical para TikTok.
 ${A.rules ? 'PAUTAS DEL CLIENTE:\n' + A.rules + '\n' : ''}Elige el formato correcto para ESTE clip según lo que se ve en pantalla${A.rules ? ' y las pautas' : ''}:
 "podcast" = habla a cámara o en su PC sin reaccionar a nada concreto de la pantalla;
 "reaccion" = reacciona a algo que se ve en pantalla (vídeo, tweet, TikTok, web, partido…) o está jugando, y su cámara se ve en una esquina;
@@ -200,7 +200,7 @@ const normLvl = v => ({ alta: 'alta', high: 'alta', media: 'media', medium: 'med
 // la IA lee la transcripción y dice qué palabras pueden hacer que TikTok penalice el vídeo → Map(índice → {cat, lvl})
 async function riskyWords(words, A, extra, onWait) {
     const numbered = words.slice(0, 2500).map((w, i) => i + ':' + w.text.trim()).join(' ');
-    const o = await gemRetry(() => geminiJSON([{ text: `Esta es la transcripción de un clip de un streamer que se va a subir a TikTok, palabra por palabra con su número (número:palabra).
+    const o = await gemRetry(() => geminiJSON([{ text: cxP`Esta es la transcripción de un clip de un streamer que se va a subir a TikTok, palabra por palabra con su número (número:palabra).
 ${numbered}
 
 Marca las palabras que pueden hacer que TikTok penalice o limite el vídeo:
@@ -226,7 +226,7 @@ function widenMutes(list, au, au0) {
 }
 // sin marcas por palabra (o para pillar lo que la transcripción entendió mal): Gemini escucha el audio
 async function geminiAudioRisk(au, au0, A, extra, onWait) {
-  const o = await gemRetry(() => geminiJSON([{ inline_data: { mime_type: 'audio/wav', data: wavB64(au, 16000) } }, { text: `Escucha este audio de un streamer (español de España o de Latinoamérica).
+  const o = await gemRetry(() => geminiJSON([{ inline_data: { mime_type: 'audio/wav', data: wavB64(au, 16000) } }, { text: cxP`Escucha este audio de un streamer (español de España o de Latinoamérica).
 Haz una lista de TODAS las palabras que pueden hacer que TikTok penalice el vídeo:
 ${A.censorLvl === 'bad' ? '- palabrotas, groserías e insultos (mierda, puta, hijueputa, malparido, gonorrea, verga, pendejo, coño, joder, marica…)' : TIKTOK_RISK}${extra.length ? '\n- y siempre estas palabras: ' + extra.join(', ') : ''}
 ${RISK_LEVELS}

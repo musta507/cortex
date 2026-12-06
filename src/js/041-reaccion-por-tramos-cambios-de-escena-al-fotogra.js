@@ -82,7 +82,7 @@ async function findCuts(getTv, onProg) {
 }
 async function geminiAnalyze(imgs) {
   const key = getGemKey(); if (!key) throw new Error('NOKEY');
-  const prompt = `You are given ${imgs.length} frame(s), in order, from one livestream recording. The layout may change between frames.
+  const prompt = cxP`You are given ${imgs.length} frame(s), in order, from one livestream recording. The layout may change between frames.
 Streamers usually overlay their WEBCAM on top of the content they are watching or playing.
 For EACH frame independently:
 1) Find the streamer's webcam overlay: a rectangular (sometimes rounded) region showing the streamer, usually a person facing the camera in a room. Return its box tightly fitted to the INNER EDGES of the camera image. Do NOT include any decorative frame, border, glow, rounded outline, name tag or any pixel of the content outside the camera image; if unsure, err slightly inside. Do NOT confuse it with people inside the content (players, people in a video, thumbnails, avatars, emotes). Also return the streamer's face box.
@@ -138,6 +138,7 @@ async function geminiJSON0(parts, temperature, opts = {}) {
     if (CORTEX_PROXY && !r.ok) {
       const cx = j.error && j.error.cortex, msg = (j.error && j.error.message) || '';
       if (r.status === 401 || cx === 'sesion') { sesionCaducada(); const e = new Error('Tu sesión ha caducado: vuelve a entrar'); e.sesion = e.final = true; throw e; }
+      if (cx === 'version') { const e = new Error(msg || 'Hay una versión nueva de Cortex: ciérralo y vuelve a abrirlo'); e.final = true; throw e; }
       if (cx === 'limite') { const e = new Error('QUOTA'); e.detail = msg; e.daily = e.server = e.final = true; throw e; }
       if (cx === 'nodisponible' || r.status === 403) { const e = new Error(cx ? msg : 'La IA no está disponible ahora mismo'); e.final = true; throw e; }   // (un 403 aquí es del servidor de Cortex, no una clave mala: en la web no hay clave)
     }

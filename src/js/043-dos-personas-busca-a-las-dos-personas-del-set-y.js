@@ -362,9 +362,9 @@ async function runAgent(cl, f, handle, title, range) {
         chk(); await tvSeek(tv, t);
         const c = document.createElement('canvas'); c.width = 384; c.height = Math.round(384 * tv.videoHeight / tv.videoWidth);
         c.getContext('2d').drawImage(tv, 0, 0, c.width, c.height);
-        parts.push({ text: `Fotograma en t=${Math.round(t - a)} s:` }, { inline_data: { mime_type: 'image/jpeg', data: c.toDataURL('image/jpeg', 0.6).split(',')[1] } });
+        parts.push({ text: cxP`Fotograma en t=${Math.round(t - a)} s:` }, { inline_data: { mime_type: 'image/jpeg', data: c.toDataURL('image/jpeg', 0.6).split(',')[1] } });
       }
-      parts.push({ text: `Esto es un trozo de ${Math.round(b - a)} segundos de un directo de un streamer (del minuto ${mmssA(a)} al ${mmssA(b)} del directo completo). Tienes el audio y fotogramas con su segundo dentro de este trozo.
+      parts.push({ text: cxP`Esto es un trozo de ${Math.round(b - a)} segundos de un directo de un streamer (del minuto ${mmssA(a)} al ${mmssA(b)} del directo completo). Tienes el audio y fotogramas con su segundo dentro de este trozo.
 Devuelve:
 1) "segments": la transcripción literal en el idioma original, frase a frase (de 2 a 10 s cada una), con "start" y "end" en segundos DENTRO DE ESTE TROZO (0 = inicio del trozo). Que los tiempos sean precisos.
 3) "profanity": cada palabrota o insulto que se oiga, con su segundo exacto dentro de este trozo ("time") y la palabra ("word").
@@ -385,7 +385,7 @@ Responde solo JSON: {"segments":[{"start":0,"end":0,"text":""}],"scenes":[{"star
     const medE = en.map(x => x.v).sort((x, y) => x - y)[Math.floor(en.length / 2)] || 0;
     const peaks = en.filter(x => x.v > medE * 2.2 && x.v > 0.02).sort((x, y) => y.v - x.v).slice(0, 60).sort((x, y) => x.t - y.t);
     const fb = (A.feedback || []).slice(-30).map(x => `- ${x.t}: «${x.title}» (formato ${x.fmt}${x.to ? ' → lo cambié a ' + x.to : ''})${x.reason ? ' · motivo del agente: ' + x.reason : ''}`).join('\n');
-    const header = `Eres un clipper profesional de primer nivel. Tu único objetivo es la VIRALIDAD en TikTok, Instagram Reels y YouTube Shorts.
+    const header = cxP`Eres un clipper profesional de primer nivel. Tu único objetivo es la VIRALIDAD en TikTok, Instagram Reels y YouTube Shorts.
 Cliente: ${cl.name}.
 PAUTAS DEL CLIENTE (obligatorias):
 ${A.rules || '(sin pautas: usa tu criterio profesional)'}
@@ -423,7 +423,7 @@ REGLAS DE CLIPPER PROFESIONAL:
       agProg(`Buscando todos los clips posibles · tramo ${wi + 1} de ${wins.length}`, 0.62 + 0.08 * wi / wins.length, `${mmssA(wa)} – ${mmssA(wb)} · ${raw.length} clips encontrados`);
       const L = lines.filter(l => l.e >= wa && l.s <= wb), S = scenes.filter(x => x.e >= wa && x.s <= wb), P = peaks.filter(x => x.t >= wa && x.t <= wb);
       if (!L.length && !S.length) continue;
-      const prompt = header + `
+      const prompt = header + cxP`
 Analiza SOLO este tramo del directo: del segundo ${Math.round(wa)} al ${Math.round(wb)} (los tiempos son segundos del directo completo).
 TRANSCRIPCIÓN:
 ${L.map(l => `[${l.s.toFixed(1)}-${l.e.toFixed(1)}] ${l.t}`).join('\n')}
@@ -472,7 +472,7 @@ Responde solo JSON: {"clips":[{"start":0,"end":0,"format":"podcast","title":"","
         agProg(null, null, 'Ajustando el inicio y el final del clip…');
         const wa0 = words[0].start, rel = t => (t - c.start).toFixed(1);
         const wtxt = words.map(w => `[${rel(w.start)}] ${w.text.trim()}`).join(' ').slice(0, 9000);
-        const fx = await gemRetry(() => geminiJSON([{ text: `Eres un editor de clips virales de TikTok. Un clipper ha elegido este momento de un directo de ${cl.name}:
+        const fx = await gemRetry(() => geminiJSON([{ text: cxP`Eres un editor de clips virales de TikTok. Un clipper ha elegido este momento de un directo de ${cl.name}:
 Título: «${c.title || ''}». Por qué: ${c.reason || ''}
 Su corte aproximado va del segundo 0 al ${(c.end - c.start).toFixed(1)}, pero esos tiempos pueden estar desplazados varios segundos.
 Transcripción EXACTA con el segundo en que empieza cada palabra (negativo = antes de su corte; mayor que ${(c.end - c.start).toFixed(1)} = después):
@@ -553,7 +553,7 @@ Responde solo JSON: {"found": true, "topic_start": número, "start": número, "e
           ps.push({ inline_data: { mime_type: 'image/jpeg', data: cc.toDataURL('image/jpeg', 0.7).split(',')[1] } });
         }
         const said = inW.map(w => w.text).join(' ').slice(0, 1500);
-        ps.push({ text: `Son 3 fotogramas (al 20 %, 50 % y 80 %) de un clip de un directo.${said ? ' Lo que se dice: «' + said + '».' : ''}
+        ps.push({ text: cxP`Son 3 fotogramas (al 20 %, 50 % y 80 %) de un clip de un directo.${said ? ' Lo que se dice: «' + said + '».' : ''}
 PAUTAS DEL CLIENTE:
 ${A.rules || ''}
 Elige el formato correcto para ESTE clip según lo que se ve en pantalla y las pautas: "podcast" (habla a cámara/en su PC sin reaccionar a nada), "reaccion" (reacciona a algo que se ve en pantalla o está jugando), "dividida" (habla y una imagen de apoyo ayudaría), "horizontal_cam" (hay casino, tragaperras o apuestas en pantalla: solo se enseña su cámara), "duo" (dos o más personas en el set hablando entre ellas: una arriba y otra abajo), "llamada" (llamada de Discord con varias cámaras en cuadrícula: de 2 a 5 personas una debajo de otra), "horizontal" (el vídeo tal cual).

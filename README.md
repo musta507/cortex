@@ -45,18 +45,54 @@ Las líneas que solo van en la web o solo en el PC están entre `@@solo-web` / `
 
 `node build.js` junta las piezas y escribe:
 
-- `public/index.html` — la web (no se edita a mano),
+- `public/index.html` — la web, que es también lo que carga la app de clientes (no se edita a mano),
+- `prompts.json` — las instrucciones de la IA de esa versión: solo las tiene el servidor (no se edita a mano),
 - `app-files/Cortex.html` y `app-files/cortex_grabador.py` — lo que baja la app de escritorio para actualizarse sola (no se editan a mano).
+
+La versión web sale **protegida** (hace falta `npm install` una vez, para acorn y terser):
+
+- Las instrucciones de la IA no van en la página. En `src/js` cada texto que se le manda a la IA va marcado con `cxP` delante
+  (`` cxP`Eres un editor…${dato}` ``). Al montar, la web cambia cada texto por su número y los datos, y los textos se guardan en
+  `prompts.json`; el servidor pone el texto antes de llamar a la IA. En la versión del PC `cxP` no hace nada (el texto va tal cual).
+  Una instrucción nueva: escribirla con `cxP` delante. Sin `cxP`, viajaría en la página a la vista de cualquiera.
+- El programa de la página va compactado: sin comentarios y con los nombres internos cambiados. Los nombres «de arriba» (las funciones
+  y variables generales) no se tocan, porque los usan los botones de la página y las pruebas.
 
 Cada montaje lleva su número de versión (`<meta name="cortex-build">`); la app solo se actualiza a uno más nuevo.
 
 ## Pruebas
 
 `node tests/correr.js` comprueba que lo montado coincide con las piezas y prueba el servidor, la web, el Cortex del PC
-(exportar, vista previa, palabras malas, plantillas, giro, vídeo de abajo, chat) y el grabador.
-Necesita Playwright con Chromium, ffmpeg y Python 3. No toca datos de verdad: todo va a carpetas temporales.
+(exportar, vista previa, palabras malas, plantillas, giro, vídeo de abajo, chat), el grabador y la app de clientes
+(`tests/cliente.test.js`: descarga, instalador e instrucciones de la IA; `app-cliente/test/`: el grabador dentro de la app y la app entera).
+Necesita `npm install`, Playwright con Chromium, ffmpeg y Python 3; para la prueba de la app entera, además `npm install` en `app-cliente` y `xvfb-run`. No toca datos de verdad: todo va a carpetas temporales.
 
-## App de escritorio
+## App de Windows para los clientes (`app-cliente/`)
+
+Cortex se reparte como aplicación de Windows. La app (Electron) abre el Cortex de este servidor (pantalla para entrar y, después,
+la versión web con sus cuentas, límites e IA), así que las mejoras de la página llegan solas. Además:
+
+- Se presenta al servidor como `CortexApp/versión`. A un navegador normal, `/` le enseña la página de descarga
+  (`public/descarga.html`); el panel (`/panel`) y las APIs siguen igual. `WEB_ABIERTA=1` vuelve a dejar entrar con el navegador.
+- Trae dentro el grabador y su Python de Windows. Lo arranca escondido en `%LOCALAPPDATA%\Cortex\Grabador`, lo reinicia si se cae,
+  lo cambia por la versión nueva cuando la página deja una (si no hay un directo grabándose) y lo para al salir (`grabador.js`).
+- La página recibe esa carpeta sin elegir nada: la app se la «suelta» encima y le da el permiso (`darCarpeta` en `main.js`,
+  `cxAppDir` en `src/js/078b2-…`).
+- Sin menú ni herramientas de desarrollador, una sola ventana, y los enlaces de fuera se abren en el navegador del ordenador.
+- Lleva también las ventanas del radar (TikTok y comunidad de X) y la caché de modelos de la app personal.
+
+El instalador (`Cortex-Setup.exe`, unos 165 MB) **se monta solo en Railway** en cada despliegue (primera parte del `Dockerfile`), sin
+Windows ni wine, y se sirve en `/descargas/Cortex-Setup.exe`. Si esa parte falla, la web se despliega igual y la página de descarga
+dice «Disponible muy pronto». Si se prefiere guardarlo en otro sitio, `INSTALADOR_URL` (un enlace https) manda la descarga allí.
+Para montarlo a mano: `cd app-cliente && npm install && npm run instalador` (sale en `app-cliente/dist/`).
+Versión de la app: `version` en `app-cliente/package.json`.
+
+| Variable | Qué es |
+|---|---|
+| `WEB_ABIERTA` | `1` para que los navegadores normales vuelvan a ver Cortex en vez de la página de descarga. |
+| `INSTALADOR_URL` | Enlace https al instalador si no se sirve desde aquí. |
+
+## App de escritorio (la personal)
 
 `app-escritorio/` tiene el código de la app (Electron). Cada 30 min mira `/app/version.json` y, si hay un Cortex o un
 grabador más nuevos, los deja en `C:\Cortex Grabador` (guarda el anterior como `.anterior`).

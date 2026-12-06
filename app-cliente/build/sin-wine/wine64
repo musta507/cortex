@@ -1,0 +1,5 @@
+#!/bin/sh
+# Un «wine» de mentira para montar el instalador fuera de Windows SIN wine.
+# electron-builder solo usa wine para una cosa: ejecutar el instalador a medio hacer para que escriba el desinstalador.
+# Eso mismo lo sabe hacer electron-builder sin ejecutar nada (lo usa en macOS): se lo pedimos aquí.
+exec node "$(dirname "$0")/wine.js" "$@"

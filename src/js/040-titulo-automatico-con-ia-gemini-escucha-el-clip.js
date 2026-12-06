@@ -51,11 +51,11 @@ async function aiTitle(auto) {
     const fr = await sampleFrames(3);
     for (const c of fr) { const t = document.createElement('canvas'); t.width = 640; t.height = Math.round(640 * c.height / c.width); t.getContext('2d').drawImage(c, 0, 0, t.width, t.height); parts.push({ inline_data: { mime_type: 'image/jpeg', data: t.toDataURL('image/jpeg', 0.75).split(',')[1] } }); }
     const said = allWords.map(w => w.text).join(' ').trim(), who = $('streamer').value.trim(), search = $('ctxSearch').checked;
-    const ctxTxt = (who ? `\nEl streamer del clip es «${who}». Usa su nombre en el título si encaja de forma natural.` : `\nNombre del archivo del clip: «${file ? file.name : ''}».\nSi el nombre del streamer o del canal aparece escrito (marca de agua de Kick o Twitch, overlay, chat, nombre del archivo) o se oye en el audio, úsalo y devuélvelo en "streamer". No lo deduzcas por su cara; si no lo sabes, deja "streamer" vacío.`)
-      + (search ? `\nPuedes buscar en Google para entender el contexto (quién es el streamer, qué evento, torneo, polémica o partido es) y describirlo con más precisión, pero describe solo lo que pasa en este clip.` : '');
+    const ctxTxt = (who ? cxP`\nEl streamer del clip es «${who}». Usa su nombre en el título si encaja de forma natural.` : cxP`\nNombre del archivo del clip: «${file ? file.name : ''}».\nSi el nombre del streamer o del canal aparece escrito (marca de agua de Kick o Twitch, overlay, chat, nombre del archivo) o se oye en el audio, úsalo y devuélvelo en "streamer". No lo deduzcas por su cara; si no lo sabes, deja "streamer" vacío.`)
+      + (search ? cxP`\nPuedes buscar en Google para entender el contexto (quién es el streamer, qué evento, torneo, polémica o partido es) y describirlo con más precisión, pero describe solo lo que pasa en este clip.` : '');
     const prev = [...titleSeen, $('title').value.trim()].filter(t => t && t !== DEFAULT_TITLE);
     const guide = await (async () => { try { const cl = clientOf(curClient); return cl ? ((await getAgent(cl)).titleGuide || '') : ''; } catch { return ''; } })();
-    parts.push({ text: `Te paso ${au ? 'el audio de un clip de un streamer' : 'un clip de un streamer'} y algunos fotogramas.${said ? `\nTranscripción: «${said.slice(0, 3000)}»` : ''}
+    parts.push({ text: cxP`Te paso ${au ? 'el audio de un clip de un streamer' : 'un clip de un streamer'} y algunos fotogramas.${said ? `\nTranscripción: «${said.slice(0, 3000)}»` : ''}
 Escribe UN título que DESCRIBA de forma sencilla y directa lo que pasa en el clip, para ponerlo encima del vídeo:
 - en español latino neutro (de Latinoamérica: nada de «vosotros», «tío», «mola», «guay» ni expresiones de España), natural, de 4 a 12 palabras;
 - solo describe lo que ocurre o lo que se dice (quién hace qué), como si se lo contaras a un amigo en una frase;

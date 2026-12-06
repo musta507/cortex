@@ -46,7 +46,7 @@ async function ezHook(quiet, onMsg) {
     const preTxt = pre.map(w => `[${(w.start - a).toFixed(1)}] ${w.text.trim()}`).join(' ').slice(0, 3000);
     const A = await ezAgentCfg();
     say('Pensando cómo empezar…'); if (own) busyMsg('Pensando cómo empezar…');
-    const o = await gemRetry(() => geminiJSON([{ text: `Eres un editor profesional de clips virales de TikTok. Este clip de un streamer dura ${dur.toFixed(1)} s.
+    const o = await gemRetry(() => geminiJSON([{ text: cxP`Eres un editor profesional de clips virales de TikTok. Este clip de un streamer dura ${dur.toFixed(1)} s.
 Transcripción del clip con el segundo en que empieza cada palabra:
 ${txt}
 ${preTxt ? `\nLo que se dice JUSTO ANTES del clip (ahora NO está incluido; segundos negativos):\n${preTxt}\n` : ''}

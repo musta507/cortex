@@ -66,10 +66,10 @@ function fakeGemini() {
 
       const r = await post('/entrar', 'pass=clave1234'); const ck = (r.headers.get('set-cookie') || '').split(';')[0];
       check('entra con su contraseña', r.status === 303 && ck.startsWith('cx='));
-      const p1 = await fetch(U + '/', { headers: { Cookie: ck } });
+      const p1 = await fetch(U + '/', { headers: { Cookie: ck, 'User-Agent': 'Mozilla/5.0 CortexApp/1.0.0' } });
       const tag = p1.headers.get('etag');
       check('la página lleva protección contra meterla en otra web', p1.headers.get('x-frame-options') === 'DENY');
-      const p2 = await fetch(U + '/', { headers: { Cookie: ck, 'If-None-Match': tag } });
+      const p2 = await fetch(U + '/', { headers: { Cookie: ck, 'If-None-Match': tag, 'User-Agent': 'Mozilla/5.0 CortexApp/1.0.0' } });
       check('la segunda visita no vuelve a bajar la página', p2.status === 304, p2.status);
       const h = { Cookie: ck, Origin: U, 'Content-Type': 'application/json' };
       // ---- la IA: lista cerrada de modelos y solo lo que usa la página ----

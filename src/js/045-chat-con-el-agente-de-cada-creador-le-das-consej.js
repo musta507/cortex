@@ -44,7 +44,7 @@ async function agChatSend(cl) {
   const fmts = AG_WHEN_KEYS.filter(k => !presetHidden.includes(AG_FORMATS[k].preset));
   const fb = (A.feedback || []).slice(-20).map(x => `- «${x.title}» (formato ${x.fmt}${x.to ? ' → lo cambió a ' + x.to : ''})${x.t ? ': ' + x.t : ''}`).join('\n');
   const hist = A.chat.slice(-14, -1).map(x => (x.r === 'u' ? 'Clipper: ' : 'Tú: ') + x.t).join('\n');
-  const prompt = `Eres el agente de clips de Cortex para el creador ${cl.name}. Sacas clips virales de sus directos para TikTok, Reels y Shorts y eliges el formato de cada clip. Ahora hablas con el clipper que trabaja para este creador: te da consejos, te cuenta qué funciona y qué no, o te pregunta.
+  const prompt = cxP`Eres el agente de clips de Cortex para el creador ${cl.name}. Sacas clips virales de sus directos para TikTok, Reels y Shorts y eliges el formato de cada clip. Ahora hablas con el clipper que trabaja para este creador: te da consejos, te cuenta qué funciona y qué no, o te pregunta.
 TUS REGLAS ACTUALES:
 Generales ("general"): ${A.general || '(vacías)'}
 ${fmts.map(k => `${AG_FORMATS[k].name} ("${k}"): ${(A.when || {})[k] || '(sin indicar)'}`).join('\n')}

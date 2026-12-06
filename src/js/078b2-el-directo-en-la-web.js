@@ -5,6 +5,7 @@
 let lsWebBusy = false;
 async function lsWebSync() {
   if (typeof CORTEX_PROXY === 'undefined' || !CORTEX_PROXY || !$('lsWeb')) return;
+  if (CX_CLIENTE) { $('lsWeb').hidden = true; $('lsWebNo').hidden = true; return; }   // en la app no hay nada que preparar: el grabador viene dentro
   const sec = document.querySelector('.hsec[data-sec="directo"]'); if (!sec || sec.hidden || lsWebBusy) return;
   lsWebBusy = true;
   try {
@@ -36,7 +37,7 @@ setTimeout(() => {
    El .bat lo descomprime la primera vez y lo usa: quien entra en la web no tiene que instalar Python ni nada más. */
 let lsPyMsg = '', lsPyBusy = false;
 async function lsWebPy(d) {
-  if (typeof CORTEX_PROXY === 'undefined' || !CORTEX_PROXY || !d || lsPyBusy) return;
+  if (typeof CORTEX_PROXY === 'undefined' || !CORTEX_PROXY || !d || lsPyBusy || CX_CLIENTE) return;   // (la app ya trae su Python)
   const has = async (n, dir) => { try { await (dir ? d.getDirectoryHandle(n) : d.getFileHandle(n)); return true; } catch { return false; } };
   if (await has('python', true) || await has('python-windows.zip')) return;
   lsPyBusy = true; const say = t => { lsPyMsg = t; if ($('lsWebSt')) $('lsWebSt').textContent = t; };
@@ -57,3 +58,49 @@ async function lsWebPy(d) {
   } finally { lsPyBusy = false; }
 }
 { const w0 = writeGrabadorFiles; writeGrabadorFiles = async function () { const r = await w0.apply(this, arguments); try { const d = await getLiveDir(false); if (d) lsWebPy(d); } catch {} return r; }; }
+
+/* ---------- la app de Cortex para Windows (la de los clientes) ----------
+   La app trae el grabador dentro y lo arranca ella sola en una carpeta fija del ordenador. Aquí no se elige nada:
+   la app le entrega esa carpeta a la página (la «suelta» encima, como si la arrastraras tú) y le da el permiso para escribir en ella.
+   Si algo de eso fallara, queda lo de siempre: el botón «Elegir la carpeta». */
+let cxDirWait = null, cxDirBusy = null, cxDirAt = 0, cxDirFails = 0;
+for (const ev of ['dragenter', 'dragover', 'drop']) addEventListener(ev, e => {
+  if (!cxDirWait) return;
+  e.preventDefault(); e.stopImmediatePropagation();
+  if (e.type !== 'drop') return;
+  const done = cxDirWait; cxDirWait = null;
+  (async () => { try { const it = [...(e.dataTransfer.items || [])].find(x => x.kind === 'file'); const h = it && it.getAsFileSystemHandle ? await it.getAsFileSystemHandle() : null; done(h && h.kind === 'directory' ? h : null); } catch (err) { console.warn('carpeta de la app', err); done(null); } })();
+}, true);
+window.cxCarpetaPermiso = async () => { try { return liveDir ? await liveDir.requestPermission({ mode: 'readwrite' }) : 'sin carpeta'; } catch (e) { return 'error: ' + (e && e.message); } };
+function cxAppDir() {
+  if (!CX_CLIENTE || !window.cortexApp.carpeta) return Promise.resolve(null);
+  if (cxDirBusy) return cxDirBusy;
+  if (cxDirFails >= 6 || Date.now() - cxDirAt < 8000) return Promise.resolve(null);   // si no sale, no se insiste sin parar
+  cxDirAt = Date.now();
+  return cxDirBusy = (async () => {
+    try {
+      let h = liveDir;
+      if (!h) {
+        const got = new Promise(res => { cxDirWait = res; setTimeout(() => { if (cxDirWait === res) { cxDirWait = null; res(null); } }, 5000); });
+        const r = await Promise.race([window.cortexApp.carpeta(), new Promise(res => setTimeout(() => res({ ok: false, error: 'la app no contesta' }), 9000))]); if (!r || !r.ok) { if (cxDirWait) { cxDirWait(null); cxDirWait = null; } throw new Error((r && r.error) || 'la app no ha dado la carpeta'); }
+        h = await got; if (!h) throw new Error('la carpeta no ha llegado');
+        liveDir = h; ldg('carpeta de la app: «' + h.name + '»');
+      }
+      let p = await h.queryPermission({ mode: 'readwrite' });
+      if (p !== 'granted') p = await Promise.race([window.cortexApp.permiso(), new Promise(res => setTimeout(() => res('la app no contesta'), 9000))]);
+      if (p !== 'granted') throw new Error('sin permiso (' + p + ')');
+      try { await kv.set('grabDir', h); } catch {}
+      cxDirFails = 0; cxDirAt = 0;
+      if (!cxAppDir.puesto) { cxAppDir.puesto = true; try { await writeGrabadorFiles(); await writeLiveConfig(); } catch (e) { console.warn(e); } }
+      return h;
+    } catch (e) { cxDirFails++; ldg('carpeta de la app: ' + (e.message || e)); console.warn('carpeta de la app', e); return null; }
+    finally { cxDirBusy = null; }
+  })();
+}
+if (CX_CLIENTE) {
+  // si la app estaba minimizada o tapada puede no haber llegado la carpeta: al volver a ella se intenta otra vez
+  for (const ev of ['focus', 'pointerdown']) addEventListener(ev, () => { if (!liveDir || cxDirFails) { cxDirFails = 0; cxDirAt = 0; } }, true);
+  const g0 = getLiveDir; getLiveDir = async function (ask) { let d = await g0(ask); if (!d) { if (await cxAppDir()) d = await g0(false); } return d; };
+  const p0 = pickLiveDir; pickLiveDir = async function (change) { const d = await getLiveDir(false); return d || p0(change); };
+  setTimeout(() => getLiveDir(false).then(d => { if (d) { try { lsRender(true); } catch {} } }), 300);
+}

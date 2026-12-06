@@ -1,0 +1,88 @@
+{
+  "name": "cortex-cliente",
+  "productName": "Cortex",
+  "version": "1.0.0",
+  "description": "Cortex: editor de clips con IA para clippers",
+  "main": "main.js",
+  "author": "Cortex",
+  "license": "UNLICENSED",
+  "private": true,
+  "scripts": {
+    "preparar": "node scripts/preparar.js",
+    "instalador": "node scripts/preparar.js && npm run montar",
+    "probar": "node test/grabador.test.js && xvfb-run -a electron --no-sandbox test/cliente-harness.js",
+    "montar": "PATH=\"$PWD/build/sin-wine:$PATH\" electron-builder --win nsis --x64"
+  },
+  "devDependencies": {
+    "electron": "33.4.11",
+    "electron-builder": "25.1.8",
+    "resedit": "1.7.2"
+  },
+  "build": {
+    "appId": "es.cortex.app",
+    "productName": "Cortex",
+    "copyright": "Cortex",
+    "electronVersion": "33.4.11",
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "grabador.js",
+      "radar.js",
+      "xcom.js",
+      "modelos.js",
+      "sin-conexion.html",
+      "icon.png",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "recursos/python",
+        "to": "python"
+      },
+      {
+        "from": "recursos/grabador",
+        "to": "grabador"
+      },
+      {
+        "from": "build/icon.ico",
+        "to": "icon.ico"
+      }
+    ],
+    "afterPack": "build/afterPack.js",
+    "npmRebuild": false,
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.ico",
+      "signAndEditExecutable": false,
+      "executableName": "Cortex"
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "artifactName": "Cortex-Setup.exe",
+      "shortcutName": "Cortex",
+      "uninstallDisplayName": "Cortex",
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "runAfterFinish": true,
+      "deleteAppDataOnUninstall": false,
+      "differentialPackage": false,
+      "installerLanguages": [
+        "es_ES"
+      ],
+      "language": "3082"
+    },
+    "publish": null
+  }
+}

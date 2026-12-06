@@ -104,8 +104,9 @@ function lsMsg(kind) {
   const m = $('lsMsg'); if (!m) return; m.hidden = !kind; m.innerHTML = '';
   if (!kind) return;
   const p = document.createElement('span');
-  if (kind === 'dir') { p.textContent = 'Para ver quién está en directo, Cortex necesita la carpeta del grabador.'; const b = document.createElement('button'); b.textContent = '📁 Elegir la carpeta'; b.onclick = async () => { if (await pickLiveDir()) lsRender(true); }; m.append(p, b); }
-  else if (kind === 'grab') { p.textContent = 'Abre el grabador («Grabador Cortex.bat» o la app de Cortex) para ver quién está en directo. Mientras, puedes escribir el canal y empezar.'; m.append(p); }
+  if (CX_CLIENTE && (kind === 'dir' || kind === 'grab') && !lsMsg.tarde) { p.textContent = 'Preparando el grabador… Tarda unos segundos al abrir Cortex. Mientras, puedes escribir el canal y empezar.'; m.append(p); if (!lsMsg.t0) lsMsg.t0 = Date.now(); if (Date.now() - lsMsg.t0 > 90000) lsMsg.tarde = true; }
+  else if (kind === 'dir') { p.textContent = 'Para ver quién está en directo, Cortex necesita la carpeta del grabador.'; const b = document.createElement('button'); b.textContent = '📁 Elegir la carpeta'; b.onclick = async () => { if (await pickLiveDir()) lsRender(true); }; m.append(p, b); }
+  else if (kind === 'grab') { p.textContent = CX_CLIENTE ? 'El grabador no arranca. Cierra Cortex del todo y vuelve a abrirlo; si sigue igual, avísanos.' : 'Abre el grabador («Grabador Cortex.bat» o la app de Cortex) para ver quién está en directo. Mientras, puedes escribir el canal y empezar.'; m.append(p); }
   else if (kind === 'old') { p.textContent = 'Tu grabador es de una versión anterior: ciérralo y vuelve a abrirlo para que pueda ver los directos.'; m.append(p); }
   else if (kind === 'old2') { p.textContent = 'Para ver también los directos de Twitch y YouTube hace falta el grabador nuevo: cierra Cortex del todo y vuelve a abrirlo.'; m.append(p); }
   else { p.textContent = kind; m.append(p); }

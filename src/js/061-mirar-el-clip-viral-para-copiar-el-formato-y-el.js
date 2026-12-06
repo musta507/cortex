@@ -19,7 +19,7 @@ async function framesOfFile(f, fracs, width) {
 async function repLook(vf, say) {
   const fr = await framesOfFile(vf, [0.12, 0.37, 0.62, 0.87], 540);
   const ps = fr.imgs.map(d => ({ inline_data: { mime_type: 'image/jpeg', data: d } }));
-  ps.push({ text: `Son 4 fotogramas (al 12 %, 37 %, 62 % y 87 %) de un clip vertical de TikTok que se hizo viral. Lo hizo un clipper a partir del directo de un streamer. Quiero COPIAR su edición exactamente, así que describe con precisión lo que ves.
+  ps.push({ text: cxP`Son 4 fotogramas (al 12 %, 37 %, 62 % y 87 %) de un clip vertical de TikTok que se hizo viral. Lo hizo un clipper a partir del directo de un streamer. Quiero COPIAR su edición exactamente, así que describe con precisión lo que ves.
 Formatos posibles:
 "podcast" = la persona llena toda la pantalla vertical (se ve su cara o su cámara en grande), hablando;
 "reaccion" = pantalla partida: arriba (o abajo) la cámara del streamer y en la otra parte lo que está viendo o jugando;

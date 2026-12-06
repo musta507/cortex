@@ -7,12 +7,18 @@ const fmtc = t => fmt(t) + '.' + Math.floor((t % 1) * 10);
 const mmss = t => Math.floor(t / 60) + ':' + String(Math.floor(t % 60)).padStart(2, '0');
 function setStatus(el, msg, cls) { el.textContent = msg; el.className = 'status' + (cls ? ' ' + cls : ''); }
 const esTactil = () => { try { return matchMedia('(pointer:coarse)').matches; } catch { return false; } };   // móvil o tableta: sin ratón ni teclado
+const CX_CLIENTE = !!(window.cortexApp && window.cortexApp.cliente);   // la app de Windows de los clientes (carga la web y trae el grabador dentro)
 // cómo se nombra la IA en los avisos: en el PC «Gemini» (cada uno pone su clave); en la web, «la IA»
 @@solo-pc
 const NOM_IA = 'Gemini';
+// las instrucciones para la IA van marcadas con «cxP»: en el PC son texto normal
+const cxP = (s, ...v) => s.map((x, i) => x + (i < v.length ? String(v[i]) : '')).join('');
 @@fin
 @@solo-web
 const NOM_IA = 'la IA';
+// las instrucciones para la IA van marcadas con «cxP»: en la web no viajan en la página. Al montar (build.js) cada texto se cambia
+// por su número y se guarda solo en el servidor (prompts.json); aquí va el número con los datos y el servidor pone el texto.
+const cxP = (id, ...v) => '\uE000' + id + v.map(x => '\uE001' + String(x)).join('') + '\uE002';
 @@fin
 // por qué falló la IA la última vez: se apunta aquí para poder decirlo donde se ve (el panel del clip), no solo en la consola
 let iaFail = null;   // { at, kind: 'limite' | 'sesion' | 'nodisponible' | 'red' | 'clave' | 'error', msg }

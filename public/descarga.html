@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Descarga Cortex para Windows</title>
+<meta name="description" content="Cortex, el editor de clips con IA para clippers. Descarga la aplicación para Windows.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<style>
+:root{color-scheme:dark;--bg:#0A0A0D;--card:#131317;--line:rgba(255,255,255,.09);--tx:#F4F4F5;--mut:#A1A1AA;--dim:#71717A}
+*{box-sizing:border-box}
+html{-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
+body{margin:0;min-height:100vh;background:var(--bg);color:var(--tx);font:16px/1.55 Inter,system-ui,-apple-system,"Segoe UI",sans-serif;display:flex;flex-direction:column}
+body::before{content:"";position:fixed;inset:0;background:radial-gradient(720px 420px at 50% -8%,rgba(255,255,255,.07),transparent 70%);pointer-events:none}
+header,main,footer{position:relative;width:min(960px,100%);margin:0 auto;padding:0 24px}
+header{display:flex;align-items:center;justify-content:space-between;padding-top:22px;padding-bottom:22px}
+.logo{display:flex;align-items:center;gap:10px;font-weight:700;font-size:18px;letter-spacing:-.2px}
+.logo i{display:grid;place-items:center;width:32px;height:32px;border-radius:9px;background:#fff;color:#0A0A0D;font-style:normal;font-size:12px}
+.sys{font-size:13px;color:var(--dim)}
+main{flex:1;display:flex;flex-direction:column;align-items:center;text-align:center;padding-top:clamp(36px,9vh,96px);padding-bottom:56px}
+h1{margin:0;font-size:clamp(32px,6vw,54px);line-height:1.08;letter-spacing:-.035em;font-weight:700;max-width:14ch;text-wrap:balance}
+.sub{margin:18px 0 0;max-width:46ch;color:var(--mut);font-size:clamp(15px,2vw,18px);text-wrap:pretty}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:10px;margin-top:34px;padding:16px 30px;border-radius:14px;background:#fff;color:#0A0A0D;font:600 16px Inter,system-ui,sans-serif;text-decoration:none;transition:transform .12s,box-shadow .2s,background .2s;box-shadow:0 10px 34px rgba(255,255,255,.1)}
+.btn::before{content:"";width:18px;height:18px;background:currentColor;-webkit-mask:var(--ico) center/contain no-repeat;mask:var(--ico) center/contain no-repeat;--ico:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 4v11m0 0l-4.5-4.5M12 15l4.5-4.5M5 20h14'/%3E%3C/svg%3E")}
+.btn:hover{background:#E4E4E7;box-shadow:0 14px 40px rgba(255,255,255,.16)}
+.btn:active{transform:scale(.98)}
+.btn:focus-visible{outline:2px solid #fff;outline-offset:4px}
+.btn.off{background:#1C1C21;color:var(--mut);box-shadow:none;cursor:default}
+.btn.off::before{display:none}
+.req{margin-top:14px;font-size:13px;color:var(--dim);font-variant-numeric:tabular-nums}
+.steps{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;width:100%;margin:clamp(44px,8vh,80px) 0 0;padding:0;list-style:none;text-align:left;counter-reset:n}
+.steps li{counter-increment:n;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:20px}
+.steps li::before{content:counter(n);display:grid;place-items:center;width:26px;height:26px;border-radius:50%;background:#fff;color:#0A0A0D;font-size:13px;font-weight:700;margin-bottom:14px}
+.steps b{display:block;font-weight:600;font-size:15px;margin-bottom:4px}
+.steps span{color:var(--mut);font-size:14px}
+.note{width:100%;margin-top:14px;padding:16px 20px;border:1px solid var(--line);border-radius:16px;color:var(--mut);font-size:14px;text-align:left}
+.note b{color:var(--tx);font-weight:600}
+footer{padding-top:20px;padding-bottom:26px;display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;color:var(--dim);font-size:13px}
+@media (max-width:720px){.steps{grid-template-columns:1fr}.sys{display:none}footer{justify-content:center;text-align:center}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<header><div class="logo"><i>▶</i>Cortex</div><div class="sys">Editor de clips con IA</div></header>
+<main>
+  <h1>Descarga Cortex para Windows</h1>
+  <p class="sub">Cortex ahora es una aplicación. Instálala, entra con tu contraseña y edita tus clips con la IA, sin configurar nada.</p>
+  <!--boton-->
+  <div class="req">Windows 10 y 11 · 64 bits<!--peso--></div>
+  <ol class="steps">
+    <li><b>Descarga el instalador</b><span>Pulsa el botón y espera a que termine de bajar.</span></li>
+    <li><b>Ábrelo</b><span>Se instala solo en un minuto, más o menos, y Cortex se abre al acabar.</span></li>
+    <li><b>Entra con tu contraseña</b><span>La misma que ya tienes. Tus clips y tus límites siguen igual.</span></li>
+  </ol>
+  <p class="note"><b>Si Windows muestra «Windows protegió su PC»:</b> pulsa «Más información» y después «Ejecutar de todas formas». Sale porque la aplicación es nueva.</p>
+</main>
+<footer><span>Cortex · editor de clips para clippers</span><span>En el móvil no hay aplicación: usa un ordenador con Windows.</span></footer>
+</body>
+</html>

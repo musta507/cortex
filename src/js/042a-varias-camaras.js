@@ -24,7 +24,7 @@ function mcContentFrom(tiles) {
   return c.w * c.h >= 0.25 ? c : { x: 0, y: 0, w: 1, h: 1 };
 }
 async function mcGemini(frame) {
-  const prompt = `This is a frame from a livestream where several people react to the same thing. Their webcams are shown as SMALL rectangles (in a row, a column or a corner) on top of or next to the MAIN content they are all watching (a video, a game, a website, a show).
+  const prompt = cxP`This is a frame from a livestream where several people react to the same thing. Their webcams are shown as SMALL rectangles (in a row, a column or a corner) on top of or next to the MAIN content they are all watching (a video, a game, a website, a show).
 Return:
 - "cams": one entry per small webcam rectangle with a person, box_2d tightly fitted to the INNER edges of each webcam image (no borders, no names below), plus face_box_2d for the face inside it. Ignore big faces that are part of the main content (a photo, a video, a TV host filling the screen).
 - "content_box_2d": the main content they are watching, without the webcams and without browser bars or page margins.

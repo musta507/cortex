@@ -25,7 +25,7 @@ async function liveAsk() {
       if (!parts.length) continue;
       const n = parts.reduce((a, b) => a + b.length, 0), au = new Float32Array(n); let o = 0; for (const a of parts) { au.set(a, o); o += a.length; }
       const base = ch[0].t0;
-      const res = await gemRetry(() => geminiJSON([{ inline_data: { mime_type: 'audio/wav', data: wavB64(au, 8000) } }, { text: `Son ${Math.round(n / 8000)} segundos de audio del directo de ${S.status.slug} (del minuto ${m0} al ${m1}).
+      const res = await gemRetry(() => geminiJSON([{ inline_data: { mime_type: 'audio/wav', data: wavB64(au, 8000) } }, { text: cxP`Son ${Math.round(n / 8000)} segundos de audio del directo de ${S.status.slug} (del minuto ${m0} al ${m1}).
 ${A.rules ? 'PAUTAS DEL CLIENTE (para que el clip quede como le gusta):\n' + String(A.rules).slice(0, 4000) + '\n' : ''}
 El clipper te pide esto: «${req}»
 
@@ -136,7 +136,7 @@ async function grabWaitReady(dir, say) {
 }
 
 // ---------- ficha a fondo de cada clip (Gemini ve el vídeo entero) ----------
-const VL_PROMPT = `Eres analista de clips virales de TikTok de streamers hispanos. Mira este clip ENTERO (imagen y sonido) y rellena una ficha con DATOS COMPROBABLES, no opiniones. No sabes cuántas visitas tuvo: no lo adivines.
+const VL_PROMPT = cxP`Eres analista de clips virales de TikTok de streamers hispanos. Mira este clip ENTERO (imagen y sonido) y rellena una ficha con DATOS COMPROBABLES, no opiniones. No sabes cuántas visitas tuvo: no lo adivines.
 Si un dato no se puede saber, pon null. Usa SOLO los valores indicados cuando hay opciones.
 Responde solo JSON con esta forma:
 {"transcripcion":"todo lo que se dice, literal",
@@ -158,7 +158,7 @@ async function vlAnalyzeOne(c, say) {
     if (f.size > 14e6) throw new Error('el vídeo pesa demasiado (' + Math.round(f.size / 1e6) + ' MB)');
     const b64 = await new Promise((res, rej) => { const fr = new FileReader(); fr.onload = () => res(String(fr.result).split(',')[1]); fr.onerror = rej; fr.readAsDataURL(f); });
     say('La IA está viendo el clip…');
-    const desc = c.desc ? `\nDescripción que puso el clipper: «${c.desc.slice(0, 300)}».` : '';
+    const desc = c.desc ? cxP`\nDescripción que puso el clipper: «${c.desc.slice(0, 300)}».` : '';
     return await gemRetry(() => geminiJSON([{ inline_data: { mime_type: f.type || 'video/mp4', data: b64 } }, { text: VL_PROMPT + desc }], 0.1), m => say(m));
   } finally {
     try { const dir = await getLiveDir(false); const dd = await dir.getDirectoryHandle('descargas'); await dd.removeEntry(r.handle.name); } catch {}   // no ocupar espacio
@@ -265,7 +265,7 @@ async function vlMakeManual(cl) {
   const st = $('vlStatus'); st.textContent = 'Redactando el manual con los datos…';
   const fmt = l => l.map(x => `- ${x.f}: ${x.n} clips, rinden ${x.lift.toFixed(2)}× la media; está en el ${Math.round(x.pTop * 100)} % de los que más petaron y en el ${Math.round(x.pBot * 100)} % de los que peor fueron`).join('\n');
   const good = S.deep.filter(x => x.lift >= 1.25).sort((a, b) => b.lift - a.lift).slice(0, 30), bad = S.deep.filter(x => x.lift <= 0.8).sort((a, b) => a.lift - b.lift).slice(0, 20);
-  const prompt = `Eres el mejor clipper de TikTok de ${cl.name}. He analizado ${S.nAn} clips de otras cuentas de clippers de ${cl.name} (los que más y los que menos visitas tuvieron frente a la media de su cuenta) y estos son los DATOS. «Rinden 2×» = el doble de visitas que un clip normal de la misma cuenta.
+  const prompt = cxP`Eres el mejor clipper de TikTok de ${cl.name}. He analizado ${S.nAn} clips de otras cuentas de clippers de ${cl.name} (los que más y los que menos visitas tuvieron frente a la media de su cuenta) y estos son los DATOS. «Rinden 2×» = el doble de visitas que un clip normal de la misma cuenta.
 LO QUE MÁS FUNCIONA:
 ${fmt(good) || '(nada claro)'}
 LO QUE PEOR FUNCIONA:

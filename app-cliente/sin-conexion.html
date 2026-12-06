@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><title>Cortex</title>
+<style>
+:root{color-scheme:dark}*{box-sizing:border-box}
+body{margin:0;min-height:100vh;display:grid;place-items:center;background:#0A0A0D;color:#F4F4F5;font:16px/1.5 Inter,"Segoe UI",system-ui,sans-serif;-webkit-font-smoothing:antialiased;text-align:center;padding:24px}
+.logo{display:inline-grid;place-items:center;width:44px;height:44px;border-radius:12px;background:#fff;color:#0A0A0D;font-size:15px;margin-bottom:22px}
+h1{margin:0 0 8px;font-size:26px;letter-spacing:-.02em;font-weight:700}
+p{margin:0 auto;max-width:42ch;color:#A1A1AA}
+button{margin-top:26px;padding:13px 26px;border:0;border-radius:12px;background:#fff;color:#0A0A0D;font:600 15px Inter,"Segoe UI",system-ui,sans-serif;cursor:pointer}
+button:hover{background:#E4E4E7}button:disabled{opacity:.6;cursor:default}
+small{display:block;margin-top:14px;color:#71717A;font-size:13px}
+</style></head>
+<body><main><div class="logo">▶</div><h1>No hay conexión con Cortex</h1>
+<p>Revisa tu conexión a internet. Cortex lo vuelve a intentar solo cada pocos segundos.</p>
+<button id="b">Reintentar ahora</button><small id="s"></small></main>
+<script>
+const b = document.getElementById('b'), s = document.getElementById('s');
+const go = () => { b.disabled = true; s.textContent = 'Conectando…'; window.cortexApp.reintentar().catch(() => {}).finally(() => setTimeout(() => { b.disabled = false; s.textContent = ''; }, 4000)); };
+b.onclick = go; setInterval(go, 12000);
+</script></body></html>

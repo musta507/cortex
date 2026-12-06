@@ -40,7 +40,7 @@ async function ezVariants(n) {
     const rel = t => (t - a).toFixed(1);
     const txt = ws.map(w => `[${rel(w.start)}] ${w.text.trim()}`).join(' ').slice(0, 12000);
     const A = await ezAgentCfg();
-    const o = await gemRetry(() => geminiJSON([{ text: `Eres un editor profesional de clips virales de TikTok. Quiero probar ${n} versiones distintas de este clip para ver cuál funciona mejor (las subiré en cuentas distintas).
+    const o = await gemRetry(() => geminiJSON([{ text: cxP`Eres un editor profesional de clips virales de TikTok. Quiero probar ${n} versiones distintas de este clip para ver cuál funciona mejor (las subiré en cuentas distintas).
 La versión actual va del segundo 0 al ${dur.toFixed(1)} y está montada así (trozos en orden, en segundos): ${keep.map(g => `[${rel(g.s)} → ${rel(g.e)}]`).join(' ')}.
 Título actual: «${base.title || ''}».
 Transcripción con el segundo en que empieza cada palabra (negativo = lo que se dice ANTES del clip; mayor que ${dur.toFixed(1)} = lo que se dice DESPUÉS):

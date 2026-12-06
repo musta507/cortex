@@ -24,8 +24,37 @@ const MODEL_OK = m => MODELOS.has(m);
 const GEM_BASE = (process.env.GEMINI_URL || 'https://generativelanguage.googleapis.com').replace(/\/+$/, '');   // (solo se cambia en las pruebas)
 // de lo que manda la página solo se reenvía a Gemini lo que la página usa de verdad: el contenido, la temperatura, «responde en JSON»
 // y la búsqueda de Google (la opción «Buscar contexto en Google»). Nada más: así nadie usa el puente como un Gemini gratis a su gusto.
-function cleanGemini(j) {
+// ---------- las instrucciones de la IA viven aquí, no en la página ----------
+// La página manda, en vez del texto, el número de cada instrucción con sus datos (lo monta build.js: prompts.json).
+// Forma:  \uE000 número \uE001 dato \uE001 dato … \uE002   (un dato puede llevar dentro otra instrucción)
+const PROMPTS = (() => { try { return JSON.parse(fs.readFileSync(path.join(__dirname, 'prompts.json'), 'utf8')); } catch (e) { console.warn('sin prompts.json: la IA de la web no tendrá instrucciones (' + e.message + ')'); return {}; } })();
+function ponerPrompts(s, falta) {
+  if (s.indexOf('\uE000') < 0) return s;
+  const re = /[\uE000-\uE002]/g; let i = 0;
+  function seq(dentro, nivel) {   // lee hasta el cierre (si está dentro de una instrucción) o hasta el final; devuelve los trozos separados
+    const partes = [''];
+    while (i < s.length) {
+      re.lastIndex = i; const m = re.exec(s);
+      if (!m) { partes[partes.length - 1] += s.slice(i); i = s.length; break; }
+      partes[partes.length - 1] += s.slice(i, m.index); i = m.index + 1;
+      if (m[0] === '\uE000') { if (nivel > 40) throw new Error('demasiado anidado'); partes[partes.length - 1] += una(nivel + 1); }
+      else if (!dentro) continue;   // un separador o un cierre sueltos: se quitan
+      else if (m[0] === '\uE001') partes.push('');
+      else return partes;
+    }
+    return partes;
+  }
+  function una(nivel) {
+    const p = seq(true, nivel), q = Object.prototype.hasOwnProperty.call(PROMPTS, p[0]) ? PROMPTS[p[0]] : null;
+    if (!q) { falta.push(p[0].slice(0, 20)); return ''; }
+    let o = ''; for (let k = 0; k < q.length; k++) o += q[k] + (k < q.length - 1 ? (p[k + 1] == null ? '' : p[k + 1]) : '');
+    return o;
+  }
+  return seq(false, 0).join('');
+}
+function cleanGemini(j, falta) {
   if (!j || typeof j !== 'object' || !Array.isArray(j.contents) || !j.contents.length) return null;
+  if (falta) for (const c of j.contents) if (c && Array.isArray(c.parts)) for (const p of c.parts) if (p && typeof p.text === 'string') p.text = ponerPrompts(p.text, falta);
   const g = j.generationConfig && typeof j.generationConfig === 'object' ? j.generationConfig : {}, cfg = {};
   if (typeof g.temperature === 'number' && isFinite(g.temperature)) cfg.temperature = Math.min(2, Math.max(0, g.temperature));
   if (g.responseMimeType === 'application/json') cfg.responseMimeType = 'application/json';
@@ -64,6 +93,20 @@ const appFiles = (() => {
   } catch (e) { console.warn('sin archivos de la app para actualizar:', e.message); }
   return o;
 })();
+// ---------- Cortex se usa desde su aplicación de Windows ----------
+// La app se presenta con «CortexApp/1.2.3» en su identificación. A un navegador normal, en vez de Cortex, se le enseña la página
+// para descargar la app (el panel /panel sigue abriendo en el navegador). WEB_ABIERTA=1 vuelve a dejar entrar con el navegador.
+const WEB_ABIERTA = /^(1|si|sí|true)$/i.test((process.env.WEB_ABIERTA || '').trim());
+const esApp = req => /\bCortexApp\/[\w.-]+/.test(String(req.headers['user-agent'] || ''));
+const INSTALADOR = process.env.INSTALADOR || path.join(__dirname, 'descargas', 'Cortex-Setup.exe');
+const INSTALADOR_URL = (process.env.INSTALADOR_URL || '').trim();   // si el instalador se guarda en otro sitio (un enlace https), se manda allí
+const instalador = () => { try { const st = fs.statSync(INSTALADOR); return st.isFile() && st.size > 1e6 ? st : null; } catch { return null; } };
+const descargaPage = () => {
+  const st = instalador(), hay = !!st || /^https:\/\//.test(INSTALADOR_URL);
+  return fs.readFileSync(path.join(__dirname, 'public', 'descarga.html'), 'utf8')
+    .replace('<!--boton-->', hay ? '<a class="btn" id="bajar" href="/descargas/Cortex-Setup.exe" download>Descargar para Windows</a>' : '<span class="btn off" id="bajar" aria-disabled="true">Disponible muy pronto</span>')
+    .replace('<!--peso-->', st ? ' · ' + Math.round(st.size / 1048576) + ' MB' : '');
+};
 const esc = t => String(t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 function loginPage(o) {
   return `<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(o.title)}</title>
@@ -199,6 +242,8 @@ function avisos() {
   if (K.sinVolumen) a.push({ nivel: 'grave', titulo: 'Los datos no están en un volumen: se borrarán en la próxima actualización', texto: 'Los clippers, sus contraseñas y sus clips se están guardando en «' + K.DATA + '», que Railway vacía cada vez que la web se actualiza. En Railway: el servicio → Settings → Volumes → «Add Volume», montado en /data. Después vuelve a entrar aquí: este aviso tiene que desaparecer.' });
   if (!KEY) a.push({ nivel: 'grave', titulo: 'Falta GEMINI_KEY', texto: 'Sin esa variable la IA no funciona: ni formato, ni título, ni recorte.' });
   if (!EL_KEY) a.push({ nivel: 'aviso', titulo: 'Falta ELEVENLABS_KEY', texto: 'Sin ella los subtítulos se hacen en el navegador de cada clipper: tiene que descargar un programa grande la primera vez y en el móvil no va bien.' });
+  if (!instalador() && !/^https:\/\//.test(INSTALADOR_URL)) a.push({ nivel: 'aviso', titulo: 'El instalador de la app no está en el servidor', texto: 'La página de descarga dice «Disponible muy pronto». El instalador se monta solo en cada despliegue de Railway: mira en Railway → Deployments → Build Logs si pone «AVISO: no se pudo montar…». Mientras, con la variable WEB_ABIERTA=1 se vuelve a poder entrar con el navegador.' });
+  if (WEB_ABIERTA) a.push({ nivel: 'aviso', titulo: 'La web está abierta a los navegadores (WEB_ABIERTA)', texto: 'Cualquiera con contraseña entra desde el navegador, sin la app. Quita la variable WEB_ABIERTA en Railway para que solo se entre con la app.' });
   if (!process.env.CORTEX_APP_TOKEN) a.push({ nivel: 'aviso', titulo: 'CORTEX_APP_TOKEN sin poner', texto: 'Las actualizaciones de la app de escritorio usan la clave de serie, que está escrita en el código. Si la cambias aquí, hay que cambiarla también en la app.' });
   return a;
 }
@@ -289,6 +334,26 @@ http.createServer(async (req, res) => {
       return json(res, 404, { error: 'no existe' });
     }
     if (req.method === 'GET' && url.pathname === '/healthz') return json(res, 200, { ok: true });
+    // el instalador de la app: lo baja cualquiera (hay que tenerla antes de poder entrar)
+    if ((req.method === 'GET' || req.method === 'HEAD') && url.pathname === '/descargas/Cortex-Setup.exe') {
+      if (/^https:\/\//.test(INSTALADOR_URL)) return go(res, INSTALADOR_URL);
+      const st = instalador(); if (!st) return json(res, 404, { error: 'El instalador aún no está disponible.' });
+      const head = { 'Content-Type': 'application/octet-stream', 'Content-Disposition': 'attachment; filename="Cortex-Setup.exe"', 'Accept-Ranges': 'bytes', 'Cache-Control': 'no-cache', 'X-Content-Type-Options': 'nosniff' };
+      const rg = /^bytes=(\d*)-(\d*)$/.exec(String(req.headers.range || ''));
+      if (rg && (rg[1] || rg[2])) {   // para poder seguir una descarga que se cortó
+        let a = rg[1] ? +rg[1] : Math.max(0, st.size - +rg[2]), z = rg[1] && rg[2] ? Math.min(+rg[2], st.size - 1) : st.size - 1;
+        if (a > z) { res.writeHead(416, { 'Content-Range': `bytes */${st.size}` }); return res.end(); }
+        res.writeHead(206, { ...head, 'Content-Range': `bytes ${a}-${z}/${st.size}`, 'Content-Length': z - a + 1 });
+        if (req.method === 'HEAD') return res.end();
+        return fs.createReadStream(INSTALADOR, { start: a, end: z }).on('error', () => res.destroy()).pipe(res);
+      }
+      res.writeHead(200, { ...head, 'Content-Length': st.size });
+      if (req.method === 'HEAD') return res.end();
+      return fs.createReadStream(INSTALADOR).on('error', () => res.destroy()).pipe(res);
+    }
+    // un navegador normal no ve Cortex: ve la página para descargar la app
+    if ((req.method === 'GET' || req.method === 'HEAD') && (url.pathname === '/' || url.pathname === '/index.html' || url.pathname === '/descargar') && (url.pathname === '/descargar' || (!WEB_ABIERTA && !esApp(req))))
+      return html(res, 200, req.method === 'HEAD' ? '' : descargaPage(), hsts(req));
     if (req.method === 'GET' && url.pathname.startsWith('/app/')) {
       const name = url.pathname.slice(5), tok = String(req.headers['x-cortex-app'] || '');
       if (!appFiles[name] || tok.length !== APP_TOKEN.length || !crypto.timingSafeEqual(Buffer.from(tok), Buffer.from(APP_TOKEN))) return json(res, 404, { error: 'no existe' });
@@ -323,7 +388,10 @@ http.createServer(async (req, res) => {
       const why = iaBytesLeft(me.name) || quotaLeft(me.name); if (why) return json(res, 429, LIMITE(why));
       const chunks = []; let size = 0;
       for await (const c of req) { size += c.length; if (size > MAX_BODY) { iaErr(m[1], 'petición demasiado grande (' + Math.round(size / 1048576) + ' MB)'); return json(res, 413, { error: { message: 'El clip es demasiado grande para la IA.' } }); } chunks.push(c); }
-      let body; try { const j = cleanGemini(JSON.parse(Buffer.concat(chunks).toString('utf8'))); if (!j) throw 0; body = Buffer.from(JSON.stringify(j)); } catch { return json(res, 400, { error: { message: 'petición no válida' } }); }
+      const falta = [];
+      let body; try { const j = cleanGemini(JSON.parse(Buffer.concat(chunks).toString('utf8')), falta); if (!j) throw 0; body = Buffer.from(JSON.stringify(j)); } catch { return json(res, 400, { error: { message: 'petición no válida' } }); }
+      // la página pide una instrucción que este servidor no tiene: es una página antigua (o más nueva) que la del servidor
+      if (falta.length) { iaErr(m[1], 'instrucción desconocida: ' + falta.join(', ')); return json(res, 409, { error: { message: 'Hay una versión nueva de Cortex. Cierra y vuelve a abrir Cortex para usar la IA.', cortex: 'version' } }); }
       let r;
       try { r = await fetch(`${GEM_BASE}/v1beta/models/${m[1]}:generateContent`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': KEY }, body, signal: AbortSignal.timeout(180000) }); }
       catch (e) { iaErr(m[1], 'sin respuesta: ' + (e.message || e)); return json(res, 502, { error: { message: 'No se pudo hablar con la IA. Inténtalo otra vez.' } }); }
