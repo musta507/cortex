@@ -29,3 +29,22 @@ setTimeout(() => {
 }, 0);
 // la carpeta del grabador solo se pide si aún no hay una (después de «Borrar todos los datos», por ejemplo)
 setInterval(() => { const b = $('lvDir'); if (b) b.classList.toggle('cx-need', !liveDir); }, 1500);
+
+/* modo desarrollador (solo para ti): Ctrl + Alt + Mayús + D lo enciende o lo apaga en este ordenador.
+   Con él se pueden editar cosas de dentro, como «Cuándo usarla» en las plantillas. */
+const cxDev = () => { try { return localStorage.getItem('cortex-dev') === '1'; } catch { return false; } };
+const TPL_WHY = {
+  horizontal: 'Para clips grabados en horizontal: el vídeo en el centro y el título arriba.',
+  horizontal_cam: 'Para cuando solo se ve la cámara del streamer, en horizontal.',
+  podcast: 'Para cuando el streamer habla a cámara: su cara en grande y el título arriba.',
+  reaccion: 'Para cuando reacciona a algo en pantalla: arriba su cámara y abajo lo que está viendo.',
+  dividida: 'Arriba el streamer y abajo una imagen que acompaña lo que dice.',
+  duo: 'Para cuando hay dos personas: una arriba y otra abajo.',
+  llamada: 'Para llamadas con varias cámaras, como en Discord.',
+  varias: 'Para directos con varias cámaras a la vez.',
+};
+document.addEventListener('keydown', e => {
+  if (!(e.ctrlKey && e.altKey && e.shiftKey && (e.key === 'D' || e.key === 'd'))) return;
+  e.preventDefault(); const on = !cxDev(); try { localStorage.setItem('cortex-dev', on ? '1' : '0'); } catch {}
+  toast(on ? 'Modo desarrollador encendido' : 'Modo desarrollador apagado'); try { tplRender(); } catch {}
+});

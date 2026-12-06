@@ -209,9 +209,10 @@ const exportBlob = p => p.evaluate(async () => {
       const found = await p.evaluate(() => [...document.querySelectorAll('.cmdk-i')].map(x => x.textContent).join('|'));
       await p.keyboard.press('Escape'); await p.keyboard.press('Control+k'); await p.keyboard.type('plantillas'); await p.keyboard.press('Enter'); await p.waitForTimeout(300);
       check('el buscador (Ctrl+K) encuentra clips y lleva a las secciones', found.includes('pablo1') && await p.evaluate(() => homeSec === 'plantillas' && $('cmdk').hidden), found);
-      await p.click('#hnav .hi[data-sec=ajustes]'); await p.fill('#setGem', 'CLAVE-DE-PRUEBA');
+      await p.click('#hnav .hi[data-sec=ajustes]'); await p.evaluate(() => document.body.classList.remove('cx-beta')); await p.fill('#setGem', 'CLAVE-DE-PRUEBA');   // en la versión de pruebas las claves no se ven: se prueban igual
+      check('versión de pruebas: en Ajustes no salen las claves de la IA', await p.evaluate(() => { document.body.classList.add('cx-beta'); const o = !$('setKeys').offsetParent; document.body.classList.remove('cx-beta'); return o; }));
       check('Ajustes: la clave puesta ahí vale para toda la app', await p.evaluate(() => getGemKey() === 'CLAVE-DE-PRUEBA' && $('gemKey').value === 'CLAVE-DE-PRUEBA' && /puesta/.test($('setGemSt').textContent)));
-      await p.evaluate(() => localStorage.removeItem('cortex-gemini'));
+      await p.evaluate(() => { localStorage.removeItem('cortex-gemini'); document.body.classList.add('cx-beta'); });
       await p.click('#hnav .hmin'); check('el menú se encoge y se recuerda', await p.evaluate(() => $('home').classList.contains('navmin') && localStorage.getItem('cortex-navmin') === '1'));
       check('sin errores al juntar', !errs.length, errs[0]);
       await ctx.close();
