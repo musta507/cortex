@@ -323,7 +323,7 @@ const exportBlob = p => p.evaluate(async () => {
         const d = v.slice(1).map((x, i) => x - v[i]); return { atras: d.filter(x => x < -0.0005).length, max: Math.max(...d) }; });
       check('la línea del directo se desliza: aunque el reloj del directo dé saltos, no retrocede ni salta', sm.atras === 0 && sm.max < 0.12, sm);
       const hush = await p.evaluate(async () => { const before = lvMiniQuiet(); $('mtCv').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); const after = lvMiniQuiet(); $('seX') && $('seX').click(); await sleep(300); return [before, after, lvMiniQuiet(), $('stEd').hidden]; });
-      check('al tocar la línea de tiempo del clip, el directo se calla hasta cerrar el editor', hush[0] === false && hush[1] === true && (hush[3] ? hush[2] === false : true), hush);
+      check('al tocar la línea de tiempo del clip, el directo sigue sonando (ya no se calla)', hush[0] === false && hush[1] === false, hush);
       check('sin errores en la cabecera del directo', !errs.length, errs[0]);
       await ctx.close();
     }

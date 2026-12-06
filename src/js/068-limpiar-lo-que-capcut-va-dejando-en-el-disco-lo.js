@@ -234,11 +234,10 @@ const clockOf = s => { const d = Math.max(0, s); const h = Math.floor(d / 3600),
 // ventanita con el directo (arriba a la derecha)
 let lvMiniSlug = '', lvMiniOff = false, lvMiniSound = false, lvMiniMutedNow = null;
 // se silencia solo mientras ves un clip, editas o la pestaña no está delante
-// en cuanto tocas la línea de tiempo del clip (o lo reproduces), el directo se calla hasta que cierras el editor
+// al reproducir el clip con sonido, el directo se calla mientras suena
 let stEdHush = false;
 const lvMiniQuiet = () => { if (stEdHush && $('stEd').hidden) stEdHush = false; return (typeof stRw !== "undefined" && stRw.on) || !$('pvModal').hidden || $('livePage').hidden || (stDock && stEdSound && !vid.paused) || (stEdHush && !$('stEd').hidden); };
-setTimeout(() => { const ed = $('stEd'); if (!ed) return;
-  ed.addEventListener('pointerdown', e => { if (!e.target.closest('#seTl,#mtCv,.se-pv,#sePlay')) return; if (!stEdHush) { stEdHush = true; try { lvMiniCheck(); } catch {} } }, true); }, 0);   // cambiar de pestaña ya no lo silencia   // con la ventanita de Kick no se silencia al cambiar de pestaña (habría que recargarla)
+// (antes, tocar la línea de tiempo del clip callaba el directo hasta cerrar el editor: quitado a petición; stEdHush se queda siempre en false)   // cambiar de pestaña ya no lo silencia   // con la ventanita de Kick no se silencia al cambiar de pestaña (habría que recargarla)
 // reproductor propio (con el vídeo que graba el grabador): se silencia al instante, sin recargar ni pararse
 let lvHls = null, lvHlsUrl = '', lvHlsCheck = 0, lvHlsSess = '';
 const HLS_URL = 'https://cdn.jsdelivr.net/npm/hls.js@1.5.15/dist/hls.min.js';
