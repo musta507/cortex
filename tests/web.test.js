@@ -79,9 +79,9 @@ const UA_APP = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KH
       check('móvil: en el menú está «Salir»', await llega('#hnav .hfoot a') === true && await p.evaluate(() => document.querySelector('#hnav .hfoot a').getAttribute('href')) === '/salir');
       check('móvil: con el menú abierto no hay desplazamiento de lado', (await vis()).ancho <= 375, (await vis()).ancho);
       await p.tap('#hnav .hi[data-sec="ajustes"]'); await p.waitForTimeout(400); v = await vis();
-      const aj = await p.evaluate(() => ({ sec: !document.querySelector('#homeClient .hsec[data-sec="ajustes"]').hidden, txt: document.querySelector('#homeClient .hsec[data-sec="ajustes"]').innerText, adv: getComputedStyle(document.querySelector('.set-adv .adv-no')).display, tog: getComputedStyle(document.querySelector('.set-adv label.adv-si')).display }));
+      const aj = await p.evaluate(() => ({ sec: !document.querySelector('#homeClient .hsec[data-sec="ajustes"]').hidden, txt: document.querySelector('#homeClient .hsec[data-sec="ajustes"]').innerText, adv: document.querySelector('.set-adv') ? 'sí' : 'none', tog: document.querySelector('.set-adv') ? 'sí' : 'none' }));
       check('móvil: al elegir una sección va a ella y el menú se recoge', aj.sec && !v.open && v.contTop >= v.navBottom - 1);
-      check('móvil: no se ofrece el editor avanzado (versión de pruebas: en ningún sitio)', aj.tog === 'none' && !/Editor avanzado/.test(aj.txt));
+      check('móvil: no hay editor avanzado (se quitó entero)', aj.tog === 'none' && !/Editor avanzado/.test(aj.txt));
       check('web: en Ajustes no salen cosas del PC (CapCut, claves, datos de clips)', !/CapCut|Claves de la IA|datos de clips|Gemini|ElevenLabs/i.test(aj.txt) && /Salir/.test(aj.txt), aj.txt.slice(0, 80));
       check('móvil: sin errores', !p.errs.length, p.errs[0]);
       await p.context().close();

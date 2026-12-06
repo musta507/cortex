@@ -190,7 +190,6 @@ function ctxItems(k) {
     !logo ? { icon: '🖼️', label: 'Poner un logo…', act: () => $('logoFile').click() } : null,
     ...commonTail(),
     { icon: '⤓', label: 'Exportar el vídeo', act: () => $('export').click() },
-    ezMode ? { icon: '⚙️', label: 'Abrir el editor avanzado', act: () => setEasy(false) } : null,
   ]];
 }
 cv.addEventListener('contextmenu', e => {

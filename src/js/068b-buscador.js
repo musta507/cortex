@@ -100,10 +100,11 @@ function keysSync() {
 }
 
 /* ---------- editor avanzado escondido: sin botón salvo que lo actives en Ajustes; se entra con Ctrl+Mayús+E ---------- */
-const advEdOn = () => ezPref('advEd') === '1';
+const advEdOn = () => false;   // el editor avanzado ya no existe para nadie (se quitó entero)
 function advEdSync() { document.body.classList.toggle('adv-ed', advEdOn()); if ($('setAdv')) $('setAdv').checked = advEdOn(); }
 const advEdFits = () => innerWidth >= 900;   // en el móvil el editor avanzado no cabe: no se ofrece
 function advEdOpen() {
+  return;   // ya no se puede abrir
   if (!advEdFits()) { toast('El editor avanzado necesita una pantalla ancha: ábrelo desde un ordenador'); return; }
   if (!$('home').hidden) { toast('Abre primero un clip'); return; }
   if ($('stEd') && !$('stEd').hidden) { $('seFull').click(); return; }
@@ -112,7 +113,6 @@ function advEdOpen() {
 setTimeout(() => {
   advEdSync();
   if ($('setAdv')) $('setAdv').addEventListener('change', () => { ezPref('advEd', $('setAdv').checked ? '1' : '0'); advEdSync(); });
-  document.addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && e.shiftKey && !e.altKey && e.key.toLowerCase() === 'e') { e.preventDefault(); e.stopImmediatePropagation(); advEdOpen(); } }, true);
 }, 0);
 
 /* ---------- con el inicio o el directo a la vista, el editor de detrás no se ve nunca (antes asomaba el editor avanzado al volver) ---------- */

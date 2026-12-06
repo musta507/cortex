@@ -93,7 +93,7 @@ setTimeout(() => {
   if (!$('stEd')) return;
   $('stEd').addEventListener('keydown', e => e.stopPropagation());
   $('seX').onclick = () => { if (exporting) { toast('Espera a que termine de exportar'); return; } stEdClose(); };
-  $('seFull').onclick = () => { if (!advEdFits()) { toast('El editor avanzado necesita una pantalla ancha: ábrelo desde un ordenador'); return; } if (stPend) { toast('Espera a que el clip esté listo'); return; } if (!exporting) stEdClose(true); };
+  $('seFull').hidden = true; $('seFull').onclick = null;   // sin editor avanzado
   $('sePlay').onclick = () => togglePlay();
   { // el reproductor del panel se maneja como el del editor: arrastrar mueve (vídeo, título, logo…), la rueda hace zoom
     const m = $('seCv'); let down = null;

@@ -145,12 +145,12 @@ const exportBlob = p => p.evaluate(async () => {
       check('la plantilla guardada vuelve igual (zoom y logo)', mine === await snap());
       await p.context().close();
     }
-    // editor avanzado escondido: sin botón, se entra con Ctrl+Mayús+E
+    // el editor avanzado ya no existe: ni botón ni atajo
     {
       const p = await openWithClip(b); await p.evaluate(async () => { setAutoOff(true); await stQuickOpen(true); });
       const hid = await p.evaluate(() => getComputedStyle($('seFull')).display === 'none');
       await p.keyboard.press('Control+Shift+E'); await p.waitForTimeout(800);
-      check('editor avanzado escondido y se entra con Ctrl+Mayús+E', hid && await p.evaluate(() => $('stEd').hidden && !ezMode), hid);
+      check('sin editor avanzado: ni botón, ni Ctrl+Mayús+E, ni en el clic derecho', hid && await p.evaluate(() => !$('stEd').hidden && !document.querySelector('.set-adv') && getComputedStyle($('modeBtn')).display === 'none'), hid);
       await p.context().close();
     }
     // al volver al inicio no asoma el editor avanzado por detrás

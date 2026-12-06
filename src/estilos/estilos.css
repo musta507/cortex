@@ -2256,4 +2256,5 @@ body.cx-beta #setKeys,body.cx-beta #lvClippers,body.cx-beta .field:has(> #lvClip
 #livePage.stage .lv-mini{position:relative}
 #livePage.stage .lv-mini::after{content:"";position:absolute;inset:0;z-index:3;pointer-events:none;background:rgba(0,0,0,.012)}
 #livePage.stage .lv-mini video{transform:translateZ(0)}
+#seFull,#modeBtn{display:none!important}   /* sin editor avanzado */
 </style>
