@@ -465,8 +465,15 @@ function renderBento(c) {
     s.querySelector('.lb').textContent = lb; if (txt) s.querySelector('.htxt').textContent = txt; if (btn) { const x = s.querySelector('.hbtn'); x.textContent = btn; x.onclick = fn; } return s; };
   const st1 = document.createElement('section'); st1.className = 'hcard hcount';
   st1.innerHTML = `<div><span class="lb">Clips hechos</span><span class="big">${mine.length}</span></div><span class="${week ? 'up' : 'hint'}">${week ? '+' + week + ' esta semana' : 'Ninguno esta semana'}</span>`;
-  const st2 = card('Clipear en directo', 'Mira el directo, marca el momento y sale editado.', 'Ir a En directo', () => setHomeSec('directo'));
-  const st3 = card('Tu estilo', 'Tu logo y tus plantillas salen en todos tus clips.', 'Ir a Plantillas', () => setHomeSec('plantillas'));
+  // las dos de abajo se pulsan enteras, con un dibujo de lo que hay dentro
+  const link = (cls, lb, txt, art, fn, tag) => { const s = document.createElement('section'); s.className = 'hcard hlink ' + cls; s.tabIndex = 0; s.setAttribute('role', 'button');
+    s.innerHTML = `<div class="hl-tx"><span class="hl-t"><span class="lb"></span>${tag ? '<em class="hl-tag">Pronto</em>' : ''}</span><span class="hint htxt"></span></div><div class="hl-art" aria-hidden="true">${art}</div>`;
+    s.querySelector('.lb').textContent = lb; s.querySelector('.htxt').textContent = txt; s.setAttribute('aria-label', lb);
+    s.onclick = fn; s.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); fn(); } }; return s; };
+  const liveArt = `<div class="ha-live"><span class="ha-rec">EN DIRECTO</span><svg viewBox="0 0 120 40" preserveAspectRatio="none"><path class="ha-l" d="M0 32 L12 30 L22 31 L32 26 L42 29 L50 18 L56 6 L62 17 L72 24 L84 22 L94 27 L104 25 L120 28"/><path class="ha-f" d="M0 32 L12 30 L22 31 L32 26 L42 29 L50 18 L56 6 L62 17 L72 24 L84 22 L94 27 L104 25 L120 28 L120 40 L0 40Z"/><circle cx="56" cy="6" r="3.2"/></svg><span class="ha-cut"></span></div>`;
+  const iaArt = `<div class="ha-ia"><span class="ha-long"><i></i><i></i><i></i></span><span class="ha-arr"></span><span class="ha-clips"><b></b><b></b><b></b></span></div>`;
+  const st2 = link('hl-live', 'Clipear en directo', 'Mira el directo, marca el momento y sale editado.', liveArt, () => setHomeSec('directo'));
+  const st3 = link('hl-ia', 'Clipping con IA', 'De un directo o vídeo largo, la IA saca los mejores clips.', iaArt, () => setHomeSec('agente'), true);
   b.append(hero, st1, st2, st3);
 @@solo-pc
   const go = async () => { const v = $('hUrl').value.trim(); await newClip(); if (v) { $('ezLinkUrl').value = v; $('ezLinkGo').click(); } };

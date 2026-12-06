@@ -2207,4 +2207,41 @@ body.cx-beta #setKeys,body.cx-beta #lvClippers,body.cx-beta .field:has(> #lvClip
 .hbento.hc .hin button{background:#fff!important;color:#111!important}
 @media (max-width:1100px){.hbento.hc{grid-template-columns:1fr}.hbento.hc .hero,.hbento.hc .hcard{grid-column:1;grid-row:auto}}
 .hbento.hc .lb{padding:0!important;margin:0!important;font-weight:600;color:#C9C9CF}
+/* Inicio: tarjetas que se pulsan enteras, con su dibujo */
+.hbento.hc .hlink{position:relative;flex-direction:row;align-items:center;gap:14px;cursor:pointer;overflow:hidden;transition:border-color .2s ease,background-color .2s ease,transform .2s ease}
+.hbento.hc .hlink:hover{border-color:rgba(255,255,255,.22);background:rgba(255,255,255,.06);transform:translateY(-2px)}
+.hbento.hc .hlink:focus-visible{outline:2px solid #fff;outline-offset:2px}
+.hbento.hc .hlink:active{transform:translateY(0) scale(.99)}
+.hl-tx{flex:1;min-width:0;display:flex;flex-direction:column;gap:6px}
+.hl-tag{align-self:flex-start;font-style:normal;font-size:10.5px;font-weight:600;color:#C9C9CF;background:rgba(255,255,255,.10);border-radius:99px;padding:1px 8px}
+.hl-art{flex:none;width:132px;height:84px;position:relative}
+.hl-go{position:absolute;right:12px;top:12px;width:18px;height:18px;fill:none;stroke:#8E8E96;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;transition:transform .2s ease,stroke .2s ease}
+.hlink:hover .hl-go{transform:translateX(3px);stroke:#fff}
+/* dibujo del directo: una pantallita con «EN DIRECTO», la gráfica del chat con su pico y el trozo que se corta */
+.ha-live{position:absolute;inset:0;border-radius:12px;background:linear-gradient(160deg,#26262D,#141417);border:1px solid rgba(255,255,255,.12);overflow:hidden}
+.ha-rec{position:absolute;left:7px;top:7px;font-size:8.5px;font-weight:800;letter-spacing:.2px;color:#fff;background:#EF4444;border-radius:4px;padding:2px 5px;display:flex;align-items:center;gap:4px}
+.ha-rec::before{content:"";width:5px;height:5px;border-radius:50%;background:#fff;animation:haPulse 1.4s ease-in-out infinite}
+.ha-live svg{position:absolute;left:0;right:0;bottom:0;width:100%;height:46px}
+.ha-l{fill:none;stroke:#FBBF24;stroke-width:2;vector-effect:non-scaling-stroke}
+.ha-f{fill:rgba(251,191,36,.16)}
+.ha-live circle{fill:#FBBF24}
+.ha-cut{position:absolute;left:38%;width:24%;top:26px;bottom:0;background:rgba(255,255,255,.08);border-left:1.5px solid rgba(255,255,255,.7);border-right:1.5px solid rgba(255,255,255,.7)}
+/* dibujo de Clipping con IA: un vídeo largo que se convierte en tres clips verticales */
+.ha-ia{position:absolute;inset:0;display:flex;align-items:center;gap:7px}
+.ha-long{width:46px;height:30px;border-radius:7px;background:linear-gradient(160deg,#2C2C33,#141417);border:1px solid rgba(255,255,255,.14);display:flex;align-items:flex-end;gap:2px;padding:4px;box-sizing:border-box}
+.ha-long i{flex:1;height:3px;border-radius:2px;background:rgba(255,255,255,.25)}
+.ha-long i:nth-child(2){background:#FBBF24}
+.ha-arr{width:12px;height:12px;flex:none;border-top:2px solid #8E8E96;border-right:2px solid #8E8E96;transform:rotate(45deg);margin-left:-3px}
+.ha-clips{display:flex;gap:4px}
+.ha-clips b{width:20px;height:36px;border-radius:5px;border:1px solid rgba(255,255,255,.18);transition:transform .25s ease}
+.ha-clips b:nth-child(1){background:linear-gradient(160deg,#F97316,#7C2D12)}
+.ha-clips b:nth-child(2){background:linear-gradient(160deg,#EC4899,#500724);transform:translateY(-6px)}
+.ha-clips b:nth-child(3){background:linear-gradient(160deg,#22C55E,#052E16)}
+.hlink:hover .ha-clips b:nth-child(1){transform:translateY(-3px) rotate(-4deg)}
+.hlink:hover .ha-clips b:nth-child(2){transform:translateY(-9px)}
+.hlink:hover .ha-clips b:nth-child(3){transform:translateY(-3px) rotate(4deg)}
+@keyframes haPulse{0%,100%{opacity:1}50%{opacity:.25}}
+@media (prefers-reduced-motion:reduce){.ha-rec::before{animation:none}.hbento.hc .hlink,.ha-clips b,.hl-go{transition:none}}
+@media (max-width:420px){.hl-art{width:104px;height:70px}}
+.hl-t{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.hl-t .hl-tag{align-self:center}
 </style>
