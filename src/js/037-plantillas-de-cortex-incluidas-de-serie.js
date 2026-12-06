@@ -383,10 +383,12 @@ const HSECS = [
   ['marca', 'Marca', '<path d="M4 20l5-14h2l5 14M6.5 14h7"/><circle cx="19" cy="7" r="2.5"/>'],
   ['ajustes', 'Ajustes', '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-2.9 1.2V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-2.9-1.2l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0-1.2-2.9H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.2-2.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 2.9-1.2V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 2.9 1.2l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0 1.2 2.9h.1a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>']
 ];
+// versión de pruebas para clippers: solo el editor y el directo. Lo demás se esconde (sigue en el código, para volver a sacarlo)
+const CX_FUERA = ['radar', 'viral', 'replicar', 'reacciones'];
+for (let i = HSECS.length - 1; i >= 0; i--) if (CX_FUERA.includes(HSECS[i][0])) HSECS.splice(i, 1);
+{ const a = HSECS.find(x => x[0] === 'agente'); if (a) a[1] = 'Clipping con IA'; }
 const hIcon = d => `<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
-@@solo-web
 document.addEventListener('click', e => { const a = e.target.closest('[data-go]'); if (a) { e.preventDefault(); setHomeSec(a.dataset.go); } });
-@@fin
 function setHomeSec(k) {
   homeSec = k;
   document.querySelectorAll('#homeClient .hsec').forEach(el => el.hidden = el.dataset.sec !== k);
@@ -421,17 +423,14 @@ function renderHnav(c) {
   // lo que más se hace, siempre a un clic
   const nw = document.createElement('button'); nw.className = 'hnew primary'; nw.title = 'Nuevo clip'; nw.innerHTML = hIcon('<path d="M12 5v14M5 12h14"/>') + '<span>Nuevo clip</span>'; nw.onclick = () => newClip(); n.append(nw);
   // secciones agrupadas por lo que se hace con ellas
-  const GROUPS = [['Crear', ['inicio', 'directo', 'agente', 'replicar']], ['Biblioteca', ['plantillas', 'marca', 'reacciones']], ['Analizar', ['radar', 'viral']]];
+  const GROUPS = [['Crear', ['inicio', 'directo', 'agente']], ['Biblioteca', ['plantillas', 'marca']]];
   for (const [g, ks] of GROUPS) {
     const secs = ks.map(k => HSECS.find(x => x[0] === k)).filter(Boolean); if (!secs.length) continue;
     lbl(g);
     for (const [k, l, ic] of secs) {
       const b = item(l, ic, homeSec === k, () => setHomeSec(k), k);
-@@solo-web
       if (k === 'agente') { const t = document.createElement('em'); t.className = 'hpro'; t.textContent = 'Pronto'; b.append(t); }
-@@fin
     }
-    if (g === 'Biblioteca') item('Notas', '<path d="M5 3h10l4 4v14H5z"/><path d="M14 3v5h5M8 12h8M8 16h6"/>', false, notesOpen);
   }
   const sp = document.createElement('div'); sp.className = 'hsp'; n.append(sp);
   { const a = HSECS.find(x => x[0] === 'ajustes'); item(a[1], a[2], homeSec === 'ajustes', () => setHomeSec('ajustes'), 'ajustes'); }
@@ -494,13 +493,26 @@ function renderBento(c) {
   } else {
     qp.innerHTML = `<strong style="font-size:14px">Qué peta</strong><span class="hint">Analiza clips virales para saber qué temas funcionan mejor.</span><button id="hToViral" style="justify-self:start;align-self:flex-start">Ir a «Qué peta»</button>`;
   }
-  b.append(hero, st1, st2, qp);
+  // versión de pruebas: nada del análisis propio. En su lugar, el directo a un clic y tus últimos clips
+  st2.innerHTML = `<span class="lb">Clipear en directo</span><span class="hint" style="font-size:13.5px;line-height:1.4">Mira el directo, marca el momento y sale editado.</span><button id="hToLive" class="primary" style="align-self:flex-start;padding:7px 14px;font-size:13px">Ir a En directo</button>`;
+  // primeros pasos: lo que conviene probar, con lo ya hecho marcado
+  const rc = document.createElement('section'); rc.className = 'wide hsteps';
+  const steps = [['Haz tu primer clip', 'Sube un vídeo o pega un enlace', mine.length > 0, () => newClip()],
+    ['Pon tu logo', 'En Marca, y sale en todos tus clips', !!logo, () => setHomeSec('marca')],
+    ['Guarda una plantilla', 'Tu estilo listo para el siguiente clip', Object.keys(templates || {}).length > 0, () => setHomeSec('plantillas')],
+    ['Clipea un directo', 'Marca el momento mientras lo ves', !!liveDir, () => setHomeSec('directo')]];
+  const done = steps.filter(x => x[2]).length;
+  rc.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:baseline"><strong style="font-size:14px">Primeros pasos</strong><span class="hint" style="font-size:11px">${done} de ${steps.length} hechos</span></div>` +
+    `<div class="hsteps-row">${steps.map(([t, d, ok], i) => `<button class="hstep${ok ? ' ok' : ''}" data-i="${i}"><span class="hstep-ck" aria-hidden="true">${ok ? '✓' : i + 1}</span><span><b>${t}</b><small>${d}</small></span></button>`).join('')}</div>`;
+  rc.querySelectorAll('.hstep').forEach(x => x.onclick = () => steps[+x.dataset.i][3]());
+  st2.querySelector('#hToLive').onclick = () => setHomeSec('directo');
+  b.append(hero, st1, st2, rc);
 @@solo-pc
   const go = async () => { const v = $('hUrl').value.trim(); await newClip(); if (v) { $('ezLinkUrl').value = v; $('ezLinkGo').click(); } };
   $('hGo').onclick = go; $('hUrl').onkeydown = ev => { if (ev.key === 'Enter') go(); };
 @@fin
 @@solo-web
-  $('hToAg').onclick = () => setHomeSec('agente');
+  if ($('hToAg')) $('hToAg').onclick = () => setHomeSec('agente');
   const goUrl = async () => { const v = $('hUrl').value.trim(); if (!/^https?:\/\/\S+\.\S+/.test(v)) { toast('Pega el enlace del clip'); $('hUrl').focus(); return; } await newClip(); $('ezLinkUrl').value = v; $('ezLinkGo').click(); };
   $('hGo').onclick = goUrl; $('hUrl').onkeydown = ev => { if (ev.key === 'Enter') goUrl(); };
 @@fin

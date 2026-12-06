@@ -72,7 +72,7 @@ const UA_APP = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KH
       check('móvil: el contenido empieza debajo del menú (antes lo tapaba)', v.contTop >= v.navBottom - 1 && v.navBottom < 90, { menu: v.navBottom, contenido: v.contTop });
       check('móvil: arriba se ven «Nuevo clip» y el botón del menú', v.boton === true && v.nuevo === true && !v.open);
       await p.tap('#hMenuBtn'); await p.waitForTimeout(300); v = await vis();
-      const need = ['inicio', 'replicar', 'plantillas', 'marca', 'reacciones', 'viral', 'ajustes'];
+      const need = ['inicio', 'plantillas', 'marca', 'ajustes'];   // versión de pruebas: sin Replicar, Reacciones ni Qué peta
       const llega = async sel => p.evaluate(s => { const el = document.querySelector(s); if (!el || !el.offsetParent) return false; el.scrollIntoView({ block: 'center' }); const b = el.getBoundingClientRect(), t = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2); return !!t && (t === el || el.contains(t)); }, sel);
       const ok = []; for (const k of need) ok.push([k, await llega(`#hnav .hi[data-sec="${k}"]`)]);
       check('móvil: al abrir el menú se llega a todas las secciones', v.open && ok.every(x => x[1] === true), ok.filter(x => x[1] !== true).map(x => x[0]).join(', ') || need.length + ' secciones');
@@ -81,7 +81,7 @@ const UA_APP = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KH
       await p.tap('#hnav .hi[data-sec="ajustes"]'); await p.waitForTimeout(400); v = await vis();
       const aj = await p.evaluate(() => ({ sec: !document.querySelector('#homeClient .hsec[data-sec="ajustes"]').hidden, txt: document.querySelector('#homeClient .hsec[data-sec="ajustes"]').innerText, adv: getComputedStyle(document.querySelector('.set-adv .adv-no')).display, tog: getComputedStyle(document.querySelector('.set-adv label.adv-si')).display }));
       check('móvil: al elegir una sección va a ella y el menú se recoge', aj.sec && !v.open && v.contTop >= v.navBottom - 1);
-      check('móvil: no se ofrece el editor avanzado (se explica por qué)', aj.adv !== 'none' && aj.tog === 'none' && /pantalla ancha/.test(aj.txt));
+      check('móvil: no se ofrece el editor avanzado (versión de pruebas: en ningún sitio)', aj.tog === 'none' && !/Editor avanzado/.test(aj.txt));
       check('web: en Ajustes no salen cosas del PC (CapCut, claves, datos de clips)', !/CapCut|Claves de la IA|datos de clips|Gemini|ElevenLabs/i.test(aj.txt) && /Salir/.test(aj.txt), aj.txt.slice(0, 80));
       check('móvil: sin errores', !p.errs.length, p.errs[0]);
       await p.context().close();

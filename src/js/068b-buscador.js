@@ -4,15 +4,12 @@ function cmdkAll() {
   const out = [];
   for (const [k, l] of HSECS) out.push({ g: 'Ir a', t: l, run: () => setHomeSec(k) });
   out.push({ g: 'Acciones', t: 'Nuevo clip', k: 'crear subir editar', run: () => newClip() });
-  out.push({ g: 'Acciones', t: 'Notas', k: 'apuntes', run: () => notesOpen() });
 @@solo-pc
   out.push({ g: 'Acciones', t: 'Limpiar CapCut', k: 'disco espacio borrar', run: () => ccCleanOpen() });
   out.push({ g: 'Acciones', t: 'Claves de la IA', k: 'gemini elevenlabs api key ajustes', run: () => setHomeSec('ajustes') });
-  out.push({ g: 'Acciones', t: 'Replicar un viral', k: 'copiar clip vod crudo', run: () => setHomeSec('replicar') });
 @@fin
 @@solo-pc
   out.push({ g: 'Acciones', t: 'Canales de Kick y grabador', k: 'directo cuentas clippers carpeta ajustes', run: () => setHomeSec('ajustes') });
-  out.push({ g: 'Acciones', t: 'Analizar un directo con el agente', k: 'vod clips virales', run: () => { setHomeSec('agente'); } });
 @@fin
   out.push({ g: 'Acciones', t: document.querySelector('#home.navmin') ? 'Ensanchar el menú' : 'Encoger el menú', k: 'barra lateral', run: () => document.querySelector('#hnav .hmin').click() });
   for (const p of PRESETS) if (!(presetHidden || []).includes(p.name)) out.push({ g: 'Plantillas', t: fmtLbl(p.name), k: 'formato', run: () => setHomeSec('plantillas') });

@@ -338,6 +338,9 @@ async function tplRender() {
   const g = $('tplGrid'); g.innerHTML = '';
   const AW = await getAgent(c);
   const whenFields = (card, keys) => {
+    // versión de pruebas: «cuándo usarla» solo se edita en modo desarrollador; los demás ven para qué sirve cada formato
+    if (!cxDev()) { for (const k of keys) { if (!TPL_WHY[k]) continue; const w = document.createElement('div'); w.className = 'tpl-why';
+      w.innerHTML = `<span>${keys.length > 1 ? 'Para qué sirve «' + AG_FORMATS[k].name + '»' : 'Para qué sirve'}</span><p></p>`; w.querySelector('p').textContent = TPL_WHY[k]; card.append(w); } return; }
     for (const k of keys) {
       const w = document.createElement('label'); w.className = 'tpl-when';
       const s = document.createElement('span'); s.textContent = keys.length > 1 ? 'Cuándo usar «' + AG_FORMATS[k].name + '»' : 'Cuándo usarla';

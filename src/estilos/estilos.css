@@ -2076,4 +2076,116 @@ body.on-home .wrap>header,body.on-home #revPanel,body.on-home #rail,body.on-home
 .ls-web .presets{align-items:center}
 /* con la guía de la web a la vista, el aviso naranja de «elige la carpeta» sobra (dice lo mismo) */
 #lsWeb:not([hidden]) ~ .ls .ls-msg{display:none!important}
+/* versión de pruebas: «Clipping con IA» enseña solo el «Próximamente» (lo de dentro sigue en el código) */
+.hsec[data-sec="agente"] > :not(.pub){display:none!important}
+#livePage .lv-head .lv-modes button.pronto{opacity:.6;display:inline-flex;align-items:center;gap:6px}
+#livePage .lv-head .lv-modes button.pronto .hpro{font-style:normal;font-size:10.5px;font-weight:600;padding:1px 6px;border-radius:99px;background:rgba(255,255,255,.12);color:#C9C9CF}
+.hrec{display:grid;gap:12px;align-content:start}
+.hrec-row{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:10px}
+.hrec-c{all:unset;cursor:pointer;display:grid;gap:6px;min-width:0}
+.hrec-th{display:block;aspect-ratio:9/16;border-radius:10px;overflow:hidden;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.08);transition:transform .18s ease,border-color .18s ease}
+.hrec-th img{width:100%;height:100%;object-fit:cover;display:block}
+.hrec-c:hover .hrec-th{transform:translateY(-2px);border-color:rgba(255,255,255,.25)}
+.hrec-c:focus-visible .hrec-th{outline:2px solid #fff;outline-offset:2px}
+.hrec-n{font-size:12px;color:#C9C9CF;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+@media (max-width:700px){.hrec-row{grid-template-columns:repeat(3,minmax(0,1fr))}}
+/* «Clipping con IA» (próximamente), en el centro como la portada de un editor de clips */
+.cia{max-width:1080px;margin:0 auto;gap:26px;padding:18px 0 30px}
+.cia-top{display:grid;justify-items:center;text-align:center;gap:14px}
+.cia-k{font-size:13px;font-weight:600;color:#C9C9CF}
+.cia-top h3{margin:0;font:700 clamp(30px,4.4vw,52px)/1.05 var(--f-display);letter-spacing:-1.4px;max-width:900px}
+.cia-top p{margin:0;max-width:680px;color:var(--muted);font-size:16px;line-height:1.55}
+.cia-bar{display:flex;align-items:center;gap:12px;flex-wrap:wrap;justify-content:center;margin-top:6px}
+.cia-in{display:flex;align-items:center;gap:10px;padding:5px 5px 5px 16px;border-radius:99px;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.12);min-width:min(520px,100%)}
+.cia-in svg{width:16px;height:16px;flex:none;fill:none;stroke:#8E8E96;stroke-width:2;stroke-linecap:round}
+.cia-in span{flex:1;color:#8E8E96;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:left}
+.cia-in button,.cia-alt{border-radius:99px!important;padding:10px 18px!important;font-weight:600;cursor:not-allowed}
+.cia-in button{background:#fff!important;color:#111!important;border:0!important}
+.cia-alt{background:transparent!important;color:#fff!important;border:1px solid rgba(255,255,255,.25)!important}
+.cia-o{color:#8E8E96;font-size:14px}
+.cia-demo{display:grid;justify-items:center;gap:16px;padding:26px 22px 24px;border-radius:22px;background:linear-gradient(180deg,rgba(255,255,255,.06),rgba(255,255,255,.02));border:1px solid rgba(255,255,255,.08)}
+.cia-long{position:relative;width:min(300px,70%);aspect-ratio:16/9;border-radius:12px;background:linear-gradient(135deg,#2A2A31,#17171B 60%,#26262C);border:1px solid rgba(255,255,255,.10)}
+.cia-long span{position:absolute;right:8px;bottom:6px;font-size:12px;font-weight:600;background:rgba(0,0,0,.6);padding:2px 6px;border-radius:6px}
+.cia-mid{display:flex;align-items:center;gap:10px;padding:5px 5px 5px 16px;border-radius:99px;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.12);font-size:13.5px;color:#C9C9CF}
+.cia-mid b{background:#0C0C0F;color:#fff;border-radius:99px;padding:8px 14px;font-size:13px}
+.cia-row{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:12px;width:100%}
+.cia-c{position:relative;aspect-ratio:9/16;border-radius:12px;background:linear-gradient(160deg,#2C2C33,#141417 70%);border:1px solid rgba(255,255,255,.10);overflow:hidden}
+.cia-c:nth-child(2n){background:linear-gradient(200deg,#30302F,#151513 70%)}
+.cia-sc{position:absolute;left:8px;bottom:8px;display:grid;background:rgba(0,0,0,.65);border-radius:8px;padding:3px 7px;line-height:1.1}
+.cia-sc small{font-size:9.5px;color:#C9C9CF}
+.cia-sc b{font-size:17px}
+.cia-tg{position:absolute;left:8px;top:8px;font-size:11px;font-weight:600;background:rgba(255,255,255,.12);border-radius:99px;padding:2px 8px}
+.cia-steps{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+.cia-steps div{display:grid;gap:6px;padding:18px;border-radius:16px;background:rgba(255,255,255,.035);border:1px solid rgba(255,255,255,.08)}
+.cia-steps b{width:26px;height:26px;border-radius:50%;display:grid;place-items:center;background:#fff;color:#111;font-size:13px}
+.cia-steps strong{font-size:15px}.cia-steps span{color:var(--muted);font-size:13.5px;line-height:1.45}
+@media (max-width:760px){.cia-row{grid-template-columns:repeat(3,minmax(0,1fr))}.cia-steps{grid-template-columns:1fr}.cia-in{min-width:0;width:100%}}
+/* versión de pruebas: fuera lo que no es para el clipper */
+body.cx-beta #ccBtn,body.cx-beta #seCC,body.cx-beta .se-ai,body.cx-beta #ezGo,body.cx-beta .set-adv,body.cx-beta .set-mant,body.cx-beta #lvDir:not(.cx-need),body.cx-beta #lvDirInfo{display:none!important}
+body.cx-beta #ezManual{background:#fff;color:#111;border-color:#fff;font-weight:600}
+body.cx-beta .se-subt.pronto{opacity:.55}
+body.cx-beta [data-tab="subs"].pronto{opacity:.55;position:relative}
+body.cx-beta [data-tab="subs"] .hpro{font-style:normal;font-size:9.5px;font-weight:600;padding:1px 5px;border-radius:99px;background:rgba(255,255,255,.12);color:#C9C9CF}
+.set-store .danger{background:transparent;color:#F87171;border:1px solid rgba(248,113,113,.45)}
+.set-store .danger:hover{background:rgba(248,113,113,.12)!important;color:#FCA5A5!important}
+.hsteps{display:grid;gap:12px;align-content:start}
+.hsteps-row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.hstep{all:unset;cursor:pointer;display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:12px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.07);transition:background-color .18s ease,border-color .18s ease}
+.hstep:hover{background:rgba(255,255,255,.08);border-color:rgba(255,255,255,.14)}
+.hstep:focus-visible{outline:2px solid #fff;outline-offset:2px}
+.hstep-ck{flex:none;width:24px;height:24px;border-radius:50%;display:grid;place-items:center;font-size:12px;font-weight:700;border:1.5px solid rgba(255,255,255,.3);color:#C9C9CF}
+.hstep.ok .hstep-ck{background:#34D399;border-color:#34D399;color:#0C0C0F}
+.hstep b{display:block;font-size:13.5px;font-weight:600}.hstep small{display:block;font-size:12px;color:var(--muted)}
+.hstep.ok b{color:#C9C9CF}
+@media (max-width:700px){.hsteps-row{grid-template-columns:1fr}}
+body.cx-beta .lv-extra-row{display:none!important}
+.cia-in button{opacity:.92}
+.hsec[data-sec="agente"],.cia,.cia>*,.cia-bar,.cia-in span{min-width:0}
+.cia{width:100%}
+.cia-in{min-width:0!important;width:min(560px,100%)}
+@media (max-width:760px){.cia-in span{font-size:13px}.cia-in button{padding:9px 13px!important;font-size:13px}.cia-mid{max-width:100%}.cia-mid span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}}
+.cia-in{box-sizing:border-box;max-width:100%}.cia-in button{flex:none}.cia-bar{width:100%}
+@media (max-width:760px){.cia-bar .cia-in{width:100%}}
+/* «Clipping con IA» en una sola línea, con «Pronto» como pastilla pequeña */
+.home .hnav .hi[data-sec="agente"]{white-space:nowrap}
+.home .hnav .hi[data-sec="agente"] span{overflow:hidden;text-overflow:ellipsis;min-width:0}
+.home .hnav .hi .hpro{margin-left:auto;flex:none;font-style:normal!important;font-size:10px!important;font-weight:600;line-height:1.5;color:#C9C9CF!important;background:rgba(255,255,255,.10);border:0!important;border-radius:99px;padding:1px 7px!important}
+/* versión de pruebas: fuera las claves de la IA, las cuentas de otros clippers y «la IA también escucha» */
+body.cx-beta #setKeys,body.cx-beta #lvClippers,body.cx-beta .field:has(> #lvClippers),body.cx-beta label.toggle:has(> #lvAI){display:none!important}
+.home .hnav .hi[data-sec="agente"] span{flex:0 1 auto;overflow:visible;text-overflow:clip}
+.home .hnav .hi[data-sec="agente"] .hpro{margin-left:auto;padding:1px 6px!important;font-size:9.5px!important}
+.tpl-why{display:grid;gap:4px;margin-top:4px}
+.tpl-why span{font-size:12px;font-weight:600;color:#C9C9CF}
+.tpl-why p{margin:0;font-size:13px;line-height:1.45;color:var(--muted)}
+/* «Clipping con IA»: la demostración, más viva (el directo con sus momentos marcados y los clips que salen) */
+.cia-demo{display:grid;justify-items:center;gap:22px;padding:28px 24px 26px;border-radius:24px;background:radial-gradient(120% 80% at 50% 0%,rgba(255,255,255,.07),rgba(255,255,255,.015) 60%);border:1px solid rgba(255,255,255,.08)}
+.cia-src{display:grid;justify-items:center;gap:12px;width:min(420px,100%)}
+.cia-long{position:relative;width:100%;aspect-ratio:16/9;border-radius:14px;overflow:hidden;border:1px solid rgba(255,255,255,.12);background:radial-gradient(60% 70% at 30% 40%,#3A3A44,transparent 70%),radial-gradient(50% 60% at 75% 65%,#2E2B26,transparent 70%),linear-gradient(135deg,#202027,#121215);box-shadow:0 20px 50px rgba(0,0,0,.45)}
+.cia-long::after{content:"";position:absolute;left:50%;top:50%;width:44px;height:44px;margin:-22px 0 0 -22px;border-radius:50%;background:rgba(255,255,255,.14);backdrop-filter:blur(4px);-webkit-mask:none}
+.cia-long::before{content:"";position:absolute;left:50%;top:50%;margin:-8px 0 0 -4px;border-left:13px solid #fff;border-top:8px solid transparent;border-bottom:8px solid transparent;z-index:1}
+.cia-live{position:absolute;left:10px;top:10px;font-size:11px;font-weight:700;background:#EF4444;color:#fff;border-radius:6px;padding:2px 7px}
+.cia-dur{position:absolute;right:10px;bottom:10px;font-size:12px;font-weight:600;background:rgba(0,0,0,.65);padding:2px 7px;border-radius:6px}
+.cia-tl{position:relative;width:100%;height:8px;border-radius:99px;background:rgba(255,255,255,.10)}
+.cia-tl i{position:absolute;top:-3px;width:14px;height:14px;margin-left:-7px;border-radius:50%;background:#FBBF24;box-shadow:0 0 0 3px rgba(251,191,36,.25)}
+.cia-ai{font-size:13px;font-weight:600;color:#fff;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.14);border-radius:99px;padding:6px 14px}
+.cia-row{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:14px;width:100%}
+.cia-c{position:relative;aspect-ratio:9/16;border-radius:14px;overflow:hidden;border:1px solid rgba(255,255,255,.14);box-shadow:0 14px 30px rgba(0,0,0,.35)}
+.cia-c::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,0) 45%,rgba(0,0,0,.6))}
+.cia-sc{position:absolute;right:8px;top:8px;z-index:1;width:34px;height:34px;border-radius:50%;display:grid;place-items:center;background:rgba(0,0,0,.6);box-shadow:inset 0 0 0 2px var(--c)}
+.cia-sc b{font-size:13px;color:#fff}
+.cia-tt{position:absolute;left:10px;right:10px;top:22%;z-index:1;display:grid;gap:5px;justify-items:center}
+.cia-tt i{display:block;height:9px;border-radius:4px;background:#fff;width:80%}
+.cia-tt i+i{width:55%;background:#FDE047}
+.cia-pl{position:absolute;left:50%;top:56%;width:30px;height:30px;margin:-15px 0 0 -15px;border-radius:50%;background:rgba(255,255,255,.22);z-index:1}
+.cia-pl::before{content:"";position:absolute;left:12px;top:9px;border-left:9px solid #fff;border-top:6px solid transparent;border-bottom:6px solid transparent}
+.cia-ft{position:absolute;left:8px;right:8px;bottom:8px;z-index:1;display:flex;justify-content:space-between;align-items:center;gap:6px}
+.cia-ft em{font-style:normal;font-size:11px;font-weight:600;background:rgba(0,0,0,.55);border-radius:99px;padding:2px 8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cia-ft small{font-size:11px;font-weight:600;color:#E5E5EA}
+.cia-tg,.cia-mid{display:none}
+@media (max-width:760px){.cia-row{grid-template-columns:repeat(3,minmax(0,1fr))}}
+.cia-long span.cia-live{left:10px;right:auto;top:10px;bottom:auto;background:#EF4444;color:#fff;font-size:11px;font-weight:700;border-radius:6px;padding:2px 7px}
+.cia-long span.cia-dur{left:auto;right:10px;top:auto;bottom:10px}
+.cia-c .cia-sc{left:auto;bottom:auto;right:8px;top:8px;padding:0;line-height:1}
+.cia-row{max-width:920px}
+.cia-long{width:100%}
 </style>

@@ -494,7 +494,11 @@
               <p class="hint">Subtítulos más fiables. Sin ella se usa la IA del ordenador, que entiende peor.</p>
             </div>
             <div id="setLiveHost"></div>
-            <div class="agent set-card">
+            <div class="agent set-card set-store">
+              <div class="agent-h"><strong>Almacenamiento</strong><span class="hint">Tus clips, plantillas y ajustes se guardan en este ordenador.</span></div>
+              <div class="presets"><button class="danger" id="setWipe">Borrar todos los datos</button></div>
+            </div>
+            <div class="agent set-card set-mant" hidden>
               <div class="agent-h"><strong>Mantenimiento</strong><span class="hint">Liberar espacio y mover tus datos.</span></div>
               <div class="presets"><button id="setCC">Limpiar CapCut</button><button id="setLog" title="Qué clips se abrieron y se exportaron, para mejorar la detección">Descargar los datos de clips</button><button id="setToApp" hidden>Pasar mis datos a la app</button></div>
             </div>
@@ -512,22 +516,28 @@
             </div>
             <div class="agent set-card set-atajos">
               <div class="agent-h"><strong>Atajos</strong></div>
-              <div class="set-keys"><span><kbd>Ctrl</kbd> <kbd>K</kbd> Buscar en toda la app</span><span><kbd>Espacio</kbd> Reproducir o parar</span><span><kbd>Ctrl</kbd> <kbd>B</kbd> Dividir en la línea</span><span><kbd>Q</kbd> / <kbd>W</kbd> Quitar lo de antes / después</span><span><kbd>Ctrl</kbd> <kbd>Z</kbd> Deshacer</span><span><kbd>Supr</kbd> Eliminar lo elegido</span><span><kbd>Ctrl</kbd> <kbd>Mayús</kbd> <kbd>E</kbd> Editor avanzado</span></div>
+              <div class="set-keys"><span><kbd>Ctrl</kbd> <kbd>K</kbd> Buscar en toda la app</span><span><kbd>Espacio</kbd> Reproducir o parar</span><span><kbd>Ctrl</kbd> <kbd>B</kbd> Dividir en la línea</span><span><kbd>Q</kbd> / <kbd>W</kbd> Quitar lo de antes / después</span><span><kbd>Ctrl</kbd> <kbd>Z</kbd> Deshacer</span><span><kbd>Supr</kbd> Eliminar lo elegido</span></div>
             </div>
           </div>
           <div class="hsec" data-sec="agente" hidden>
-@@solo-web
-<div class="pub" data-pub="agente">
-  <div class="pub-hero"><span class="pub-badge">Próximamente</span>
-    <h3>1 directo largo, 10 clips virales.</h3>
-    <p>Pega el enlace de un directo o de un vídeo largo. Cortex lo ve y lo escucha entero, encuentra los mejores momentos, los corta justo donde empieza y acaba lo bueno, y te los da editados con su título.</p>
-    <div class="pub-bar"><label class="pub-plat"><span class="sr">Plataforma</span><select disabled><option>Kick</option><option>Twitch</option><option>YouTube</option></select></label><span>kick.com/westcol/videos/…</span><button disabled>Conseguir clips</button></div>
+<div class="pub cia" data-pub="agente">
+  <div class="cia-top">
+    <span class="cia-k">Clipping con IA · Próximamente</span>
+    <h3>Saca clips virales de un directo o vídeo largo con IA.</h3>
+    <p>Pega el enlace de un directo o de un vídeo largo. Cortex lo ve y lo escucha entero, encuentra los mejores momentos y te los da cortados, en vertical y con su título.</p>
+    <div class="cia-bar"><div class="cia-in"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg><span>Pega el enlace de un directo o vídeo de Kick, Twitch o YouTube</span><button disabled>Conseguir clips</button></div><span class="cia-o">o</span><button class="cia-alt" disabled>Directo grabado en tu PC</button></div>
   </div>
-  <div class="pub-steps"><div><b>1</b><strong>Pegas el enlace</strong><span>De un directo de Kick, Twitch o YouTube, aunque dure 8 horas.</span></div><div><b>2</b><strong>La IA lo ve entero</strong><span>Busca lo que hace viral un clip: acción, polémica, revelaciones, invitados…</span></div><div><b>3</b><strong>Recibes los clips</strong><span>Cortados, en vertical, con título y su puntaje viral. Tú eliges cuáles subir.</span></div></div>
-  <div class="pub-ex"><span class="hint">Ejemplo con clips reales de WestCOL (visitas reales en TikTok)</span><div class="pub-clips"><div class="pub-clip"><div class="pub-th"><span class="pub-sc" style="color:#34D399;border-color:#34D39966">94/100</span><b>El robot noqueó a WestCOL y Blessd ni enterado</b></div><div class="pub-cm"><span class="pub-tag">Acción</span><span class="hint">6,8 M visitas</span></div></div><div class="pub-clip"><div class="pub-th"><span class="pub-sc" style="color:#34D399;border-color:#34D39966">92/100</span><b>Willito le dice a Báez en la cara que gracias al Barbas tiene un departamento</b></div><div class="pub-cm"><span class="pub-tag">Polémica</span><span class="hint">4,9 M visitas</span></div></div><div class="pub-clip"><div class="pub-th"><span class="pub-sc" style="color:#FBBF24;border-color:#FBBF2466">89/100</span><b>Camilo Cifuentes aclara qué fue realmente lo que hizo</b></div><div class="pub-cm"><span class="pub-tag">Revelación</span><span class="hint">2,1 M visitas</span></div></div><div class="pub-clip"><div class="pub-th"><span class="pub-sc" style="color:#FBBF24;border-color:#FBBF2466">86/100</span><b>WestCOL reacciona a la revelación de género del bebé de Karina y Kris R</b></div><div class="pub-cm"><span class="pub-tag">Familia</span><span class="hint">1,7 M visitas</span></div></div><div class="pub-clip"><div class="pub-th"><span class="pub-sc" style="color:#FBBF24;border-color:#FBBF2466">81/100</span><b>WestCOL deja sola a Luisa en el stream</b></div><div class="pub-cm"><span class="pub-tag">Pareja</span><span class="hint">1,2 M visitas</span></div></div></div></div>
-  <div class="pub-soon"><span>Próximamente</span>Estamos terminando esta función. Mientras tanto, puedes editar tus clips ya cortados en <a href="#" data-go="inicio">Inicio</a>.</div></div>
-@@fin
-          <div class="agent ag-a" id="agentBox">
+  <div class="cia-demo" aria-hidden="true">
+    <div class="cia-src">
+      <div class="cia-long"><span class="cia-live">Directo</span><span class="cia-dur">4:12:37</span></div>
+      <div class="cia-tl"><i style="left:9%"></i><i style="left:23%"></i><i style="left:38%"></i><i style="left:52%"></i><i style="left:71%"></i><i style="left:88%"></i></div>
+      <span class="cia-ai">✨ La IA encuentra los 6 mejores momentos</span>
+    </div>
+    <div class="cia-row"><div class="cia-c" style="background:linear-gradient(160deg,#F97316,#7C2D12)"><span class="cia-sc" style="--c:#34D399"><b>98</b></span><span class="cia-tt"><i></i><i></i></span><span class="cia-pl"></span><span class="cia-ft"><em>Acción</em><small>0:42</small></span></div><div class="cia-c" style="background:linear-gradient(160deg,#EF4444,#450A0A)"><span class="cia-sc" style="--c:#34D399"><b>95</b></span><span class="cia-tt"><i></i><i></i></span><span class="cia-pl"></span><span class="cia-ft"><em>Polémica</em><small>0:58</small></span></div><div class="cia-c" style="background:linear-gradient(160deg,#EAB308,#422006)"><span class="cia-sc" style="--c:#34D399"><b>92</b></span><span class="cia-tt"><i></i><i></i></span><span class="cia-pl"></span><span class="cia-ft"><em>Revelación</em><small>1:04</small></span></div><div class="cia-c" style="background:linear-gradient(160deg,#14B8A6,#042F2E)"><span class="cia-sc" style="--c:#FBBF24"><b>89</b></span><span class="cia-tt"><i></i><i></i></span><span class="cia-pl"></span><span class="cia-ft"><em>Invitados</em><small>0:37</small></span></div><div class="cia-c" style="background:linear-gradient(160deg,#EC4899,#500724)"><span class="cia-sc" style="--c:#FBBF24"><b>86</b></span><span class="cia-tt"><i></i><i></i></span><span class="cia-pl"></span><span class="cia-ft"><em>Reacción</em><small>0:49</small></span></div><div class="cia-c" style="background:linear-gradient(160deg,#22C55E,#052E16)"><span class="cia-sc" style="--c:#FBBF24"><b>83</b></span><span class="cia-tt"><i></i><i></i></span><span class="cia-pl"></span><span class="cia-ft"><em>Humor</em><small>0:31</small></span></div></div>
+  </div>
+  <div class="cia-steps"><div><b>1</b><strong>Pegas el enlace</strong><span>De un directo de Kick, Twitch o YouTube, aunque dure 8 horas.</span></div><div><b>2</b><strong>La IA lo ve entero</strong><span>Busca lo que hace viral un clip: acción, polémica, revelaciones, invitados…</span></div><div><b>3</b><strong>Recibes los clips</strong><span>Cortados, en vertical, con título y su puntuación. Tú eliges cuáles subir.</span></div></div>
+  <div class="pub-soon"><span>Próximamente</span>Estamos terminando esta función. Mientras tanto, puedes editar tus clips en <a href="#" data-go="inicio">Inicio</a> o clipear <a href="#" data-go="directo">en directo</a>.</div></div>
+<div class="agent ag-a" id="agentBox">
             <div class="agent-h"><strong>Agente de clips</strong><span class="hint">Le das un directo y saca los clips virales.</span></div>
             <div class="ag-hero" id="agHero">
               <span class="ag-kick">Agente de clips</span>
@@ -650,12 +660,12 @@
             <div class="ls-grid" id="lsLive"></div>
           </div>
           <div class="agent" id="liveBox">
-            <div class="agent-h"><strong>Directo: canales y grabador</strong><span class="hint">Mientras el streamer está en directo, Cortex te avisa de los buenos momentos (picos del chat ×2, ×3…, clips de otros clippers y lo que oye la IA), te escribe la transcripción en vivo para que subrayes y saques clips, y puedes pedirle clips a la IA con tus palabras. Con un clic lo tienes editado.</span></div>
+            <div class="agent-h"><strong>Directo: canales y grabador</strong><span class="hint">Añade los canales que clipeas. Cuando entran en directo, Cortex los graba solo para que saques los clips al momento.</span></div>
             <div class="lv-chans" id="lvChans"></div>
             <label class="f">Canal <em>el nombre en Kick, o el enlace del canal de Twitch o YouTube</em><input type="text" id="lvKick" placeholder="por ejemplo: westcol o twitch.tv/ibai" autocomplete="off"></label>
             <div class="field"><span class="lbl">Cuentas de TikTok de otros clippers de este streamer <em>una por línea</em></span><textarea id="lvClippers" rows="4" placeholder="@clipper1&#10;@clipper2"></textarea></div>
             <label class="toggle"><input type="checkbox" id="lvAI"><span></span>La IA también escucha el directo (aprox. 0,3–1 céntimo por minuto)</label>
-            <label class="toggle" title="Por defecto «Con IA» solo enseña lo que encuentra la IA. Esto vuelve a enseñar lo demás"><input type="checkbox" id="lvExtra"><span></span>En «Con IA», enseñar también las otras detecciones (otros clippers, chat, clips de Kick), pedir clips a la IA, el modo automático y el formato</label>
+            <label class="toggle lv-extra-row" title="Por defecto «Con IA» solo enseña lo que encuentra la IA. Esto vuelve a enseñar lo demás"><input type="checkbox" id="lvExtra"><span></span>En «Con IA», enseñar también las otras detecciones (otros clippers, chat, clips de Kick), pedir clips a la IA, el modo automático y el formato</label>
             <div class="presets"><button id="lvDir">📁 Elegir la carpeta del grabador</button><button class="primary" id="lvOpen">📡 Abrir el panel en directo</button></div>
             <p class="hint" id="lvDirInfo"></p>
           </div>
