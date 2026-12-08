@@ -12,7 +12,7 @@ No hace falta tocar nada aquí: Cortex escribe config.json y tú solo abres
 """
 import os, sys, json, time, threading, subprocess, shutil, re, glob, wave, traceback, datetime, uuid
 
-GRABADOR_VERSION = 41   # Cortex solo lo sobrescribe con una versión más nueva
+GRABADOR_VERSION = 42   # Cortex solo lo sobrescribe con una versión más nueva
 BASE = os.path.dirname(os.path.abspath(__file__))
 CFG = os.path.join(BASE, 'config.json')
 DIRS = os.path.join(BASE, 'directos')
@@ -1504,7 +1504,7 @@ def perfil_one(rid, q):
                        'views': j.get('view_count'), 'likes': j.get('like_count'), 'comments': j.get('comment_count'),
                        'shares': j.get('repost_count'), 'saves': j.get('save_count'), 'dur': j.get('duration'),
                        'desc': (j.get('description') or j.get('title') or '')[:600], 'ts': j.get('timestamp'),
-                       'track': j.get('track') or '', 'followers': j.get('channel_follower_count')}
+                       'track': j.get('track') or '', 'followers': j.get('channel_follower_count'), 'thumb': j.get('thumbnail') or ''}
                 f.write(json.dumps(rec, ensure_ascii=False) + '\n')
                 n += 1
                 if n % 5 == 0:

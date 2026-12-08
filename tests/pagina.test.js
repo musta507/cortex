@@ -687,6 +687,17 @@ const exportBlob = p => p.evaluate(async () => {
         const n = document.querySelectorAll('#stItems .st-m').length; let t = 0; const t0 = toast; toast = () => t++; liveNotify(liveSessions.zz, { src: 'chat', x: 2.5 }); const low = t; liveNotify(liveSessions.zz, { src: 'chat', x: 3.5 }); toast = t0;
         ezPref('critOff', co || ''); ezPref('lvExtra', xe || '0'); liveSessions = S0; liveWant = w0; lvFocus = f0; livePoll = pl; return { n, low, high: t - low }; });
       check('el chat solo avisa desde ×3 (bandas y avisos)', cx3.n === 1 && cx3.low === 0 && cx3.high === 1, cx3);
+      // Catálogo: lee las cuentas, saca lo que va por encima de lo normal y «Editar» lo abre en el editor
+      const ct = await p.evaluate(async () => { const now = Date.now() / 1000, it = [];
+        for (let i = 0; i < 8; i++) it.push({ id: 'a' + i, url: 'https://www.tiktok.com/@clipero/video/10' + i, acc: 'clipero', views: i === 3 ? 90000 : 10000 + i * 500, ts: now - (i + 2) * 86400, desc: 'clip ' + i });
+        const d0 = dlAsk, n0 = newClip; let asked = null, opened = null; dlAsk = async b => { asked = b; return { items: it }; };
+        newClip = async () => {}; const g0 = $('ezLinkGo').onclick; $('ezLinkGo').onclick = () => { opened = $('ezLinkUrl').value; };
+        ezPref('ctAccs', '[]'); setHomeSec('catalogo'); $('ctIn').value = 'https://www.tiktok.com/@Clipero'; $('ctAdd').click(); await ctRun(false);
+        const cards = [...document.querySelectorAll('#ctList .ct-c')]; const x = cards[0] && cards[0].querySelector('.ct-x').textContent;
+        cards[0] && cards[0].querySelector('.ct-ed').click(); await new Promise(r => setTimeout(r, 50));
+        dlAsk = d0; newClip = n0; $('ezLinkGo').onclick = g0; ezPref('ctAccs', '[]'); try { await kv.set('catalogo', { at: 0, items: [] }); } catch {} CT.items = []; setHomeSec('inicio');
+        return { accs: asked && asked.accounts, n: cards.length, x, opened }; });
+      check('Catálogo: detecta el clip que va ×N por encima de lo normal y «Editar» lo abre', ct.n === 1 && /^×\d/.test(ct.x) && ct.accs && ct.accs[0] === 'clipero' && /video\/103$/.test(ct.opened || ''), ct);
       check('sin errores en el directo', !errs.length, errs[0]);
       await ctx.close();
     }
