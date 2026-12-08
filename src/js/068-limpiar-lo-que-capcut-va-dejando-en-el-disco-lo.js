@@ -252,7 +252,7 @@ async function lvMiniHls(s) {
     const v = $('lvMiniV');
     if (lvHls) { try { lvHls.destroy(); } catch {} }
     lvHlsUrl = j.url;
-    lvHls = new Hls({ liveSyncDuration: lvMiniTarget(), liveMaxLatencyDuration: 60, maxLiveSyncPlaybackRate: 1, lowLatencyMode: true, maxBufferLength: 20, backBufferLength: 30 });
+    lvHls = new Hls({ liveSyncDuration: lvMiniTarget(), liveMaxLatencyDuration: 60, maxLiveSyncPlaybackRate: 1, lowLatencyMode: true, maxBufferLength: 20, backBufferLength: 30, capLevelToPlayerSize: true });   // calidad según el tamaño en pantalla: con el editor abierto (directo más pequeño) no descodifica 1080p60 y el ordenador va más suelto
     lvHlsSess = s.name; lvSync = null; lvSlk = [];
     lvHls.on(Hls.Events.ERROR, (e, d) => { if (d.fatal) { console.warn('ventanita', d); const h = lvHls; setTimeout(() => { try { h.destroy(); } catch {} }, 0); lvHls = null; v.hidden = true; $('lvMiniF').hidden = false; lvMiniLoad(true); /* no se reintenta la misma dirección */ } });
     lvHls.on(Hls.Events.MANIFEST_PARSED, () => {
