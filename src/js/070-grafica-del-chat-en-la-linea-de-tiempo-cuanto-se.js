@@ -77,7 +77,7 @@ function stItemsSlide(ref) {
 { let last = 0;
   const step = () => { let on = false; try { on = stOn() && !$('livePage').hidden && !document.hidden; } catch {} if (on) requestAnimationFrame(loop); else setTimeout(step, 500); };
   const loop = ts => {
-    if (ts - last >= 15) { last = ts; try { if (!stDrag) { const S = lvTrSess(); if (!S || !S.on) stGraphDraw(null); else { const ref = stRefSm(); stGraphDraw(S, ref - ST_W, ref); stItemsSlide(ref); } } } catch {} }
+    if (ts - last >= ($('stEd') && !$('stEd').hidden ? 32 : 15)) { last = ts; try { if (!stDrag) { const S = lvTrSess(); if (!S || !S.on) stGraphDraw(null); else { const ref = stRefSm(); stGraphDraw(S, ref - ST_W, ref); stItemsSlide(ref); } } } catch {} }
     step();
   };
   step(); }

@@ -32,7 +32,7 @@ function agHeroWire() {
     $('agFoot').textContent = pc ? 'Lo analiza Cortex en tu PC: no hace falta subir nada.' : 'Lo descarga el Grabador Cortex de tu PC (tiene que estar abierto).'; };
   $('agSrcLink').onclick = () => src('link'); $('agSrcPc').onclick = () => src('pc'); src(pref() === 'pc' ? 'pc' : 'link');
   $('agUrl').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); $('agLinkGo').click(); } };
-  const lvl = () => { $('agCensorLvl').hidden = !$('agCensor').checked; }; lvl(); $('agCensor').addEventListener('change', lvl);
+  const lvl = () => { $('agCensorLvl').hidden = !$('agCensor').checked; }; lvl(); $('agCensor').onchange = lvl;   // (onchange: no se acumula una escucha nueva cada vez)
   const rangeT = () => { const a = $('agFrom').value.trim(), b = $('agTo').value.trim();
     $('agRangeT').textContent = !a && !b ? 'Todo el directo' : `Del minuto ${a || '0'} ${b ? 'al ' + b : 'al final'}`; $('agRangeB').classList.toggle('on', !!(a || b)); };
   ['agFrom', 'agTo'].forEach(id => $(id).oninput = rangeT); rangeT();

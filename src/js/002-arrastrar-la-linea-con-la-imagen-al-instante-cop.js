@@ -66,6 +66,7 @@ async function pxBuild() {
         dec.decode(new EncodedVideoChunk({ type: s.is_sync ? 'key' : 'delta', timestamp: Math.round(s.cts * 1e6 / s.timescale), duration: Math.round(s.duration * 1e6 / s.timescale), data: data[k] }));
         while (dec.decodeQueueSize > 12 || enc.encodeQueueSize > 12) { await tick(); if (err) throw err; }
         if ((k & 7) === 7 && (pvBusy() || !vid.paused)) { await pvCalm(); stop(); }   // mientras mueves algo, espera; mientras se reproduce, va despacio
+        else if ((k & 7) === 7 && !$('livePage').hidden) await new Promise(r => setTimeout(r, 40));   // con el directo abierto (que ya descodifica su vídeo), sin prisas: deja aire al resto
       }
       if (err) throw err; await tick(); stop(); i = j;
     }
