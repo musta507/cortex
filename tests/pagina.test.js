@@ -700,10 +700,16 @@ const exportBlob = p => p.evaluate(async () => {
         await ctRun(false); const nuevos = [...document.querySelectorAll('#ctList .ct-c.nuevo')].map(c => c.querySelector('.ct-acc2').textContent), first = document.querySelector('#ctList .ct-c').classList.contains('nuevo');
         ezPref('ctWin', '24'); await ctRender(); const en24 = document.querySelectorAll('#ctList .ct-c').length; ezPref('ctWin', 'all');
         await ctRun(false); const nuevo3 = document.querySelectorAll('#ctList .ct-new').length;   // otra revisión sin cambios: ya no son nuevos
+        // ordenar por recientes y «Personalizado»: las últimas N horas
+        ezPref('ctSort', 'reciente'); await ctRender(); const rec = [...document.querySelectorAll('#ctList .ct-c .ct-ds')].map(e => e.textContent);
+        ezPref('ctSort', 'viral'); ezPref('ctWin', 'c'); ezPref('ctHrs', '5'); await ctRender(); const c5 = document.querySelectorAll('#ctList .ct-c').length, hrsVis = !$('ctHrs').closest('.ct-hrs').hidden;
+        ezPref('ctHrs', '200'); await ctRender(); const c200 = document.querySelectorAll('#ctList .ct-c').length; ezPref('ctWin', 'all'); await ctRender();
+        const umb = [...document.querySelectorAll('#ctThr button')].map(b => b.textContent).join(' '), media = /media/.test(document.querySelector('#ctList .ct-v').textContent);
         dlAsk = d0; newClip = n0; $('ezLinkGo').onclick = g0; ezPref('ctAccs', '[]'); try { await kv.set('catalogo', { at: 0, items: [] }); } catch {} CT.items = []; setHomeSec('inicio');
-        return { accs: asked && asked.accounts, n: cards.length, x, opened, nuevo1, nuevos: nuevos.length, first, en24, nuevo3 }; });
+        return { accs: asked && asked.accounts, n: cards.length, x, opened, nuevo1, nuevos: nuevos.length, first, en24, nuevo3, rec, c5, hrsVis, c200, umb, media }; });
       check('Catálogo: detecta el clip que va ×N por encima de lo normal y «Editar» lo abre', ct.n === 1 && /^×\d/.test(ct.x) && ct.accs && ct.accs[0] === 'clipero' && /video\/103$/.test(ct.opened || ''), ct);
       check('Catálogo: al revisar otra vez, lo recién detectado sale como «Nuevo» y primero; el filtro de tiempo funciona', ct.nuevo1 === 0 && ct.nuevos === 1 && ct.first && ct.en24 === 1 && ct.nuevo3 === 0, ct);
+      check('Catálogo: ordenar por recientes, últimas N horas a mano, ×1,5–×4 frente a la media de la cuenta', ct.rec[0] === 'otro' && ct.c5 === 1 && ct.hrsVis && ct.c200 === 2 && ct.umb === '×1,5 ×2 ×3 ×4' && ct.media, ct);
       check('sin errores en el directo', !errs.length, errs[0]);
       await ctx.close();
     }

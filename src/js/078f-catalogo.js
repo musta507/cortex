@@ -4,11 +4,16 @@
    Desde cada clip: «Editar del directo» busca ese momento en el directo original del streamer y abre ESE trozo (sin la edición del clipper);
    «Editar este clip» abre el vídeo del clipper tal cual. Se guarda en este ordenador; se puede revisar sola cada hora. */
 const CT = { busy: false, items: [], at: 0, loaded: false, seen: [], nuevos: [], mine: [], job: null, errs: new Map(), clips: new Map(), ready: new Map() };   // seen: los que ya salieron alguna vez · nuevos: los que salieron por primera vez en la última revisión
-const CT_T = [['24', '24 h', 1], ['72', '3 días', 3], ['168', '7 días', 7], ['all', 'Todo', 0]];
+const CT_T = [['6', '6 h'], ['12', '12 h'], ['24', '24 h'], ['72', '3 días'], ['168', '7 días'], ['all', 'Todo'], ['c', 'Personalizado']];
 const ctWin = () => { const v = ezPref('ctWin'); return CT_T.some(x => x[0] === v) ? v : 'all'; };
-const ctInWin = x => { const w = ctWin(); return w === 'all' || (x.ts && Date.now() / 1000 - x.ts <= +w * 3600); };
+const ctHrs = () => Math.min(24 * 21, Math.max(1, Math.round(+ezPref('ctHrs') || 48)));   // «Personalizado»: las últimas N horas
+const ctWinH = () => { const w = ctWin(); return w === 'all' ? 0 : w === 'c' ? ctHrs() : +w; };
+const ctInWin = x => { const h = ctWinH(); return !h || (x.ts && Date.now() / 1000 - x.ts <= h * 3600); };
+const ctWinTxt = () => { const h = ctWinH(); return !h ? '' : h < 48 ? `las últimas ${h} h` : `los últimos ${Math.round(h / 24)} días`; };
+const ctSort = () => ezPref('ctSort') === 'reciente' ? 'reciente' : 'viral';
 const ctAccs = () => { try { return JSON.parse(ezPref('ctAccs') || '[]').filter(Boolean); } catch { return []; } };
-const ctThr = () => [2, 3, 5].includes(+ezPref('ctThr')) ? +ezPref('ctThr') : 3;
+const CT_X = [1.5, 2, 3, 4];
+const ctThr = () => CT_X.includes(+ezPref('ctThr')) ? +ezPref('ctThr') : 2;
 // «@usuario», «usuario», tiktok.com/@usuario, youtube.com/@canal → lo que se guarda
 function ctNorm(v) {
   v = String(v || '').trim(); if (!v) return '';
@@ -23,8 +28,8 @@ const ctAccOf = x => { const u = String(x.url || ''), a = String(x.acc || '');
   m = /youtube\.com\/(@[\w.-]+)/i.exec(a); if (m) return m[1].toLowerCase();
   return a ? '@' + a.replace(/^@/, '').toLowerCase() : '?'; };
 const ctMed = a => { const s = a.slice().sort((x, y) => x - y), n = s.length; return n ? (n % 2 ? s[(n - 1) / 2] : (s[n / 2 - 1] + s[n / 2]) / 2) : 0; };
-// lo normal de cada cuenta: la mediana de las visitas de sus vídeos con al menos un día (los de hoy aún están subiendo);
-// si tiene pocos, la de todos. Cada vídeo: visitas ÷ lo normal (sin contarse a sí mismo).
+// lo normal de cada cuenta: la MEDIA de visitas de sus vídeos con al menos un día (los de hoy aún están subiendo);
+// si tiene pocos, la de todos. Cada vídeo: visitas ÷ la media de la cuenta (sin contarse a sí mismo).
 function ctScore(items) {
   const now = Date.now() / 1000, by = new Map();
   for (const x of items) { const k = ctAccOf(x); if (!by.has(k)) by.set(k, []); by.get(k).push(x); }
@@ -32,7 +37,7 @@ function ctScore(items) {
   for (const [acc, arr] of by) {
     for (const x of arr) {
       const others = arr.filter(y => y !== x), old = others.filter(y => y.ts && now - y.ts > 86400);
-      const base = ctMed((old.length >= 4 ? old : others).map(y => +y.views || 0));
+      const L = (old.length >= 4 ? old : others).map(y => +y.views || 0), base = L.length ? L.reduce((a, b) => a + b, 0) / L.length : 0;
       out.push({ ...x, acc, base, x: base > 0 ? (+x.views || 0) / base : 0, n: arr.length });
     }
   }
@@ -59,15 +64,15 @@ function ctListRender() {
   const box = $('ctList'); if (!box) return; box.innerHTML = '';
   const accs = new Set(ctAccs().map(a => ctName(a).toLowerCase())), thr = ctThr();
   const nw = new Set(CT.nuevos);
-  const hot = ctHot().filter(x => accs.has(String(x.acc).toLowerCase()) && ctInWin(x)).sort((a, b) => (nw.has(b.url) - nw.has(a.url)) || b.x - a.x);   // los nuevos primero
+  const hot = ctHot().filter(x => accs.has(String(x.acc).toLowerCase()) && ctInWin(x)).sort(ctSort() === 'reciente' ? (a, b) => (b.ts || 0) - (a.ts || 0) : (a, b) => (nw.has(b.url) - nw.has(a.url)) || b.x - a.x);   // más virales (los nuevos primero) o más recientes
   if (!CT.items.length) { box.innerHTML = '<p class="hint ct-empty">Pulsa «Revisar ahora» para leer lo último de tus cuentas.</p>'; return; }
-  if (!hot.length) { box.innerHTML = `<p class="hint ct-empty">Ningún clip de tus cuentas ${ctWin() === 'all' ? '' : 'subido en ' + (ctWin() === '24' ? 'las últimas 24 h ' : 'los últimos ' + CT_T.find(x => x[0] === ctWin())[2] + ' días ')}está por encima de ×${thr} de lo normal.</p>`; return; }
+  if (!hot.length) { box.innerHTML = `<p class="hint ct-empty">Ningún clip de tus cuentas ${ctWinH() ? 'subido en ' + ctWinTxt() + ' ' : ''}está por encima de ×${String(thr).replace('.', ',')} de su media.</p>`; return; }
   for (const x of hot.slice(0, 60)) {
     const c = document.createElement('article'); c.className = 'ct-c';
     if (nw.has(x.url)) c.classList.add('nuevo');
     c.dataset.url = x.url; c._x = x;
     c.innerHTML = `<div class="ct-th">${x.thumb ? '<img alt="" loading="lazy" referrerpolicy="no-referrer">' : ''}${nw.has(x.url) ? '<span class="ct-new">Nuevo</span>' : ''}<span class="ct-x">×${x.x >= 10 ? Math.round(x.x) : x.x.toFixed(1).replace('.', ',')}</span>${x.dur ? `<span class="ct-d">${Math.round(x.dur)} s</span>` : ''}</div>
-      <div class="ct-b"><span class="ct-acc2"></span><span class="ct-v"><b>${ctFmt(x.views)}</b> visitas · lo normal ${ctFmt(x.base)}</span><span class="ct-ds"></span><span class="ct-ag">${ctAge(x.ts)}</span>
+      <div class="ct-b"><span class="ct-acc2"></span><span class="ct-v"><b>${ctFmt(x.views)}</b> visitas · media ${ctFmt(x.base)}</span><span class="ct-ds"></span><span class="ct-ag">${ctAge(x.ts)}</span>
       <div class="ct-ft"></div></div>`;
     if (x.thumb) c.querySelector('img').src = x.thumb;
     c.querySelector('.ct-acc2').textContent = x.acc; c.querySelector('.ct-ds').textContent = String(x.desc || '').slice(0, 110);
@@ -285,7 +290,7 @@ async function ctRun(auto) {
     for (const x of hotNow) seen.add(x.url); CT.seen = [...seen].slice(-5000);
     try { await kv.set('catalogo', { at: CT.at, items: CT.items, seen: CT.seen, nuevos: CT.nuevos }); } catch {}
     const n = hotNow.length, nn = CT.nuevos.length;
-    ctSay(`${got.length} vídeos leídos · ${n ? n + (n === 1 ? ' clip por encima de lo normal' : ' clips por encima de lo normal') : 'ninguno por encima de lo normal'}${nn ? ' · ' + nn + (nn === 1 ? ' nuevo' : ' nuevos') : prevAt ? ' · nada nuevo' : ''} · ${new Date().toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' })}`, 'ok');
+    ctSay(`${got.length} vídeos leídos · ${n ? n + (n === 1 ? ' clip por encima de su media' : ' clips por encima de su media') : 'ninguno por encima de su media'}${nn ? ' · ' + nn + (nn === 1 ? ' nuevo' : ' nuevos') : prevAt ? ' · nada nuevo' : ''} · ${new Date().toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' })}`, 'ok');
     if (auto && nn) toast('Catálogo: ' + nn + (nn === 1 ? ' clip nuevo está petando' : ' clips nuevos están petando'));
     ctListRender();
   } catch (e) { console.warn('catálogo', e); ctSay('No ha ido. Prueba otra vez en un rato', 'off'); }
@@ -294,12 +299,15 @@ async function ctRun(auto) {
 async function ctRender() {
   await ctLoad(); try { CT.mine = await lsMineSlugs(); } catch {} ctAccsRender(); ctListRender();
   const t = $('ctThr'); if (t && !t.childElementCount) {
-    t.innerHTML = [2, 3, 5].map(v => `<button type="button" data-v="${v}">×${v}</button>`).join('');
+    t.innerHTML = CT_X.map(v => `<button type="button" data-v="${v}">×${String(v).replace('.', ',')}</button>`).join('');
     t.onclick = e => { const b = e.target.closest('button'); if (!b) return; ezPref('ctThr', b.dataset.v); ctRender(); };
   }
   if (t) for (const b of t.querySelectorAll('button')) { const on = +b.dataset.v === ctThr(); b.classList.toggle('on', on); b.setAttribute('aria-pressed', on ? 'true' : 'false'); }
   const w = $('ctWin'); if (w && !w.childElementCount) { w.innerHTML = CT_T.map(([v, l]) => `<button type="button" data-v="${v}">${l}</button>`).join(''); w.onclick = e => { const b = e.target.closest('button'); if (!b) return; ezPref('ctWin', b.dataset.v); ctRender(); }; }
   if (w) for (const b of w.querySelectorAll('button')) { const on = b.dataset.v === ctWin(); b.classList.toggle('on', on); b.setAttribute('aria-pressed', on ? 'true' : 'false'); }
+  const h = $('ctHrs'); if (h) { h.closest('.ct-hrs').hidden = ctWin() !== 'c'; if (document.activeElement !== h) h.value = ctHrs(); }
+  const so = $('ctSort'); if (so && !so.childElementCount) { so.innerHTML = '<button type="button" data-v="viral">Más virales</button><button type="button" data-v="reciente">Recientes</button>'; so.onclick = e => { const b = e.target.closest('button'); if (!b) return; ezPref('ctSort', b.dataset.v); ctRender(); }; }
+  if (so) for (const b of so.querySelectorAll('button')) { const on = b.dataset.v === ctSort(); b.classList.toggle('on', on); b.setAttribute('aria-pressed', on ? 'true' : 'false'); }
   $('ctAuto').checked = ezPref('ctAuto') === '1';
   if (!$('ctSt').textContent && CT.at) ctSay('Última revisión: ' + new Date(CT.at).toLocaleString('es-ES', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }), 'ok');
 }
@@ -309,6 +317,8 @@ setTimeout(() => {
     const L = ctAccs(); if (!L.includes(a)) { L.push(a); ezPref('ctAccs', JSON.stringify(L.slice(0, 60))); } $('ctIn').value = ''; ctAccsRender(); ctListRender(); };
   $('ctAdd').onclick = add; $('ctIn').onkeydown = e => { e.stopPropagation(); if (e.key === 'Enter') add(); };
   $('ctGo').onclick = () => ctRun(false);
+  $('ctHrs').oninput = () => { const v = Math.round(+$('ctHrs').value); if (v >= 1) { ezPref('ctHrs', String(v)); ctListRender(); } };
+  $('ctHrs').onkeydown = e => e.stopPropagation();
   $('ctAuto').onchange = () => ezPref('ctAuto', $('ctAuto').checked ? '1' : '0');
   // revisión sola: cada hora, si está encendida (aunque no estés en el Catálogo)
   setInterval(async () => { if (ezPref('ctAuto') !== '1' || CT.busy || exporting) return; await ctLoad(); if (Date.now() - CT.at > 55 * 60 * 1000) ctRun(true); }, 5 * 60 * 1000);
