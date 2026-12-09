@@ -695,9 +695,15 @@ const exportBlob = p => p.evaluate(async () => {
         ezPref('ctAccs', '[]'); setHomeSec('catalogo'); $('ctIn').value = 'https://www.tiktok.com/@Clipero'; $('ctAdd').click(); await ctRun(false);
         const cards = [...document.querySelectorAll('#ctList .ct-c')]; const x = cards[0] && cards[0].querySelector('.ct-x').textContent;
         cards[0] && cards[0].querySelector('.ct-ed').click(); await new Promise(r => setTimeout(r, 50));
+        const nuevo1 = document.querySelectorAll('#ctList .ct-new').length;   // primera revisión: nada «nuevo»
+        it.push({ id: 'b', url: 'https://www.tiktok.com/@clipero/video/200', acc: 'clipero', views: 150000, ts: now - 3 * 3600, desc: 'otro' });
+        await ctRun(false); const nuevos = [...document.querySelectorAll('#ctList .ct-c.nuevo')].map(c => c.querySelector('.ct-acc2').textContent), first = document.querySelector('#ctList .ct-c').classList.contains('nuevo');
+        ezPref('ctWin', '24'); await ctRender(); const en24 = document.querySelectorAll('#ctList .ct-c').length; ezPref('ctWin', 'all');
+        await ctRun(false); const nuevo3 = document.querySelectorAll('#ctList .ct-new').length;   // otra revisión sin cambios: ya no son nuevos
         dlAsk = d0; newClip = n0; $('ezLinkGo').onclick = g0; ezPref('ctAccs', '[]'); try { await kv.set('catalogo', { at: 0, items: [] }); } catch {} CT.items = []; setHomeSec('inicio');
-        return { accs: asked && asked.accounts, n: cards.length, x, opened }; });
+        return { accs: asked && asked.accounts, n: cards.length, x, opened, nuevo1, nuevos: nuevos.length, first, en24, nuevo3 }; });
       check('Catálogo: detecta el clip que va ×N por encima de lo normal y «Editar» lo abre', ct.n === 1 && /^×\d/.test(ct.x) && ct.accs && ct.accs[0] === 'clipero' && /video\/103$/.test(ct.opened || ''), ct);
+      check('Catálogo: al revisar otra vez, lo recién detectado sale como «Nuevo» y primero; el filtro de tiempo funciona', ct.nuevo1 === 0 && ct.nuevos === 1 && ct.first && ct.en24 === 1 && ct.nuevo3 === 0, ct);
       check('sin errores en el directo', !errs.length, errs[0]);
       await ctx.close();
     }

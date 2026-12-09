@@ -2292,4 +2292,6 @@ body.cx-beta #setKeys,body.cx-beta #lvClippers,body.cx-beta .field:has(> #lvClip
 .ct-auto{white-space:nowrap}
 .ct-bt{margin-top:auto!important;padding-top:6px}
 .ct-b{height:100%;box-sizing:border-box}
+.ct-c.nuevo{border-color:rgba(52,211,153,.55);box-shadow:0 0 0 1px rgba(52,211,153,.25)}
+.ct-new{position:absolute;right:8px;top:8px;font-size:12px;font-weight:800;color:#0C0C0F;background:#34D399;border-radius:8px;padding:3px 8px}
 </style>

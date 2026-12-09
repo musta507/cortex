@@ -2,7 +2,10 @@
    Pones las cuentas que quieres vigilar (TikTok o YouTube). Cortex (con el grabador) lee lo último que ha subido cada una
    y compara cada vídeo con lo normal de ESA cuenta: si tiene muchas más visitas de las que suele, sale aquí con su «×N».
    Desde cada clip, «Editar» lo abre en el editor. Se guarda en este ordenador; se puede revisar sola cada hora. */
-const CT = { busy: false, items: [], at: 0, loaded: false };
+const CT = { busy: false, items: [], at: 0, loaded: false, seen: [], nuevos: [] };   // seen: los que ya salieron alguna vez · nuevos: los que salieron por primera vez en la última revisión
+const CT_T = [['24', '24 h', 1], ['72', '3 días', 3], ['168', '7 días', 7], ['all', 'Todo', 0]];
+const ctWin = () => { const v = ezPref('ctWin'); return CT_T.some(x => x[0] === v) ? v : 'all'; };
+const ctInWin = x => { const w = ctWin(); return w === 'all' || (x.ts && Date.now() / 1000 - x.ts <= +w * 3600); };
 const ctAccs = () => { try { return JSON.parse(ezPref('ctAccs') || '[]').filter(Boolean); } catch { return []; } };
 const ctThr = () => [2, 3, 5].includes(+ezPref('ctThr')) ? +ezPref('ctThr') : 3;
 // «@usuario», «usuario», tiktok.com/@usuario, youtube.com/@canal → lo que se guarda
@@ -34,10 +37,12 @@ function ctScore(items) {
   }
   return out;
 }
+// los que van por encima de lo normal (con el umbral elegido)
+const ctHot = () => ctScore(CT.items).filter(x => x.x >= ctThr() && (+x.views || 0) >= 1000 && x.n >= 4);
 function ctFmt(n) { n = +n || 0; return n >= 1e6 ? (n / 1e6).toFixed(n >= 1e7 ? 0 : 1).replace('.', ',') + ' M' : n >= 1e3 ? Math.round(n / 1e3) + ' mil' : String(n); }
 function ctAge(ts) { const h = (Date.now() / 1000 - (+ts || 0)) / 3600; return !ts ? '' : h < 1 ? 'hace menos de 1 h' : h < 24 ? 'hace ' + Math.round(h) + ' h' : 'hace ' + Math.round(h / 24) + ' d'; }
 function ctSay(t, kind) { const s = $('ctSt'); if (!s) return; s.textContent = t || ''; s.dataset.k = kind || ''; }
-async function ctLoad() { if (CT.loaded) return; CT.loaded = true; try { const o = await kv.get('catalogo'); if (o && Array.isArray(o.items)) { CT.items = o.items; CT.at = o.at || 0; } } catch {} }
+async function ctLoad() { if (CT.loaded) return; CT.loaded = true; try { const o = await kv.get('catalogo'); if (o && Array.isArray(o.items)) { CT.items = o.items; CT.at = o.at || 0; CT.seen = o.seen || []; CT.nuevos = o.nuevos || []; } } catch {} }
 function ctAccsRender() {
   const box = $('ctAccs'); if (!box) return; box.innerHTML = '';
   const accs = ctAccs();
@@ -52,12 +57,14 @@ function ctAccsRender() {
 function ctListRender() {
   const box = $('ctList'); if (!box) return; box.innerHTML = '';
   const accs = new Set(ctAccs().map(a => ctName(a).toLowerCase())), thr = ctThr();
-  const hot = ctScore(CT.items).filter(x => accs.has(String(x.acc).toLowerCase()) && x.x >= thr && (+x.views || 0) >= 1000 && x.n >= 4).sort((a, b) => b.x - a.x);
+  const nw = new Set(CT.nuevos);
+  const hot = ctHot().filter(x => accs.has(String(x.acc).toLowerCase()) && ctInWin(x)).sort((a, b) => (nw.has(b.url) - nw.has(a.url)) || b.x - a.x);   // los nuevos primero
   if (!CT.items.length) { box.innerHTML = '<p class="hint ct-empty">Pulsa «Revisar ahora» para leer lo último de tus cuentas.</p>'; return; }
-  if (!hot.length) { box.innerHTML = `<p class="hint ct-empty">Ningún clip de tus cuentas está ahora por encima de ×${thr} de lo normal.</p>`; return; }
+  if (!hot.length) { box.innerHTML = `<p class="hint ct-empty">Ningún clip de tus cuentas ${ctWin() === 'all' ? '' : 'subido en ' + (ctWin() === '24' ? 'las últimas 24 h ' : 'los últimos ' + CT_T.find(x => x[0] === ctWin())[2] + ' días ')}está por encima de ×${thr} de lo normal.</p>`; return; }
   for (const x of hot.slice(0, 60)) {
     const c = document.createElement('article'); c.className = 'ct-c';
-    c.innerHTML = `<div class="ct-th">${x.thumb ? '<img alt="" loading="lazy" referrerpolicy="no-referrer">' : ''}<span class="ct-x">×${x.x >= 10 ? Math.round(x.x) : x.x.toFixed(1).replace('.', ',')}</span>${x.dur ? `<span class="ct-d">${Math.round(x.dur)} s</span>` : ''}</div>
+    if (nw.has(x.url)) c.classList.add('nuevo');
+    c.innerHTML = `<div class="ct-th">${x.thumb ? '<img alt="" loading="lazy" referrerpolicy="no-referrer">' : ''}${nw.has(x.url) ? '<span class="ct-new">Nuevo</span>' : ''}<span class="ct-x">×${x.x >= 10 ? Math.round(x.x) : x.x.toFixed(1).replace('.', ',')}</span>${x.dur ? `<span class="ct-d">${Math.round(x.dur)} s</span>` : ''}</div>
       <div class="ct-b"><span class="ct-acc2"></span><span class="ct-v"><b>${ctFmt(x.views)}</b> visitas · lo normal ${ctFmt(x.base)}</span><span class="ct-ds"></span><span class="ct-ag">${ctAge(x.ts)}</span>
       <div class="ct-bt"><button class="primary ct-ed">Editar</button><button class="ct-see">Ver</button></div></div>`;
     if (x.thumb) c.querySelector('img').src = x.thumb;
@@ -76,12 +83,16 @@ async function ctRun(auto) {
     if (r.err) { ctSay(r.err === 'grab' ? 'Abre el grabador de Cortex para revisar las cuentas' : r.err === 'dir' ? 'Elige la carpeta del grabador en Ajustes → Directo' : 'No ha ido. Prueba otra vez en un rato', 'off'); return; }
     const got = (r.items || []).map(x => ({ id: String(x.id), url: x.url, acc: x.acc, desc: x.desc, ts: +x.ts || 0, views: +x.views || 0, likes: +x.likes || 0, dur: x.dur, thumb: x.thumb || '' })).filter(x => x.url);
     // se juntan con lo anterior (las visitas se actualizan); se guarda lo de las últimas 3 semanas
-    const m = new Map(CT.items.map(x => [x.url, x])); for (const x of got) m.set(x.url, { ...(m.get(x.url) || {}), ...x });
+    const prevAt = CT.at; const m = new Map(CT.items.map(x => [x.url, x])); for (const x of got) m.set(x.url, { ...(m.get(x.url) || {}), ...x });
     const cut = Date.now() / 1000 - 21 * 86400; CT.items = [...m.values()].filter(x => !x.ts || x.ts > cut).slice(-3000); CT.at = Date.now();
-    try { await kv.set('catalogo', { at: CT.at, items: CT.items }); } catch {}
-    const n = ctScore(CT.items).filter(x => x.x >= ctThr() && (+x.views || 0) >= 1000 && x.n >= 4).length;
-    ctSay(`${got.length} vídeos leídos · ${n ? n + (n === 1 ? ' clip por encima de lo normal' : ' clips por encima de lo normal') : 'ninguno por encima de lo normal'} · ${new Date().toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' })}`, 'ok');
-    if (auto && n) toast('Catálogo: ' + n + (n === 1 ? ' clip está petando' : ' clips están petando'));
+    // nuevos: los que ahora pasan de lo normal y nunca habían salido (la primera revisión no marca nada: todo sería «nuevo»)
+    const first = !CT.seen.length && !prevAt, seen = new Set(CT.seen), hotNow = ctHot();
+    CT.nuevos = first ? [] : hotNow.filter(x => !seen.has(x.url)).map(x => x.url);
+    for (const x of hotNow) seen.add(x.url); CT.seen = [...seen].slice(-5000);
+    try { await kv.set('catalogo', { at: CT.at, items: CT.items, seen: CT.seen, nuevos: CT.nuevos }); } catch {}
+    const n = hotNow.length, nn = CT.nuevos.length;
+    ctSay(`${got.length} vídeos leídos · ${n ? n + (n === 1 ? ' clip por encima de lo normal' : ' clips por encima de lo normal') : 'ninguno por encima de lo normal'}${nn ? ' · ' + nn + (nn === 1 ? ' nuevo' : ' nuevos') : prevAt ? ' · nada nuevo' : ''} · ${new Date().toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' })}`, 'ok');
+    if (auto && nn) toast('Catálogo: ' + nn + (nn === 1 ? ' clip nuevo está petando' : ' clips nuevos están petando'));
     ctListRender();
   } catch (e) { console.warn('catálogo', e); ctSay('No ha ido. Prueba otra vez en un rato', 'off'); }
   finally { CT.busy = false; $('ctGo').disabled = false; }
@@ -93,6 +104,8 @@ async function ctRender() {
     t.onclick = e => { const b = e.target.closest('button'); if (!b) return; ezPref('ctThr', b.dataset.v); ctRender(); };
   }
   if (t) for (const b of t.querySelectorAll('button')) { const on = +b.dataset.v === ctThr(); b.classList.toggle('on', on); b.setAttribute('aria-pressed', on ? 'true' : 'false'); }
+  const w = $('ctWin'); if (w && !w.childElementCount) { w.innerHTML = CT_T.map(([v, l]) => `<button type="button" data-v="${v}">${l}</button>`).join(''); w.onclick = e => { const b = e.target.closest('button'); if (!b) return; ezPref('ctWin', b.dataset.v); ctRender(); }; }
+  if (w) for (const b of w.querySelectorAll('button')) { const on = b.dataset.v === ctWin(); b.classList.toggle('on', on); b.setAttribute('aria-pressed', on ? 'true' : 'false'); }
   $('ctAuto').checked = ezPref('ctAuto') === '1';
   if (!$('ctSt').textContent && CT.at) ctSay('Última revisión: ' + new Date(CT.at).toLocaleString('es-ES', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }), 'ok');
 }
