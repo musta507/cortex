@@ -138,6 +138,73 @@ c1 = gr.twitch_chat_line('@badge-info=;color=#FF0000;display-name=Pepe :pepe!pep
 ok.append(c1 == ('pepe', 'JAJAJA clipea eso') and gr.twitch_chat_line(':tmi.twitch.tv 001 justinfan1 :Welcome, GLHF!') is None and gr.twitch_chat_line(':a!a@a.tmi.twitch.tv PRIVMSG #ibai :\x01ACTION baila\x01') == ('a', 'baila'))
 print('  chat de Twitch:', c1)
 
+
+# 8) «Editar del directo»: del clip de un clipper al trozo del directo original (grabado en el PC o guardado en la plataforma)
+import subprocess, importlib
+spec = importlib.util.spec_from_file_location('gr2', os.path.join(G, 'cortex_grabador.py')); g2 = importlib.util.module_from_spec(spec); spec.loader.exec_module(g2)   # sin los dobles de las pruebas de arriba
+FFX = g2.FF
+def ff(*a): subprocess.run([FFX, '-v', 'error', '-y'] + list(a), check=True)
+os.makedirs(g2.DL, exist_ok=True); os.makedirs(os.path.join(g2.DL, 'req'), exist_ok=True); os.makedirs(os.path.join(g2.DL, 'out'), exist_ok=True)
+directo = os.path.join(G, 'directo.mp4')     # 4 minutos de «directo»: ruido que cambia sin parar (cada instante suena distinto)
+ff('-f', 'lavfi', '-i', 'testsrc2=s=320x180:r=15:d=240', '-f', 'lavfi', '-i', 'anoisesrc=d=240:c=pink:r=44100:a=0.5:seed=7', '-filter:a', 'tremolo=f=0.7:d=0.9', '-c:v', 'libx264', '-preset', 'ultrafast', '-g', '15', '-c:a', 'aac', '-b:a', '96k', '-shortest', directo)
+clipc = os.path.join(g2.DL, 'clipper.mp4')   # el clip del clipper: del 2:10 al 2:32, vertical, recomprimido y con otro volumen
+ff('-ss', '130', '-t', '22', '-i', directo, '-vf', 'crop=100:180,scale=180:320', '-af', 'volume=0.6', '-c:v', 'libx264', '-preset', 'ultrafast', '-c:a', 'aac', '-b:a', '64k', clipc)
+ajeno = os.path.join(g2.DL, 'ajeno.mp4')     # un clip que no es de ese directo
+ff('-f', 'lavfi', '-i', 'testsrc2=s=180x320:r=15:d=15', '-f', 'lavfi', '-i', 'anoisesrc=d=15:c=pink:r=44100:a=0.5:seed=99', '-c:v', 'libx264', '-preset', 'ultrafast', '-c:a', 'aac', '-shortest', ajeno)
+# a) grabado en este ordenador: 12 trozos de 20 s que acabaron hace una hora
+T0 = time.time() - 3600 - 240
+sd = os.path.join(g2.DIRS, 'westcol_20261208_2000'); os.makedirs(os.path.join(sd, 'seg'), exist_ok=True); os.makedirs(os.path.join(sd, 'aud'), exist_ok=True)
+with open(os.path.join(sd, 'segments.jsonl'), 'w') as f:
+    for i in range(12):
+        ff('-ss', str(i * 20), '-t', '20', '-i', directo, '-c', 'copy', os.path.join(sd, 'seg', 'r1_%05d.mp4' % i))
+        f.write(json.dumps({'f': 'seg/r1_%05d.mp4' % i, 'wav': 'seg/r1_%05d.wav' % i, 't0': T0 + i * 20, 't1': T0 + i * 20 + 20}) + '\n')
+json.dump({'slug': 'westcol', 'started': T0, 'updated': T0 + 240}, open(os.path.join(sd, 'status.json'), 'w'))
+def orig(rid, q):
+    g2.orig_one(rid, dict(q, kind='original'))
+    return json.load(open(os.path.join(g2.DL, 'out', rid + '.json'), encoding='utf-8'))
+def dur_of(path):
+    r = subprocess.run([FFX, '-i', path], capture_output=True).stderr.decode('utf-8', 'ignore'); m = __import__('re').search(r'Duration: (\d+):(\d+):([\d.]+)', r)
+    return int(m.group(1)) * 3600 + int(m.group(2)) * 60 + float(m.group(3)) if m else 0
+g2.orig_vods = lambda slug, ts: []
+o1 = orig('o1', {'clip': 'descargas/clipper.mp4', 'slug': 'westcol', 'ts': T0 + 600})
+f1 = os.path.join(g2.BASE, o1.get('file', 'x'))
+ok.append(o1.get('status') == 'done' and o1['donde'] == 'pc' and abs(o1['en'] - 130) < 1.5 and abs(o1['dur'] - 22) < 3 and os.path.exists(f1) and abs(o1['offset'] - 30) < 1.5 and 70 < dur_of(f1) <= 121)
+print('8 del clip al directo grabado en el PC:', o1.get('status'), o1.get('donde'), '| segundo del directo:', o1.get('en'), '(era 130) | en el archivo:', o1.get('offset'), '| trozo de', round(dur_of(f1)) if os.path.exists(f1) else None, 's')
+# b) no está grabado: se busca en el directo guardado de la plataforma (aquí, un archivo que hace de VOD de Kick), por bloques y solo el sonido
+g2.ORIG_BLOQUE, g2.ORIG_SOLAPE = 60, 20
+pedidos = []
+real_audio = g2.vod_audio
+def audio_espia(v, a, b, wav, stop=None): pedidos.append((a, b)); return real_audio(v, a, b, wav, stop)
+g2.vod_audio = audio_espia
+VOD = {'plat': 'kick', 'id': 'vod1', 'url': 'https://kick.com/ibai/videos/vod1', 'src': directo, 'start': T0, 'dur': 240.0, 'live': False, 'title': 'DIRECTO DE PRUEBA'}
+g2.orig_vods = lambda slug, ts: [dict(VOD)] if slug == 'ibai' else []
+o2 = orig('o2', {'clip': 'descargas/clipper.mp4', 'slug': 'ibai', 'ts': T0 + 200})     # subido en el 3:20 del directo: se empieza a escuchar por ahí, hacia atrás
+f2 = os.path.join(g2.BASE, o2.get('file', 'x'))
+ok.append(o2.get('status') == 'done' and o2['donde'] == 'vod' and abs(o2['en'] - 130) < 1.5 and abs(o2['offset'] - 30) < 1.5 and 75 < dur_of(f2) < 95 and pedidos[0][0] == 180 and len(pedidos) <= 3 and o2['titulo'] == 'DIRECTO DE PRUEBA')
+print('  del clip al directo guardado (VOD):', o2.get('status'), o2.get('donde'), '| segundo:', o2.get('en'), '| en el archivo:', o2.get('offset'), '| trozo de', round(dur_of(f2)) if os.path.exists(f2) else None, 's | bloques escuchados:', pedidos)
+n0 = len(pedidos); o2b = orig('o2b', {'clip': 'descargas/clipper.mp4', 'slug': 'ibai', 'ts': T0 + 200})
+ok.append(o2b.get('status') == 'done' and len(pedidos) < n0 + 2)
+print('  otro clip del mismo directo: bloques ya escuchados que no se vuelven a bajar:', n0 + 2 - len(pedidos), 'de 2')
+# c) errores claros: un clip de otro directo, un canal sin directos, y cancelar
+o3 = orig('o3', {'clip': 'descargas/ajeno.mp4', 'slug': 'ibai', 'ts': T0 + 200})
+o4 = orig('o4', {'clip': 'descargas/clipper.mp4', 'slug': 'nadie', 'ts': T0 + 200})
+o5 = orig('o5', {'clip': '../fuera.mp4', 'slug': 'ibai', 'ts': T0})
+open(os.path.join(g2.DL, 'req', 'o6.stop'), 'w').write('1'); o6 = orig('o6', {'clip': 'descargas/clipper.mp4', 'slug': 'ibai', 'ts': T0 + 200})
+ok.append((o3.get('code'), o4.get('code'), o5.get('code'), o6.get('code')) == ('nomomento', 'nodirecto', 'clip', 'cancelado') and len(o3.get('visto') or []) == 1)
+print('  errores:', [(o.get('code'), o.get('error')) for o in (o3, o4, o5, o6)])
+# d) lo que contestan Kick y Twitch → la lista de directos guardados (el más cercano a la subida primero)
+spec3 = importlib.util.spec_from_file_location('gr3', os.path.join(G, 'cortex_grabador.py')); g3 = importlib.util.module_from_spec(spec3); spec3.loader.exec_module(g3)
+g3.http_json = lambda url, timeout=20: [{'id': 1, 'start_time': '2026-12-08 20:00:00', 'duration': 7200000, 'source': 'https://stream.kick.com/a/master.m3u8', 'session_title': 'ayer', 'video': {'uuid': 'u-1'}},
+                                        {'id': 2, 'start_time': '2026-12-09 20:00:00', 'duration': 3600000, 'source': 'https://stream.kick.com/b/master.m3u8', 'session_title': 'hoy', 'video': {'uuid': 'u-2'}},
+                                        {'id': 3, 'start_time': '2026-12-10 20:00:00', 'duration': 3600000, 'source': 'https://stream.kick.com/c/master.m3u8', 'session_title': 'mañana', 'video': {'uuid': 'u-3'}}] if url.endswith('/channels/westcol/videos') else None
+g3.tw_gql = lambda q, v=None, timeout=15: {'data': {'user': {'videos': {'edges': [{'node': {'id': '777', 'title': 'charlando', 'createdAt': '2026-12-09T18:00:00Z', 'lengthSeconds': 5400}}]}}}} if 'ARCHIVE' in q and v == {'l': 'ibai'} else None
+tsx = g3.iso_ts('2026-12-09 21:30:00')
+kv_, tv_ = g3.orig_vods('westcol', tsx), g3.orig_vods('tw.ibai', tsx)
+mv = g3.m3u8_variants('https://stream.kick.com/b/master.m3u8', '#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=8000000,RESOLUTION=1920x1080\n1080p60/playlist.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=230000,RESOLUTION=284x160\n160p30/playlist.m3u8\n')
+ok.append([v['title'] for v in kv_] == ['hoy', 'ayer'] and kv_[0]['dur'] == 3600 and kv_[0]['url'].endswith('/westcol/videos/u-2') and [(v['id'], v['dur'], v['url']) for v in tv_] == [('777', 5400.0, 'https://www.twitch.tv/videos/777')] and
+          [u for _, u in mv] == ['https://stream.kick.com/b/160p30/playlist.m3u8', 'https://stream.kick.com/b/1080p60/playlist.m3u8'])
+print('  directos guardados · Kick:', [v['title'] for v in kv_], '| Twitch:', [(v['id'], v['dur']) for v in tv_], '| calidades de Kick (baja para escuchar, alta para el trozo):', [u.rsplit('/', 2)[1] for _, u in mv])
+
 shutil.rmtree(G, ignore_errors=True)
 print('  %d bien, %d mal' % (sum(ok), len(ok) - sum(ok)))
 sys.exit(0 if all(ok) else 1)

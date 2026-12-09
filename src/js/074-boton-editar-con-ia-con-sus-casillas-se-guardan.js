@@ -30,25 +30,27 @@ function stEdAutoUI() {
 }
 // el mismo panel, a pantalla completa, nada más meter un clip (subido o por enlace): la IA lo prepara y tú solo corriges
 let stQuick = false;
-async function stQuickOpen(fresh = true) {
+// rng = [a, b]: el clip ya viene recortado a ese tramo del vídeo (p. ej. el trozo de un directo); el resto queda de margen para ajustar
+async function stQuickOpen(fresh = true, rng = null) {
+  const r0 = () => rng ? [Math.max(0, rng[0]), Math.min(ezDur(), rng[1])] : [0, ezDur()];
   stExpFail = false;
   const ed = $('stEd'); if (ed.parentNode !== document.body) document.body.append(ed);   // fuera del panel en directo, para que se vea en cualquier pantalla
   stQuick = true; stDock = true; ed.classList.add('full'); ed.hidden = false;
   stEdSound = true; $('seSnd').textContent = '🔊';   // aquí no hay directo que escuchar: el clip suena
-  $('seT').innerHTML = `<i></i>Tu clip <em>${Math.round(ezDur())} s</em>`; $('seRes').innerHTML = ''; $('seBarW').hidden = true; $('seTitle').value = ''; $('seExp').disabled = true;
+  $('seT').innerHTML = `<i></i>Tu clip <em>${Math.round(r0()[1] - r0()[0])} s</em>`; $('seRes').innerHTML = ''; $('seBarW').hidden = true; $('seTitle').value = ''; $('seExp').disabled = true;
   const auto = ezPref('stAutoO') !== '0', aT = auto && ezPref('stAutoT') !== '0', aF = auto && ezPref('stAutoF') !== '0', aS = auto && ezPref('stAutoS') !== '0';
   $('seS').textContent = aT || aF || aS ? '✨ La IA está preparando el clip… puedes ir escribiendo el título' : '⏳ Abriendo el clip…';
   stEdFmts(''); stEdTT(); stEdAutoUI(); cancelAnimationFrame(stEdRaf); stEdSeq = -1; stEdLoop();
   if (esTactil()) $('seTitle').placeholder = 'Título del clip';   // en el móvil no hay Ctrl+Enter, y no se abre el teclado sin que lo pidas
   else setTimeout(() => $('seTitle').focus(), 60);
   if (fresh && autoOff()) {   // todo lo automático desactivado: el clip se queda tal cual, sin IA
-    ezA = 0; ezB = ezDur(); ezApplyTrim(); ezShow('edit'); fresh = false;
+    [ezA, ezB] = r0(); ezApplyTrim(); ezShow('edit'); fresh = false;
   }
   if (!fresh) {   // clip ya hecho: solo se enseña como está
-    stPend = null; stEdR = [0, ezDur()]; for (const id of ['seA', 'seB']) { $(id).min = 0; $(id).max = ezDur(); }
+    stPend = null; stEdR = rng ? [Math.max(0, rng[0] - 45), Math.min(ezDur(), rng[1] + 30)] : [0, ezDur()]; for (const id of ['seA', 'seB']) { $(id).min = stEdR[0]; $(id).max = stEdR[1]; }
     stEdTrimUI(); stEdTT(); stEdFmts(clipMeta.fmt || ''); vid.muted = !stEdSound; $('seS').textContent = ''; $('seExp').disabled = false; return;
   }
-  ezA = 0; ezB = ezDur(); ezApplyTrim(); ezShow('edit');
+  [ezA, ezB] = r0(); ezApplyTrim(); ezShow('edit');
   ezSkip.title = !aT; ezSkip.subs = !aS; ezSkip.scenes = !(auto && ezPref('stAutoE') === '1');
   const fmt0 = aF ? null : (ezPref('stFmtDef') || 'horizontal');
   if (fmt0) { $('ezFmtAuto').checked = false; ezFmtSel = fmt0; }
@@ -65,8 +67,8 @@ async function stQuickOpen(fresh = true) {
   const mine = $('seTitle').value.trim();
   if (mine) { try { titleHL.clear(); } catch {} $('title').value = mine; $('title').dispatchEvent(new Event('input', { bubbles: true })); try { renderChips(); pushHistory(); } catch {} }
   if (stPendFmt && clipMeta.fmt !== stPendFmt) { try { stNoScenes(); await ezSetFormat(stPendFmt); } catch (e) { console.warn(e); } } stPendFmt = '';
-  stCenter(); stEdR = [0, ezDur()];
-  for (const id of ['seA', 'seB']) { $(id).min = 0; $(id).max = ezDur(); }
+  stCenter(); stEdR = rng ? [Math.max(0, rng[0] - 45), Math.min(ezDur(), rng[1] + 30)] : [0, ezDur()];
+  for (const id of ['seA', 'seB']) { $(id).min = stEdR[0]; $(id).max = stEdR[1]; }
   stEdTrimUI(); stEdTT(); stEdFmts(clipMeta.fmt || ''); vid.muted = !stEdSound; $('seS').textContent = ''; stTrimDone = false;
   if (auto && ezPref('stAutoX') !== '0' && !titleIsDefault() && ezDur() > 40) await stAiTrim();
   mtSig = '';

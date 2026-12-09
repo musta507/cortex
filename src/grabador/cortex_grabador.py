@@ -12,7 +12,7 @@ No hace falta tocar nada aquí: Cortex escribe config.json y tú solo abres
 """
 import os, sys, json, time, threading, subprocess, shutil, re, glob, wave, traceback, datetime, uuid
 
-GRABADOR_VERSION = 42   # Cortex solo lo sobrescribe con una versión más nueva
+GRABADOR_VERSION = 43   # Cortex solo lo sobrescribe con una versión más nueva
 BASE = os.path.dirname(os.path.abspath(__file__))
 CFG = os.path.join(BASE, 'config.json')
 DIRS = os.path.join(BASE, 'directos')
@@ -346,9 +346,10 @@ def features(a, rate=8000):
     return np.where(B, 1.0, -1.0).astype(np.float32)
 
 
-def find_in(C, R, ref_times):
+def find_in(C, R, ref_times, max_win=None):
     """Busca un clip (con música, cortes o subtítulos encima) dentro de la grabación.
-    Varias ventanas de 5 s del clip tienen que señalar el mismo sitio. Devuelve (t0, t1, confianza) o None."""
+    Varias ventanas de 5 s del clip tienen que señalar el mismo sitio. Devuelve (t0, t1, confianza) o None.
+    Con max_win solo se prueban esas ventanas (repartidas por el clip): más rápido para buscar en directos largos."""
     import numpy as np
     W = int(5 / HOP)
     if len(C) < W + 10 or len(R) < W * 2:
@@ -357,7 +358,10 @@ def find_in(C, R, ref_times):
     L = 1 << int(np.ceil(np.log2(N + W)))
     RF = [np.fft.rfft(R[:, b], L) for b in range(R.shape[1])]
     res = []
-    for st in range(int(0.5 / HOP), len(C) - W, int(2 / HOP)):
+    starts = list(range(int(0.5 / HOP), len(C) - W, int(2 / HOP)))
+    if max_win and len(starts) > max_win:
+        starts = [starts[int(i * (len(starts) - 1) / (max_win - 1))] for i in range(max_win)]
+    for st in starts:
         w = C[st:st + W]
         sc = np.zeros(N - W + 1)
         for b in range(R.shape[1]):
@@ -1709,6 +1713,505 @@ def download_one(rid, q):
     log('✅ Descargado: %s' % (info.get('title') or os.path.basename(mp4)))
 
 
+# ---------------------------------------------------------------- «Editar del directo»: del clip de un clipper al trozo del directo original
+# Cortex deja {"kind": "original", "clip": "descargas/x.mp4", "slug": "westcol", "ts": <cuándo se subió el clip>} y aquí:
+#   1) se escucha el clip (huella del audio);
+#   2) se busca en lo que este ordenador grabó de ese canal y, si no está, en los directos guardados (VOD) de Kick, Twitch o YouTube,
+#      de lo más cercano a la subida hacia atrás y por bloques de 25 min (solo el sonido, a la calidad más baja: no se baja el directo entero);
+#   3) se saca ese trozo a calidad original con unos segundos de margen antes y después.
+# Para cancelar, Cortex deja descargas/req/<id>.stop
+ORIG_ANTES, ORIG_DESPUES = 30, 30      # margen del trozo (segundos)
+ORIG_BLOQUE, ORIG_SOLAPE = 1500, 120   # se escucha por bloques de 25 min que se pisan 2 min
+ORIG_MAX_S = 12 * 3600                 # como mucho, 12 horas de directo escuchadas por clip
+ORIG_UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124 Safari/537.36'
+HU = os.path.join(DL, 'huellas')
+
+
+class OrigStop(Exception):
+    pass
+
+
+class OrigError(Exception):
+    def __init__(self, code, msg):
+        Exception.__init__(self, msg)
+        self.code = code
+
+
+def run_stop(cmd, timeout=600, stop=None):
+    """Como run(), pero se puede cortar a medias (si el usuario cancela)."""
+    try:
+        p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, stdin=subprocess.DEVNULL, creationflags=NOWIN)
+    except Exception as e:
+        return -1, '', str(e)
+    job_add(p)
+    t0 = time.time()
+    while True:
+        try:
+            o, e = p.communicate(timeout=0.5)
+            return p.returncode, o.decode('utf-8', 'ignore'), e.decode('utf-8', 'ignore')
+        except subprocess.TimeoutExpired:
+            cut = bool(stop and stop())
+            if cut or time.time() - t0 > timeout:
+                try:
+                    p.kill()
+                    p.communicate(timeout=10)
+                except Exception:
+                    pass
+                if cut:
+                    raise OrigStop()
+                return -1, '', 'timeout'
+
+
+def http_text(url, timeout=20):
+    try:
+        from curl_cffi import requests as cr
+        r = cr.get(url, impersonate='chrome', timeout=timeout, headers={'Referer': 'https://kick.com/'})
+        return r.text if r.status_code == 200 else None
+    except ImportError:
+        pass
+    except Exception:
+        return None
+    try:
+        import urllib.request
+        req = urllib.request.Request(url, headers={'User-Agent': ORIG_UA, 'Referer': 'https://kick.com/'})
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            return r.read().decode('utf-8', 'ignore')
+    except Exception:
+        return None
+
+
+def m3u8_variants(master_url, text):
+    """Las calidades de una lista de Kick: [(ancho de banda, dirección)] de menor a mayor."""
+    from urllib.parse import urljoin
+    out, bw = [], None
+    for line in (text or '').splitlines():
+        line = line.strip()
+        if line.startswith('#EXT-X-STREAM-INF'):
+            m = re.search(r'BANDWIDTH=(\d+)', line)
+            bw = int(m.group(1)) if m else 0
+        elif line and not line.startswith('#') and bw is not None:
+            out.append((bw, urljoin(master_url, line)))
+            bw = None
+    return sorted(out)
+
+
+def ytdlp_stop(args, url, stop=None, timeout=900):
+    """yt-dlp con lo de siempre (disfraz de Chrome, Deno para YouTube); si el disfraz no está instalado, sin él."""
+    cmd = [PY, '-m', 'yt_dlp', '--no-warnings', '--ffmpeg-location', FF, '--impersonate', 'chrome'] + list(args)
+    d = deno_path() if re.search(r'youtu\.?be', url) else None
+    if d:
+        cmd += ['--js-runtimes', 'deno:' + d]
+    code, out, err = run_stop(cmd + [url], timeout, stop)
+    if code != 0 and 'impersonat' in (err or '').lower():
+        i = cmd.index('--impersonate')
+        code, out, err = run_stop(cmd[:i] + cmd[i + 2:] + [url], timeout, stop)
+    return code, out, err
+
+
+def kick_vods(slug):
+    """Los directos guardados de un canal de Kick, con la dirección de su vídeo."""
+    j = http_json('https://kick.com/api/v2/channels/%s/videos' % slug)
+    items = j if isinstance(j, list) else ((j or {}).get('data') or (j or {}).get('videos') or []) if isinstance(j, dict) else []
+    out = []
+    for v in items:
+        if not isinstance(v, dict):
+            continue
+        start = iso_ts(v.get('start_time') or v.get('created_at'))
+        src = v.get('source') if isinstance(v.get('source'), str) else ''
+        if not start or not src.startswith('http'):
+            continue
+        try:
+            dur = float(v.get('duration') or 0) / 1000.0     # Kick lo da en milésimas
+        except Exception:
+            dur = 0
+        live = bool(v.get('is_live'))
+        if live or dur <= 0:
+            dur = max(dur, time.time() - start)
+        vid = v.get('video') if isinstance(v.get('video'), dict) else {}
+        uid = str(vid.get('uuid') or v.get('id') or '')
+        out.append({'plat': 'kick', 'id': uid, 'url': 'https://kick.com/%s/videos/%s' % (slug, uid), 'src': src, 'start': start, 'dur': dur,
+                    'live': live, 'title': v.get('session_title') or v.get('title') or ''})
+    return out
+
+
+def twitch_vods(login):
+    """Los directos guardados de un canal de Twitch (los quita a los 7–60 días)."""
+    q = 'query($l: String!) { user(login: $l) { videos(first: 20, type: ARCHIVE, sort: TIME) { edges { node { id title createdAt publishedAt lengthSeconds } } } } }'
+    j = tw_gql(q, {'l': str(login).lower()})
+    out = []
+    try:
+        edges = (((j or {}).get('data') or {}).get('user') or {}).get('videos', {}).get('edges') or []
+    except Exception:
+        edges = []
+    for e in edges:
+        n = (e or {}).get('node') or {}
+        start = iso_ts(n.get('createdAt') or n.get('publishedAt'))
+        if not n.get('id') or not start:
+            continue
+        out.append({'plat': 'tw', 'id': str(n['id']), 'url': 'https://www.twitch.tv/videos/%s' % n['id'], 'src': '', 'start': start,
+                    'dur': float(n.get('lengthSeconds') or 0), 'live': False, 'title': n.get('title') or ''})
+    return out
+
+
+def ytdlp_vods(url, plat, n=5):
+    """Los últimos directos de una lista (pestaña «En directo» de YouTube, vídeos de Twitch) preguntando a yt-dlp uno a uno."""
+    code, out, err = ytdlp_stop(['-j', '--skip-download', '--ignore-errors', '--playlist-end', str(n)], url, None, 300)
+    res = []
+    for line in (out or '').splitlines():
+        try:
+            j = json.loads(line)
+        except Exception:
+            continue
+        start = j.get('release_timestamp') or j.get('timestamp')
+        if not start or not j.get('id'):
+            continue
+        live = bool(j.get('is_live'))
+        if plat == 'yt' and j.get('live_status') not in ('was_live', 'is_live', 'post_live'):
+            continue
+        res.append({'plat': plat, 'id': str(j['id'])[1:] if plat == 'tw' and str(j['id'])[:1] == 'v' else str(j['id']), 'url': j.get('webpage_url') or j.get('original_url') or '', 'src': '', 'start': float(start),
+                    'dur': float(j.get('duration') or 0) or (max(0, time.time() - float(start)) if live else 0), 'live': live, 'title': j.get('title') or ''})
+    return res
+
+
+def orig_vods(slug, ts):
+    """Los directos guardados del canal que empezaron antes de que se subiera el clip, el más cercano primero."""
+    p, n = plat_of(slug), plat_id(slug)
+    if p == 'kick':
+        vs = kick_vods(n)
+    elif p == 'tw':
+        vs = twitch_vods(n) or ytdlp_vods('https://www.twitch.tv/%s/videos?filter=archives&sort=time' % n, 'tw')
+    else:
+        vs = ytdlp_vods(page_url(slug).rsplit('/live', 1)[0] + '/streams', 'yt')
+    vs = [v for v in vs if v['start'] < ts + 300 and v['dur'] > 30]
+    vs.sort(key=lambda v: -v['start'])
+    return vs[:4]
+
+
+def orig_locals(slug, ts):
+    """Lo que este ordenador grabó de ese canal antes de la subida del clip: [(carpeta, trozos)] de lo más nuevo a lo más viejo."""
+    out = []
+    for d in glob.glob(os.path.join(DIRS, '%s_*' % slug)):
+        if not re.search(r'_\d{8}_\d{4}$', d) or os.path.basename(d)[:-14].lower() != slug:
+            continue
+        segs = []
+        try:
+            with open(os.path.join(d, 'segments.jsonl'), encoding='utf-8') as f:
+                for l in f:
+                    try:
+                        s = json.loads(l)
+                        if s.get('f') and float(s['t1']) > float(s['t0']) and os.path.exists(os.path.join(d, s['f'])):
+                            segs.append(s)
+                    except Exception:
+                        pass
+        except Exception:
+            continue
+        segs.sort(key=lambda s: s['t0'])
+        if segs and segs[0]['t0'] < ts + 300:
+            out.append((d, segs))
+    out.sort(key=lambda x: -x[1][0]['t0'])
+    return out
+
+
+def _fp_load(path):
+    import numpy as np
+    try:
+        b = np.load(path)
+        return np.where(np.unpackbits(b, axis=1)[:, :32] > 0, 1.0, -1.0).astype(np.float32)
+    except Exception:
+        return None
+
+
+def _fp_save(path, R):
+    import numpy as np
+    try:
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        tmp = path + '.tmp.npy'
+        np.save(tmp, np.packbits(R > 0, axis=1))
+        os.replace(tmp, path)
+    except Exception:
+        pass
+
+
+def _wav_feats(wav):
+    a, rate = read_wav(wav)
+    try:
+        os.remove(wav)
+    except Exception:
+        pass
+    return features(a, rate)
+
+
+def local_block(d, segs, k, stop=None):
+    """La huella del bloque k (75 trozos) de una grabación, y a qué hora corresponde cada instante."""
+    import numpy as np
+    per, extra = 75, 6
+    part = segs[k * per:(k + 1) * per + extra]
+    if not part:
+        return None, None, 0
+    full = len(segs) >= (k + 1) * per + extra
+    cache = os.path.join(d, 'aud', 'fp_%d_%s.npy' % (k, re.sub(r'\W+', '', os.path.basename(part[0]['f']))))
+    R = _fp_load(cache) if full else None
+    cost = 0
+    if R is None:
+        lst = os.path.join(DL, 'orig_%s.txt' % uuid.uuid4().hex[:8])
+        wav = lst[:-4] + '.wav'
+        with open(lst, 'w', encoding='utf-8') as f:
+            for s in part:
+                f.write("file '%s'\n" % os.path.join(d, s['f']).replace('\\', '/').replace("'", "'\\''"))
+        try:
+            code, _, err = run_stop([FF, '-hide_banner', '-loglevel', 'error', '-y', '-f', 'concat', '-safe', '0', '-i', lst, '-vn', '-ac', '1', '-ar', '8000', '-f', 'wav', wav], 600, stop)
+        finally:
+            try:
+                os.remove(lst)
+            except Exception:
+                pass
+        if code != 0 or not os.path.exists(wav):
+            return None, None, 0
+        R = _wav_feats(wav)
+        cost = sum(s['t1'] - s['t0'] for s in part)
+        if full and len(R):
+            _fp_save(cache, R)
+    # a qué hora (UNIX) suena cada instante: los trozos van seguidos en el sonido aunque entre ellos haya un hueco
+    xs, ys, acc = [], [], 0.0
+    for s in part:
+        xs += [acc, acc + (s['t1'] - s['t0']) - 0.001]
+        ys += [s['t0'], s['t1'] - 0.001]
+        acc += s['t1'] - s['t0']
+    T = np.interp(np.arange(len(R)) * HOP, xs, ys)
+    return R, T, cost
+
+
+def local_piece(d, segs, t0, t1, mp4, stop=None, at=None):
+    """Junta (sin volver a comprimir) los trozos grabados que cubren de t0 a t1. Devuelve en qué segundo del archivo cae el instante «at»."""
+    part = [s for s in segs if s['t1'] > t0 and s['t0'] < t1]
+    if not part:
+        return None
+    lst = mp4[:-4] + '.txt'
+    with open(lst, 'w', encoding='utf-8') as f:
+        for s in part:
+            f.write("file '%s'\n" % os.path.join(d, s['f']).replace('\\', '/').replace("'", "'\\''"))
+    try:
+        code, _, err = run_stop([FF, '-hide_banner', '-loglevel', 'error', '-y', '-f', 'concat', '-safe', '0', '-i', lst, '-c', 'copy', '-movflags', '+faststart', mp4], 600, stop)
+    finally:
+        try:
+            os.remove(lst)
+        except Exception:
+            pass
+    if code != 0 or not os.path.exists(mp4) or os.path.getsize(mp4) < 10000:
+        return None
+    at = t0 if at is None else at
+    acc = 0.0
+    for s in part:      # los trozos van seguidos en el archivo aunque entre ellos hubiera un hueco
+        if at < s['t1']:
+            return acc + max(0.0, at - s['t0'])
+        acc += s['t1'] - s['t0']
+    return acc
+
+
+def _ff_in(src, a, dur):
+    c = [FF, '-hide_banner', '-loglevel', 'error', '-y']
+    if str(src).startswith('http'):
+        c += ['-user_agent', ORIG_UA, '-headers', 'Referer: https://kick.com/\r\nOrigin: https://kick.com\r\n']
+    return c + ['-ss', '%.3f' % max(0, a), '-t', '%.3f' % dur, '-i', src]
+
+
+def _kick_srcs(v):
+    """(dirección para escuchar, dirección a calidad original) de un directo guardado de Kick."""
+    if 'lo' not in v:
+        vs = m3u8_variants(v['src'], http_text(v['src'])) if str(v['src']).startswith('http') else []
+        v['lo'], v['hi'] = (vs[0][1], vs[-1][1]) if vs else (v['src'], v['src'])
+    return v['lo'], v['hi']
+
+
+def vod_audio(v, a, b, wav, stop=None):
+    """El sonido (8 kHz) del tramo a–b de un directo guardado, a la calidad más baja que haya."""
+    if v['plat'] == 'kick':
+        code, _, err = run_stop(_ff_in(_kick_srcs(v)[0], a, b - a) + ['-vn', '-ac', '1', '-ar', '8000', '-f', 'wav', wav], 900, stop)
+        return code == 0 and os.path.exists(wav) and os.path.getsize(wav) > 20000
+    base = wav[:-4] + '_a'
+    code, out, err = ytdlp_stop(['--no-playlist', '--no-part', '-f', 'Audio_Only/audio_only/ba[abr<=80]/ba/worst', '--download-sections', '*%d-%d' % (a, b), '-o', base + '.%(ext)s'], v['url'], stop, 900)
+    got = [p for p in glob.glob(base + '.*') if not p.endswith(('.json', '.part', '.ytdl'))]
+    ok = bool(got) and to_wav(got[0], wav)
+    for p in glob.glob(base + '.*'):
+        try:
+            os.remove(p)
+        except Exception:
+            pass
+    return ok
+
+
+def vod_block(v, k, stop=None):
+    """La huella del bloque k (25 min) de un directo guardado. Se guarda para el siguiente clip del mismo directo."""
+    import numpy as np
+    a = k * ORIG_BLOQUE
+    b = min(v['dur'], a + ORIG_BLOQUE + ORIG_SOLAPE)
+    if b - a < 5:
+        return None, None, 0
+    full = not v.get('live') and b - a >= ORIG_BLOQUE
+    cache = os.path.join(HU, '%s_%s_%d.npy' % (v['plat'], re.sub(r'[^\w-]+', '', str(v['id']))[:60] or 'x', k))
+    R = _fp_load(cache) if full and v.get('id') else None
+    cost = 0
+    if R is None:
+        os.makedirs(HU, exist_ok=True)
+        wav = os.path.join(HU, 'w_%s.wav' % uuid.uuid4().hex[:8])
+        if not vod_audio(v, a, b, wav, stop):
+            try:
+                os.remove(wav)
+            except Exception:
+                pass
+            return None, None, 0
+        R = _wav_feats(wav)
+        cost = b - a
+        if full and v.get('id') and len(R) > 0.8 * ORIG_BLOQUE / HOP:
+            _fp_save(cache, R)
+    return R, a + np.arange(len(R)) * HOP, cost
+
+
+def vod_piece(v, a, b, mp4, stop=None):
+    """El tramo a–b del directo guardado a calidad original. Devuelve True si salió."""
+    if v['plat'] == 'kick':
+        code, _, err = run_stop(_ff_in(_kick_srcs(v)[1], a, b - a) + ['-c', 'copy', '-bsf:a', 'aac_adtstoasc', '-avoid_negative_ts', 'make_zero', '-movflags', '+faststart', mp4], 900, stop)
+        if code != 0 or not os.path.exists(mp4) or os.path.getsize(mp4) < 10000:
+            # por si el sonido no admite ese ajuste (no es AAC): tal cual
+            code, _, err = run_stop(_ff_in(_kick_srcs(v)[1], a, b - a) + ['-c', 'copy', '-avoid_negative_ts', 'make_zero', '-movflags', '+faststart', mp4], 900, stop)
+        return code == 0 and os.path.exists(mp4) and os.path.getsize(mp4) > 10000
+    base = mp4[:-4]
+    code, out, err = ytdlp_stop(['--no-playlist', '--no-part', '-f', 'bv*[height<=1080]+ba/b[height<=1080]/b', '--merge-output-format', 'mp4',
+                                 '--download-sections', '*%d-%d' % (a, b), '-o', base + '.%(ext)s'], v['url'], stop, 1200)
+    got = [p for p in glob.glob(base + '.*') if p.endswith(('.mp4', '.mkv', '.webm', '.mov'))]
+    if got and got[0] != mp4:
+        run_stop([FF, '-hide_banner', '-loglevel', 'error', '-y', '-i', got[0], '-c', 'copy', '-movflags', '+faststart', mp4], 300, stop)
+        try:
+            os.remove(got[0])
+        except Exception:
+            pass
+    return os.path.exists(mp4) and os.path.getsize(mp4) > 10000
+
+
+def orig_clean():
+    """Los trozos sacados para «Editar del directo» y las huellas guardadas no se quedan para siempre."""
+    now = time.time()
+    for pat, days in ((os.path.join(DL, 'orig_*'), 3), (os.path.join(HU, '*'), 10)):
+        for p in glob.glob(pat):
+            try:
+                if os.path.isfile(p) and now - os.path.getmtime(p) > days * 86400:
+                    os.remove(p)
+            except Exception:
+                pass
+
+
+def _dia(t):
+    return datetime.datetime.fromtimestamp(t).strftime('%d/%m %H:%M')
+
+
+def orig_one(rid, q):
+    import numpy as np
+    outj = os.path.join(DL, 'out', rid + '.json')
+    stopf = os.path.join(DL, 'req', rid + '.stop')
+    stop = lambda: os.path.exists(stopf)
+
+    def say(msg, p=None):
+        if stop():
+            raise OrigStop()
+        write_json(outj, {'status': 'working', 'msg': msg, 'p': p})
+    visto = []
+    try:
+        orig_clean()
+        slug = norm_slug(q.get('slug'))
+        ts = float(q.get('ts') or 0) or time.time()
+        clip = os.path.normpath(os.path.join(BASE, str(q.get('clip') or '')))
+        if not slug:
+            raise OrigError('streamer', 'Falta saber de qué streamer es el clip')
+        if not clip.startswith(os.path.normpath(BASE) + os.sep) or not os.path.isfile(clip):
+            raise OrigError('clip', 'No encuentro el clip descargado')
+        log('🎯 Buscando en el directo de %s el clip %s' % (slug, q.get('url') or os.path.basename(clip)))
+        say('Escuchando el clip…')
+        wav = os.path.join(DL, 'orig_%s_c.wav' % rid)
+        if not to_wav(clip, wav):
+            raise OrigError('clip', 'No puedo leer el sonido del clip')
+        C = _wav_feats(wav)
+        if len(C) < int(5 / HOP) + 10:
+            raise OrigError('clip', 'El clip es demasiado corto para buscarlo por el sonido (menos de 6 segundos)')
+        left = [ORIG_MAX_S]
+        mp4 = os.path.join(DL, 'orig_%s.mp4' % rid)
+
+        def done(t0, t1, conf, off, **kw):
+            o = {'status': 'done', 'p': 1, 'file': 'descargas/' + os.path.basename(mp4), 'offset': round(off, 3), 'dur': round(t1 - t0, 3), 'conf': conf, 'slug': slug}
+            o.update(kw)
+            write_json(outj, o)
+            log('✅ Trozo del directo listo para Cortex (%d s, %s)' % (round(t1 - t0), kw.get('donde')))
+
+        # 1) lo grabado en este ordenador
+        for d, segs in orig_locals(slug, ts):
+            last = max((i for i, s in enumerate(segs) if s['t0'] < ts + 300), default=-1)
+            k = last // 75
+            name = _dia(segs[0]['t0'])
+            visto.append('grabación del ' + name)
+            while k >= 0 and left[0] > 0:
+                say('Buscando el momento en lo que grabaste el %s…' % name)
+                R, T, cost = local_block(d, segs, k, stop)
+                left[0] -= cost
+                r = find_in(C, R, T, 16) if R is not None and len(R) else None
+                if r:
+                    t0, t1, conf = r
+                    say('¡Encontrado! Preparando ese trozo…', 0.9)
+                    off = local_piece(d, segs, t0 - ORIG_ANTES, t1 + ORIG_DESPUES, mp4, stop, t0)
+                    if off is None:
+                        raise OrigError('bajar', 'He encontrado el momento en tu grabación, pero no he podido juntar los trozos')
+                    return done(t0, t1, conf, off, donde='pc', plat=plat_of(slug), inicio=segs[0]['t0'], en=round(t0 - segs[0]['t0'], 1), titulo='')
+                k -= 1
+        # 2) los directos guardados en la plataforma
+        say('Buscando el directo de %s en %s…' % (plat_id(slug), {'kick': 'Kick', 'tw': 'Twitch', 'yt': 'YouTube'}[plat_of(slug)]))
+        vods = orig_vods(slug, ts)
+        fails, oidos = 0, 0
+        for v in vods:
+            hi = min(v['dur'], ts + 300 - v['start'])
+            k = int(max(0, hi - 1) // ORIG_BLOQUE)
+            name = _dia(v['start'])
+            visto.append('directo del ' + name)
+            while k >= 0 and left[0] > 0:
+                say('Buscando el momento en el directo del %s… (minuto %d)' % (name, k * ORIG_BLOQUE // 60))
+                R, T, cost = vod_block(v, k, stop)
+                if R is None:
+                    fails += 1
+                    if fails >= 3:
+                        break
+                else:
+                    oidos += 1
+                left[0] -= cost or (0 if R is not None else 60)
+                r = find_in(C, R, T, 16) if R is not None and len(R) else None
+                if r:
+                    t0, t1, conf = r
+                    a = max(0.0, t0 - ORIG_ANTES)
+                    b = min(v['dur'], t1 + ORIG_DESPUES) if not v.get('live') else t1 + ORIG_DESPUES
+                    say('¡Encontrado! Bajando ese trozo a calidad original…', 0.9)
+                    if not vod_piece(v, int(a), int(b + 1), mp4, stop):
+                        raise OrigError('bajar', 'He encontrado el momento (en %s del directo), pero no he podido bajar ese trozo' % hms_txt(t0))
+                    return done(t0, t1, conf, t0 - int(a), donde='vod', plat=v['plat'], inicio=v['start'], en=round(t0, 1), titulo=v.get('title') or '', vod=v.get('url') or '')
+                k -= 1
+            if fails >= 3:
+                break
+        if not visto:
+            raise OrigError('nodirecto', 'No encuentro ningún directo de %s de antes de que se subiera el clip' % plat_id(slug))
+        if vods and not oidos and len(visto) == len(vods):
+            raise OrigError('nodirecto', 'No puedo abrir el directo guardado de %s' % plat_id(slug))
+        raise OrigError('nomomento', 'El clip no está en los directos de %s que he podido escuchar' % plat_id(slug))
+    except OrigStop:
+        write_json(outj, {'status': 'error', 'code': 'cancelado', 'error': 'Cancelado'})
+        log('⏹ Búsqueda en el directo cancelada')
+    except OrigError as e:
+        write_json(outj, {'status': 'error', 'code': e.code, 'error': str(e), 'visto': visto})
+        log('No he podido: %s' % e)
+    except Exception as e:
+        write_json(outj, {'status': 'error', 'code': 'fallo', 'error': str(e)[:300], 'visto': visto})
+        log('Fallo buscando el clip en el directo: %s' % traceback.format_exc()[-600:])
+
+
+def hms_txt(t):
+    t = int(max(0, t))
+    return '%d:%02d:%02d' % (t // 3600, t % 3600 // 60, t % 60)
+
+
 def downloads_loop():
     for d in ('req', 'out'):
         os.makedirs(os.path.join(DL, d), exist_ok=True)
@@ -1728,7 +2231,7 @@ def downloads_loop():
 
             def run_dl(r=rid, qq=q):
                 try:
-                    (perfil_one if qq.get('kind') == 'perfil' else download_one)(r, qq)
+                    (perfil_one if qq.get('kind') == 'perfil' else orig_one if qq.get('kind') == 'original' else download_one)(r, qq)
                 except Exception as e:
                     write_json(os.path.join(DL, 'out', r + '.json'), {'status': 'error', 'error': str(e)})
             threading.Thread(target=run_dl, daemon=True).start()

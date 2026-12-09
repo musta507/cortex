@@ -34,17 +34,18 @@ function webState() {
 }
 if (CORTEX_PROXY) fetch('/api/yo').then(r => r.status === 401 ? location.reload() : r.json()).then(j => { if (j && j.name) { window.__cxMe = j.name; try { renderHome(); } catch {} } }).catch(() => {});
 @@fin
-async function ezInsertFile(f) {
+// rng = [a, b] (opcional): se abre ya recortado a ese tramo
+async function ezInsertFile(f, rng) {
   if (!f || !(/^video\//.test(f.type) || /\.(mp4|mov|m4v|webm|mkv)$/i.test(f.name))) { toast('Eso no parece un vídeo'); return; }
   ezHold = true;
   try { await loadFile(f); } catch (e) { toast('No se pudo abrir el vídeo'); return; } finally { ezHold = false; }
   if (tplEditing) { await tplAfterLoad(); return; }
-  ezRetrim = false; ezA = 0; ezB = ezDur(); renderFlags(); ezClip = { f: '', t: '', s: '' };
+  ezRetrim = false; ezA = rng ? Math.max(0, rng[0]) : 0; ezB = rng ? Math.min(ezDur(), rng[1]) : ezDur(); renderFlags(); ezClip = { f: '', t: '', s: '' };
 @@solo-web
   webOpened(f);
 @@fin
   ezShow('trim');
-  if (ezPref('quickEd') !== '0' && !stDock && !auBusy) stQuickOpen();
+  if (ezPref('quickEd') !== '0' && !stDock && !auBusy) stQuickOpen(true, rng || null);
 }
 $('ezPick').onclick = ev => { ev.stopPropagation(); $('ezFile').value = ''; $('ezFile').click(); };
 $('ezInsert').onclick = () => { $('ezFile').value = ''; $('ezFile').click(); };

@@ -707,6 +707,110 @@ const exportBlob = p => p.evaluate(async () => {
       check('sin errores en el directo', !errs.length, errs[0]);
       await ctx.close();
     }
+    // Catálogo → «Editar del directo»: del clip del clipper al trozo del directo original (con un grabador de mentira)
+    {
+      const { execFileSync } = require('child_process');
+      const mk = (name, args) => { const f = path.join(TMP, name); if (!fs.existsSync(f)) execFileSync('ffmpeg', ['-v', 'error', '-y', ...args, f]); return f; };
+      // el trozo que devuelve el grabador (50 s del directo; cada instante suena distinto) y el clip del clipper (del 18 al 30, vertical y recomprimido)
+      const trozo = mk('ct-directo.mp4', ['-f', 'lavfi', '-i', 'testsrc2=s=640x360:r=30:d=50', '-f', 'lavfi', '-i', 'anoisesrc=d=50:c=pink:r=44100:a=0.5:seed=5', '-filter:a', 'tremolo=f=0.7:d=0.9', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-g', '30', '-c:a', 'aac', '-b:a', '128k', '-shortest']);
+      const clip = mk('ct-clipper.mp4', ['-ss', '18', '-t', '12', '-i', trozo, '-vf', 'crop=202:360,scale=360:640', '-af', 'volume=0.6', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '64k']);
+      const ctx = await b.newContext({ viewport: { width: 1440, height: 900 } }); const p = await ctx.newPage(); const errs = []; p.on('pageerror', e => errs.push(e.message));
+      await ctx.route(/^https?:/, r => r.abort()); await p.goto(PC); await p.waitForTimeout(1200);
+      await p.evaluate(() => { const i = document.createElement('input'); i.type = 'file'; i.multiple = true; i.id = 'ctTestIn'; i.hidden = true; document.body.append(i); });
+      await p.setInputFiles('#ctTestIn', [trozo, clip]);
+      await p.evaluate(async () => {
+        const [trozo, clip] = $('ctTestIn').files; const G = window.__g = { mode: 'ok', reqs: [], stops: 0, bajadas: 0, trozo, clip };
+        // la carpeta del grabador, de mentira (en memoria), con un grabador que contesta a lo que Cortex le deja en descargas/req
+        const mkDir = () => { const files = new Map(), dirs = new Map(); return { kind: 'directory', _f: files, _d: dirs,
+          getDirectoryHandle: async (n, o) => { if (!dirs.has(n)) { if (!(o && o.create)) throw new DOMException('no está', 'NotFoundError'); dirs.set(n, mkDir()); } return dirs.get(n); },
+          getFileHandle: async (n, o) => { if (!files.has(n)) { if (!(o && o.create)) throw new DOMException('no está', 'NotFoundError'); files.set(n, new Blob([])); }
+            return { kind: 'file', getFile: async () => new File([files.get(n)], n), createWritable: async () => ({ write: async v => { files.set(n, v instanceof Blob ? v : new Blob([v])); }, close: async () => {} }) }; } }; };
+        const root = mkDir(), dl = await root.getDirectoryHandle('descargas', { create: true }), rq = await dl.getDirectoryHandle('req', { create: true }), out = await dl.getDirectoryHandle('out', { create: true });
+        const put = (d, n, v) => d._f.set(n, v instanceof Blob ? v : new Blob([JSON.stringify(v)]));
+        put(dl, 'vivo.json', { t: Date.now() / 1000 + 1e6, v: 43 }); put(dl, 'orig_x.mp4', trozo);
+        getLiveDir = async () => root; writeGrabadorFiles = async () => {};
+        grabFetch = async (url, a, b2, say) => { G.bajadas++; say('Descargando el vídeo…', 0.5); await sleep(50); return { file: clip, handle: null, title: 'clip', out: { file: 'descargas/clip.mp4' } }; };
+        const done = new Set();
+        setInterval(async () => { for (const [n, blob] of rq._f) {
+          if (n.endsWith('.stop') && !done.has(n)) { done.add(n); G.stops++; put(out, n.replace('.stop', '.json'), { status: 'error', code: 'cancelado', error: 'Cancelado' }); }
+          if (!n.endsWith('.json') || done.has(n)) continue; done.add(n);
+          const q = JSON.parse(await blob.text()); G.reqs.push(q);
+          put(out, n, { status: 'working', msg: 'Buscando el momento en el directo del 08/12 20:00… (minuto 50)' });
+          if (G.mode === 'ok') setTimeout(() => put(out, n, { status: 'done', file: 'descargas/orig_x.mp4', offset: 16.5, dur: 12, donde: 'vod', plat: 'kick', en: 3016.5, inicio: 1, slug: q.slug }), 1500);   // el grabador acierta «más o menos»: la página afina
+          if (G.mode === 'nodirecto') setTimeout(() => put(out, n, { status: 'error', code: 'nodirecto', error: 'No encuentro ningún directo', visto: [] }), 300);
+        } }, 100);
+        // tres clips que petan: uno nombra al streamer en el texto, otro es de una cuenta que lleva su nombre y otro no dice nada
+        const now = Date.now() / 1000, it = [];
+        for (const [acc, desc] of [['clipero', 'lo que dijo WESTCOL en directo #westcol'], ['ibaiclips_', 'tremendo'], ['random99', 'jajaja mira esto']])
+          for (let i = 0; i < 8; i++) it.push({ id: acc + i, url: `https://www.tiktok.com/@${acc}/video/10${i}`, acc, views: i === 3 ? 90000 : 10000 + i * 500, ts: now - (i + 2) * 3600, desc: i === 3 ? desc : 'clip ' + i, dur: 12 });
+        dlAsk = async () => ({ items: it }); lsMineSlugs = async () => ['westcol', 'tw.ibai'];
+        ezPref('ctAccs', JSON.stringify(['@clipero', '@ibaiclips_', '@random99'])); ezPref('ctWho', '{}'); ezPref('ctThr', '3'); ezPref('ctWin', 'all'); ezPref('stAutoOff', '1'); ezPref('quickEd', '1');
+        setHomeSec('catalogo'); await ctRender(); await ctRun(false);
+      });
+      const card = acc => p.locator('#ctList .ct-c', { has: p.locator('.ct-acc2', { hasText: acc }) });
+      const c0 = await p.evaluate(() => [...document.querySelectorAll('#ctList .ct-c')].map(c => ({ acc: c.querySelector('.ct-acc2').textContent, who: c.querySelector('.ct-who').textContent, bt: [...c.querySelectorAll('.ct-bt button')].map(b => b.textContent) })));
+      const who = Object.fromEntries(c0.map(c => [c.acc, c.who]));
+      check('Catálogo: cada tarjeta lleva «Editar del directo», «Editar este clip» y «Ver»', c0.length === 3 && c0.every(c => c.bt.join('|') === 'Editar del directo|Editar este clip|Ver'), c0);
+      check('Catálogo: sabe de qué streamer es por el texto o por el nombre de la cuenta; si no, lo pregunta', /westcol/.test(who['@clipero']) && /ibai · Twitch/.test(who['@ibaiclips_']) && /¿De qué streamer es\?/.test(who['@random99']), who);
+      await p.screenshot({ path: path.join(TMP, 'ct-1-tarjetas.png') });
+      // 1) todo va bien: progreso en la tarjeta y se abre el trozo del directo, recortado donde lo cortó el clipper
+      await card('@clipero').locator('.ct-dir').click();
+      await p.waitForFunction(() => /Buscando el momento/.test((document.querySelector('#ctList .ct-pm') || {}).textContent || ''), null, { timeout: 8000 });
+      const prog = await p.evaluate(() => ({ msg: document.querySelector('#ctList .ct-pm').textContent, stop: !!document.querySelector('#ctList .ct-stop'), otros: document.querySelectorAll('#ctList .ct-dir').length }));
+      await p.screenshot({ path: path.join(TMP, 'ct-2-progreso.png') });
+      await p.waitForFunction(() => loaded && !$('stEd').hidden && !$('seExp').disabled, null, { timeout: 30000 });
+      await p.waitForTimeout(400);
+      const ed = await p.evaluate(() => ({ req: window.__g.reqs[0], name: file && file.name, dur: Math.round(vid.duration), r: srcRange().map(v => +v.toFixed(2)), home: $('home').hidden, tl: [+$('seA').min, +$('seA').max], t: $('seT').textContent, job: CT.job, meta: clipMeta.catalogo }));
+      await p.screenshot({ path: path.join(TMP, 'ct-3-editor.png') });
+      check('«Editar del directo»: pide al grabador el directo de ese streamer con el clip y la hora de subida, y enseña por dónde va (con «Cancelar»)',
+        ed.req && ed.req.kind === 'original' && ed.req.slug === 'westcol' && ed.req.clip === 'descargas/clip.mp4' && ed.req.ts > 1e9 && /video\/103$/.test(ed.req.url) && /Buscando el momento en el directo/.test(prog.msg) && prog.stop && prog.otros === 2, { req: ed.req, prog });
+      check('«Editar del directo»: abre en el editor el trozo del directo original, recortado justo donde lo cortó el clipper y con margen para ajustar',
+        ed.home && /^westcol_directo_50-16\.mp4$/.test(ed.name || '') && ed.dur === 50 && Math.abs(ed.r[0] - 18) < 0.35 && Math.abs(ed.r[1] - 30) < 0.35 && ed.tl[0] === 0 && ed.tl[1] >= 49 && /12 s/.test(ed.t) && !ed.job && ed.meta && ed.meta.slug === 'westcol', ed);
+      // 2) no se sabe de quién es: se pregunta, se recuerda para esa cuenta y se puede cambiar
+      await p.evaluate(async () => { await stEdClose(); setHomeSec('catalogo'); await ctRender(); window.__g.reqs.length = 0; });
+      await p.waitForSelector('#ctList .ct-c');
+      await card('@random99').locator('.ct-dir').click();
+      await p.waitForSelector('.ct-ask'); await p.screenshot({ path: path.join(TMP, 'ct-4-pregunta.png') });
+      const ask = await p.evaluate(() => ({ t: document.querySelector('.ct-ask strong').textContent, ops: [...document.querySelectorAll('.ct-ask-b')].map(b => b.textContent) }));
+      await p.evaluate(() => { window.__g.mode = 'lento'; }); await p.locator('.ct-ask-b', { hasText: 'ibai' }).click();
+      await p.waitForFunction(() => window.__g.reqs.length === 1 && document.querySelector('#ctList .ct-stop'), null, { timeout: 8000 });
+      // 3) cancelar: la tarjeta vuelve a como estaba y al grabador se le dice que pare
+      await p.locator('#ctList .ct-stop').click(); await p.waitForTimeout(600);
+      const can = await p.evaluate(() => ({ slug: window.__g.reqs[0].slug, mem: JSON.parse(ezPref('ctWho'))['@random99'], who: [...document.querySelectorAll('#ctList .ct-c')].find(c => c.dataset.url.includes('random99')).querySelector('.ct-who').textContent, stops: window.__g.stops, job: CT.job, pg: document.querySelectorAll('#ctList .ct-pg, #ctList .ct-er').length, bajadas: window.__g.bajadas }));
+      check('si no se sabe de qué streamer es, lo pregunta con tus canales y lo recuerda para esa cuenta', /De qué streamer/.test(ask.t) && ask.ops.length === 2 && /westcol/.test(ask.ops[0]) && /ibai.*Twitch/.test(ask.ops[1]) && can.slug === 'tw.ibai' && can.mem === 'tw.ibai' && /ibai · Twitch · cambiar/.test(can.who), { ask, can });
+      check('«Cancelar» para la búsqueda: avisa al grabador y la tarjeta vuelve a sus botones', can.stops === 1 && !can.job && can.pg === 0, can);
+      // se puede cambiar el streamer recordado desde la tarjeta
+      await card('@random99').locator('.ct-who').click(); await p.waitForSelector('.ct-ask');
+      await p.fill('.ct-ask-o input', 'https://kick.com/Zelika'); await p.click('.ct-ask-o button'); await p.waitForTimeout(200);
+      const chg = await p.evaluate(() => JSON.parse(ezPref('ctWho'))['@random99']);
+      check('el streamer de una cuenta se puede cambiar (también escribiendo otro canal o pegando su enlace)', chg === 'zelika', chg);
+      // 4) no hay directo de ese día: mensaje claro en la tarjeta y «Elegir el vídeo del directo» lo busca en el archivo que elijas
+      await p.evaluate(() => { window.__g.mode = 'nodirecto'; });
+      await card('@random99').locator('.ct-dir').click();
+      await p.waitForSelector('#ctList .ct-er', { timeout: 8000 }); await p.screenshot({ path: path.join(TMP, 'ct-5-error.png') });
+      const er = await p.evaluate(() => ({ msg: document.querySelector('#ctList .ct-er > span').textContent, bt: [...document.querySelectorAll('#ctList .ct-er button')].map(b => b.textContent), job: CT.job }));
+      check('sin directo de ese día: lo dice claro en la tarjeta y ofrece elegir el vídeo, reintentar o cambiar de streamer', /No encuentro el directo de zelika de ese día/.test(er.msg) && er.bt.join('|') === 'Elegir el vídeo del directo|Reintentar|Es de otro streamer|Cerrar' && !er.job, er);
+      const [fc] = await Promise.all([p.waitForEvent('filechooser'), p.click('#ctList .ct-pick')]);
+      await fc.setFiles(trozo);
+      await p.waitForFunction(() => loaded && !$('stEd').hidden && !$('seExp').disabled && file && /ct-directo/.test(file.name), null, { timeout: 30000 });
+      await p.waitForTimeout(300);
+      const man = await p.evaluate(() => ({ name: file.name, r: srcRange().map(v => +v.toFixed(2)), reqs: window.__g.reqs.length, errs: CT.errs.size }));
+      check('«Elegir el vídeo del directo»: busca el clip dentro del archivo elegido y lo abre recortado ahí', Math.abs(man.r[0] - 18) < 0.35 && Math.abs(man.r[1] - 30) < 0.35 && man.errs === 0, man);
+      // si mientras busca te vas a otra sección, no te cambia de pantalla: el trozo queda listo en la tarjeta
+      await p.evaluate(async () => { await stEdClose(); setHomeSec('catalogo'); await ctRender(); window.__g.mode = 'ok'; ezPref('ctWho', '{}'); });
+      await card('@clipero').locator('.ct-dir').click(); await p.evaluate(() => setHomeSec('inicio'));
+      await p.waitForFunction(() => CT.ready.size === 1, null, { timeout: 30000 });
+      const lst = await p.evaluate(async () => { const quieto = !$('home').hidden && homeSec === 'inicio'; setHomeSec('catalogo'); await ctRender(); const c = [...document.querySelectorAll('#ctList .ct-c')].find(c => c.dataset.url.includes('clipero')); return { quieto, txt: c.querySelector('.ct-ok span').textContent, bt: !!c.querySelector('.ct-open') }; });
+      await p.click('#ctList .ct-open'); await p.waitForFunction(() => loaded && !$('stEd').hidden && !$('seExp').disabled && file && /westcol_directo/.test(file.name), null, { timeout: 30000 });
+      const lst2 = await p.evaluate(() => srcRange().map(v => +v.toFixed(2)));
+      check('si te vas a otra pantalla mientras busca, no te la cambia: queda «listo» en la tarjeta y lo abres cuando quieras', lst.quieto && /listo/.test(lst.txt) && lst.bt && Math.abs(lst2[0] - 18) < 0.35 && Math.abs(lst2[1] - 30) < 0.35, { lst, lst2 });
+      // 5) «Editar este clip» sigue abriendo el vídeo del clipper
+      const este = await p.evaluate(async () => { await stEdClose(); setHomeSec('catalogo'); await ctRender(); let opened = null; const n0 = newClip, g0 = $('ezLinkGo').onclick; newClip = async () => {}; $('ezLinkGo').onclick = () => { opened = $('ezLinkUrl').value; };
+        [...document.querySelectorAll('#ctList .ct-c')].find(c => c.dataset.url.includes('clipero')).querySelector('.ct-ed').click(); await sleep(60); newClip = n0; $('ezLinkGo').onclick = g0; return opened; });
+      check('«Editar este clip» sigue abriendo el vídeo del clipper', /@clipero\/video\/103$/.test(este || ''), este);
+      check('sin errores en «Editar del directo»', !errs.length, errs[0]);
+      await ctx.close();
+    }
   } finally { await b.close(); }
   const r = result(); console.log(`  ${r.oks} bien, ${r.fails} mal`); process.exit(r.fails ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });
