@@ -692,7 +692,7 @@ const exportBlob = p => p.evaluate(async () => {
         for (let i = 0; i < 8; i++) it.push({ id: 'a' + i, url: 'https://www.tiktok.com/@clipero/video/10' + i, acc: 'clipero', views: i === 3 ? 90000 : 10000 + i * 500, ts: now - (i + 2) * 86400, desc: 'clip ' + i });
         const d0 = dlAsk, n0 = newClip; let asked = null, opened = null; dlAsk = async b => { asked = b; return { items: it }; };
         newClip = async () => {}; const g0 = $('ezLinkGo').onclick; $('ezLinkGo').onclick = () => { opened = $('ezLinkUrl').value; };
-        ezPref('ctAccs', '[]'); setHomeSec('catalogo'); $('ctIn').value = 'https://www.tiktok.com/@Clipero'; $('ctAdd').click(); await ctRun(false);
+        ezPref('ctAccs', '[]'); ezPref('ctThr', '2'); setHomeSec('catalogo'); $('ctIn').value = 'https://www.tiktok.com/@Clipero'; $('ctAdd').click(); await ctRun(false);
         const cards = [...document.querySelectorAll('#ctList .ct-c')]; const x = cards[0] && cards[0].querySelector('.ct-x').textContent;
         cards[0] && cards[0].querySelector('.ct-ed').click(); await new Promise(r => setTimeout(r, 50));
         const nuevo1 = document.querySelectorAll('#ctList .ct-new').length;   // primera revisión: nada «nuevo»
@@ -705,11 +705,13 @@ const exportBlob = p => p.evaluate(async () => {
         ezPref('ctSort', 'viral'); ezPref('ctWin', 'c'); ezPref('ctHrs', '5'); await ctRender(); const c5 = document.querySelectorAll('#ctList .ct-c').length, hrsVis = !$('ctHrs').closest('.ct-hrs').hidden;
         ezPref('ctHrs', '200'); await ctRender(); const c200 = document.querySelectorAll('#ctList .ct-c').length; ezPref('ctWin', 'all'); await ctRender();
         const umb = [...document.querySelectorAll('#ctThr button')].map(b => b.textContent).join(' '), media = /media/.test(document.querySelector('#ctList .ct-v').textContent);
+        ezPref('ctThr', '0'); await ctRender(); const todos = document.querySelectorAll('#ctList .ct-c').length; ezPref('ctThr', '2');
         dlAsk = d0; newClip = n0; $('ezLinkGo').onclick = g0; ezPref('ctAccs', '[]'); try { await kv.set('catalogo', { at: 0, items: [] }); } catch {} CT.items = []; setHomeSec('inicio');
-        return { accs: asked && asked.accounts, n: cards.length, x, opened, nuevo1, nuevos: nuevos.length, first, en24, nuevo3, rec, c5, hrsVis, c200, umb, media }; });
+        return { accs: asked && asked.accounts, n: cards.length, x, opened, nuevo1, nuevos: nuevos.length, first, en24, nuevo3, rec, c5, hrsVis, c200, umb, media, todos }; });
       check('Catálogo: detecta el clip que va ×N por encima de lo normal y «Editar» lo abre', ct.n === 1 && /^×\d/.test(ct.x) && ct.accs && ct.accs[0] === 'clipero' && /video\/103$/.test(ct.opened || ''), ct);
       check('Catálogo: al revisar otra vez, lo recién detectado sale como «Nuevo» y primero; el filtro de tiempo funciona', ct.nuevo1 === 0 && ct.nuevos === 1 && ct.first && ct.en24 === 1 && ct.nuevo3 === 0, ct);
-      check('Catálogo: ordenar por recientes, últimas N horas a mano, ×1,5–×4 frente a la media de la cuenta', ct.rec[0] === 'otro' && ct.c5 === 1 && ct.hrsVis && ct.c200 === 2 && ct.umb === '×1,5 ×2 ×3 ×4' && ct.media, ct);
+      check('Catálogo: ordenar por recientes, últimas N horas a mano, ×1,5–×4 frente a la media de la cuenta', ct.rec[0] === 'otro' && ct.c5 === 1 && ct.hrsVis && ct.c200 === 2 && ct.umb === 'Todos ×1,5 ×2 ×3 ×4' && ct.media, ct);
+      check('Catálogo: con «Todos» salen todos los clips (el ×N es solo un filtro)', ct.todos === 9, ct);
       check('sin errores en el directo', !errs.length, errs[0]);
       await ctx.close();
     }

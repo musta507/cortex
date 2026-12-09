@@ -12,8 +12,8 @@ const ctInWin = x => { const h = ctWinH(); return !h || (x.ts && Date.now() / 10
 const ctWinTxt = () => { const h = ctWinH(); return !h ? '' : h < 48 ? `las últimas ${h} h` : `los últimos ${Math.round(h / 24)} días`; };
 const ctSort = () => ezPref('ctSort') === 'reciente' ? 'reciente' : 'viral';
 const ctAccs = () => { try { return JSON.parse(ezPref('ctAccs') || '[]').filter(Boolean); } catch { return []; } };
-const CT_X = [1.5, 2, 3, 4];
-const ctThr = () => CT_X.includes(+ezPref('ctThr')) ? +ezPref('ctThr') : 2;
+const CT_X = [0, 1.5, 2, 3, 4];   // 0 = «Todos»: se ven todos los clips; el ×N es solo un filtro
+const ctThr = () => { const v = ezPref('ctThr'); return v != null && v !== '' && CT_X.includes(+v) ? +v : 0; };
 // «@usuario», «usuario», tiktok.com/@usuario, youtube.com/@canal → lo que se guarda
 function ctNorm(v) {
   v = String(v || '').trim(); if (!v) return '';
@@ -44,7 +44,7 @@ function ctScore(items) {
   return out;
 }
 // los que van por encima de lo normal (con el umbral elegido)
-const ctHot = () => ctScore(CT.items).filter(x => x.x >= ctThr() && (+x.views || 0) >= 1000 && x.n >= 4);
+const ctHot = () => { const t = ctThr(); return ctScore(CT.items).filter(x => !t || (x.x >= t && (+x.views || 0) >= 1000 && x.n >= 4)); };
 function ctFmt(n) { n = +n || 0; return n >= 1e6 ? (n / 1e6).toFixed(n >= 1e7 ? 0 : 1).replace('.', ',') + ' M' : n >= 1e3 ? Math.round(n / 1e3) + ' mil' : String(n); }
 function ctAge(ts) { const h = (Date.now() / 1000 - (+ts || 0)) / 3600; return !ts ? '' : h < 1 ? 'hace menos de 1 h' : h < 24 ? 'hace ' + Math.round(h) + ' h' : 'hace ' + Math.round(h / 24) + ' d'; }
 function ctSay(t, kind) { const s = $('ctSt'); if (!s) return; s.textContent = t || ''; s.dataset.k = kind || ''; }
@@ -66,12 +66,12 @@ function ctListRender() {
   const nw = new Set(CT.nuevos);
   const hot = ctHot().filter(x => accs.has(String(x.acc).toLowerCase()) && ctInWin(x)).sort(ctSort() === 'reciente' ? (a, b) => (b.ts || 0) - (a.ts || 0) : (a, b) => (nw.has(b.url) - nw.has(a.url)) || b.x - a.x);   // más virales (los nuevos primero) o más recientes
   if (!CT.items.length) { box.innerHTML = '<p class="hint ct-empty">Pulsa «Revisar ahora» para leer lo último de tus cuentas.</p>'; return; }
-  if (!hot.length) { box.innerHTML = `<p class="hint ct-empty">Ningún clip de tus cuentas ${ctWinH() ? 'subido en ' + ctWinTxt() + ' ' : ''}está por encima de ×${String(thr).replace('.', ',')} de su media.</p>`; return; }
-  for (const x of hot.slice(0, 60)) {
+  if (!hot.length) { box.innerHTML = `<p class="hint ct-empty">${thr ? `Ningún clip de tus cuentas ${ctWinH() ? 'subido en ' + ctWinTxt() + ' ' : ''}está por encima de ×${String(thr).replace('.', ',')} de su media.` : `Ningún clip de tus cuentas ${ctWinH() ? 'subido en ' + ctWinTxt() : 'todavía'}.`}</p>`; return; }
+  for (const x of hot.slice(0, 200)) {
     const c = document.createElement('article'); c.className = 'ct-c';
     if (nw.has(x.url)) c.classList.add('nuevo');
     c.dataset.url = x.url; c._x = x;
-    c.innerHTML = `<div class="ct-th">${x.thumb ? '<img alt="" loading="lazy" referrerpolicy="no-referrer">' : ''}${nw.has(x.url) ? '<span class="ct-new">Nuevo</span>' : ''}<span class="ct-x">×${x.x >= 10 ? Math.round(x.x) : x.x.toFixed(1).replace('.', ',')}</span>${x.dur ? `<span class="ct-d">${Math.round(x.dur)} s</span>` : ''}</div>
+    c.innerHTML = `<div class="ct-th">${x.thumb ? '<img alt="" loading="lazy" referrerpolicy="no-referrer">' : ''}${nw.has(x.url) ? '<span class="ct-new">Nuevo</span>' : ''}${x.base > 0 && x.n >= 2 ? `<span class="ct-x${x.x < 1.5 ? ' lo' : ''}" title="Veces su media de visitas">×${x.x >= 10 ? Math.round(x.x) : x.x.toFixed(1).replace('.', ',')}</span>` : ''}${x.dur ? `<span class="ct-d">${Math.round(x.dur)} s</span>` : ''}</div>
       <div class="ct-b"><span class="ct-acc2"></span><span class="ct-v"><b>${ctFmt(x.views)}</b> visitas · media ${ctFmt(x.base)}</span><span class="ct-ds"></span><span class="ct-ag">${ctAge(x.ts)}</span>
       <div class="ct-ft"></div></div>`;
     if (x.thumb) c.querySelector('img').src = x.thumb;
@@ -289,9 +289,10 @@ async function ctRun(auto) {
     CT.nuevos = first ? [] : hotNow.filter(x => !seen.has(x.url)).map(x => x.url);
     for (const x of hotNow) seen.add(x.url); CT.seen = [...seen].slice(-5000);
     try { await kv.set('catalogo', { at: CT.at, items: CT.items, seen: CT.seen, nuevos: CT.nuevos }); } catch {}
-    const n = hotNow.length, nn = CT.nuevos.length;
-    ctSay(`${got.length} vídeos leídos · ${n ? n + (n === 1 ? ' clip por encima de su media' : ' clips por encima de su media') : 'ninguno por encima de su media'}${nn ? ' · ' + nn + (nn === 1 ? ' nuevo' : ' nuevos') : prevAt ? ' · nada nuevo' : ''} · ${new Date().toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' })}`, 'ok');
-    if (auto && nn) toast('Catálogo: ' + nn + (nn === 1 ? ' clip nuevo está petando' : ' clips nuevos están petando'));
+    const n = hotNow.length, nn = CT.nuevos.length, t0 = ctThr(), n2 = ctScore(CT.items).filter(x => x.x >= 2 && (+x.views || 0) >= 1000 && x.n >= 4).length;
+    ctSay(`${got.length} vídeos leídos · ${t0 ? (n ? n + (n === 1 ? ' clip por encima de su media' : ' clips por encima de su media') : 'ninguno por encima de su media') : (n2 ? n2 + (n2 === 1 ? ' va' : ' van') + ' a ×2 o más de su media' : 'ninguno a ×2 de su media')}${nn ? ' · ' + nn + (nn === 1 ? ' nuevo' : ' nuevos') : prevAt ? ' · nada nuevo' : ''} · ${new Date().toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' })}`, 'ok');
+    const nnHot = ctScore(CT.items).filter(x => CT.nuevos.includes(x.url) && x.x >= Math.max(2, t0) && x.n >= 4).length;   // el aviso, solo si lo nuevo está petando
+    if (auto && nnHot) toast('Catálogo: ' + nnHot + (nnHot === 1 ? ' clip nuevo está petando' : ' clips nuevos están petando'));
     ctListRender();
   } catch (e) { console.warn('catálogo', e); ctSay('No ha ido. Prueba otra vez en un rato', 'off'); }
   finally { CT.busy = false; $('ctGo').disabled = false; }
@@ -299,7 +300,7 @@ async function ctRun(auto) {
 async function ctRender() {
   await ctLoad(); try { CT.mine = await lsMineSlugs(); } catch {} ctAccsRender(); ctListRender();
   const t = $('ctThr'); if (t && !t.childElementCount) {
-    t.innerHTML = CT_X.map(v => `<button type="button" data-v="${v}">×${String(v).replace('.', ',')}</button>`).join('');
+    t.innerHTML = CT_X.map(v => `<button type="button" data-v="${v}">${v ? '×' + String(v).replace('.', ',') : 'Todos'}</button>`).join('');
     t.onclick = e => { const b = e.target.closest('button'); if (!b) return; ezPref('ctThr', b.dataset.v); ctRender(); };
   }
   if (t) for (const b of t.querySelectorAll('button')) { const on = +b.dataset.v === ctThr(); b.classList.toggle('on', on); b.setAttribute('aria-pressed', on ? 'true' : 'false'); }
