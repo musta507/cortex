@@ -286,17 +286,39 @@ async function ezCensor(quiet, onMsg) {
   const A = await ezAgentCfg(), extra = (A.bad || '').split(/[,\n]/).map(normWord).filter(Boolean), [a, b] = srcRange();
   const say = m => { if (onMsg) onMsg(m); flagsBusy(m); };
   const own = !quiet; if (own) busy('Buscando palabras delicadas', [['mute', 'Escuchar el clip']]), busyStep('mute', 'work');
+  flagsErr = null;
+  const why = [];   // por qué no ha podido cada forma de escuchar (se enseña si al final no puede ninguna)
   try {
-    let words = allWords.filter(w => w.start < b + 0.1 && w.end > a - 0.1);
+    const inClip = () => allWords.filter(w => w.start < b + 0.1 && w.end > a - 0.1);
+    let words = inClip();
     // ¿hay partes del clip sin transcribir? (p. ej. se alargó la duración)
     const [r0, r1] = clipMeta.subR || [a, b];
-    if ((!allWords.length || a < r0 - 0.3 || b > r1 + 0.3) && Date.now() - voiceDown > 120000) {
-      const hideAfter = !captions.length || clipMeta.noSubs;   // si el clip va sin subtítulos, se escucha pero no se enseñan
-      say('Escuchando lo que se dice…'); if (own) busyMsg('Escuchando lo que se dice…');
-      const ok = await doTranscribe(m => { say(m); if (own) busyMsg(m); });
-      if (ok) { clipMeta.subR = srcRange(); if (hideAfter && clipMeta.noSubs) { trk.caps.hide = true; syncTrackUI(); } words = allWords.filter(w => w.start < b + 0.1 && w.end > a - 0.1); }
+    const need = !allWords.length || a < r0 - 0.3 || b > r1 + 0.3;
+    const hideAfter = !captions.length || clipMeta.noSubs;   // si el clip va sin subtítulos, se escucha pero no se enseñan
+    const listen = async opt => {
+      const ok = await doTranscribe(m => { say(m); if (own) busyMsg(m); }, { ligero: true, ...opt });
+      if (ok) { clipMeta.subR = srcRange(); if (hideAfter && clipMeta.noSubs) { trk.caps.hide = true; syncTrackUI(); } words = inClip(); }
+      else if (trErr) why.push(trErr);
+      return ok;
+    };
+    /* Orden para escuchar el clip (antes iba siempre a la IA del ordenador, que tenía que cargar un modelo enorme):
+       1) ElevenLabs por internet, si hay clave: da cada palabra con su momento exacto y no carga nada en el PC.
+       2) Gemini por internet, si hay clave: escucha el audio y dice dónde están (más abajo).
+       3) Solo si no hay ninguna de las dos, o han fallado: la IA de voz del ordenador, con un modelo pequeño. */
+    let heardOnline = false;
+    if (need && elReady()) { say('Escuchando lo que se dice…'); if (own) busyMsg('Escuchando lo que se dice…'); heardOnline = await listen({ whisper: false }); }
+    let cands = [], gemHeard = null;
+    if (!words.length && getGemKey()) {
+      try {
+        say('La IA está escuchando el clip…'); if (own) busyMsg('La IA está escuchando el clip…');
+        const { a: au, a0 } = await clipAudio16k(240);
+        gemHeard = (await tope(geminiAudioRisk(au, a0, A, extra, m => { say(m); if (own) busyMsg(m); }), 240000, 'la IA no ha contestado en 4 minutos')).filter(m => m.e > a && m.s < b);
+      } catch (e) { console.warn('Escucha de Gemini', e); why.push(flagWhy(e)); }
     }
-    let cands = [];
+    if (need && !heardOnline && !gemHeard && !(words.length && getGemKey()) && (own || Date.now() - voiceDown > 120000)) {   // (con parte ya transcrita y Gemini, el resto lo escucha Gemini más abajo)
+      say('Escuchando lo que se dice con la IA de tu ordenador…'); if (own) busyMsg('Escuchando lo que se dice con la IA de tu ordenador…');
+      await listen({ eleven: false });
+    }
     if (words.length) {
       const hit = new Map();
       words.forEach((w, i) => { const r = localRisk(w.text, A, extra); if (r) hit.set(i, r); });
@@ -304,7 +326,7 @@ async function ezCensor(quiet, onMsg) {
         // la IA lee la transcripción entera
         try {
           say('Leyendo lo que se dice…'); if (own) busyMsg('Leyendo lo que se dice…');
-          for (const [k, v] of await riskyWords(words, A, extra, m => { say(m); if (own) busyMsg(m); })) hit.set(k, better(hit.get(k), v));
+          for (const [k, v] of await tope(riskyWords(words, A, extra, m => { say(m); if (own) busyMsg(m); }), 240000, 'la IA no ha contestado en 4 minutos')) hit.set(k, better(hit.get(k), v));
         } catch (e) { console.warn('Revisión TikTok', e); }
       }
       // y además Gemini escucha el audio: pilla lo que la transcripción entendió mal
@@ -313,7 +335,7 @@ async function ezCensor(quiet, onMsg) {
         try {
           say('Escuchando el audio…'); if (own) busyMsg('La IA está escuchando el clip…');
           const { a: au, a0 } = await clipAudio16k(240);
-          for (const g of await geminiAudioRisk(au, a0, A, extra, m => { say(m); if (own) busyMsg(m); })) {
+          for (const g of await tope(geminiAudioRisk(au, a0, A, extra, m => { say(m); if (own) busyMsg(m); }), 240000, 'la IA no ha contestado en 4 minutos')) {
             const gw = normWord(g.w), mid = (g.s + g.e) / 2;
             let bi = -1, bd = 1.6;
             words.forEach((w, i) => { const nw = normWord(w.text), d = Math.abs((w.start + w.end) / 2 - mid); if (d < bd && nw && gw && (nw === gw || nw.startsWith(gw.slice(0, 4)) || gw.startsWith(nw.slice(0, 4)))) { bd = d; bi = i; } });
@@ -325,21 +347,20 @@ async function ezCensor(quiet, onMsg) {
       cands = [...hit.entries()].sort((x, y) => x[0] - y[0]).map(([i, r]) => ({ s: Math.max(0, words[i].start - pd), e: words[i].end + pd, w: words[i].text.trim().replace(/[.,!?¡¿;:…"«»]/g, ''), cat: r.cat, lvl: r.lvl,
         ...(approx ? {} : { ws: words[i].start, we: words[i].end }) }));   // con el momento exacto de la palabra se puede silenciar solo su centro
       cands = [...cands, ...heard.filter(g => !cands.some(x => x.s <= g.e && x.e >= g.s))];
-    } else if (getGemKey()) {
-      // sin Whisper: que Gemini escuche el audio y diga dónde están
-      say('Escuchando el audio…'); if (own) busyMsg('La IA está escuchando el clip…');
-      const { a: au, a0 } = await clipAudio16k(240);
-      cands = (await geminiAudioRisk(au, a0, A, extra, m => { say(m); if (own) busyMsg(m); })).filter(m => m.e > a && m.s < b);
+    } else if (gemHeard) {
+      cands = gemHeard;   // sin las palabras una a una: lo que ha oído Gemini, con sus tiempos
     } else {
-      if (!quiet) toast('No he podido escuchar el clip: hace falta internet la primera vez o la clave de Gemini');
+      // no se ha podido escuchar de ninguna forma: se dice por qué y qué hacer (y el botón queda listo para volver a probar)
+      flagsErr = 'No he podido escuchar el clip: ' + ([...new Set(why.filter(Boolean).map(x => String(x).replace(/[.\s]+$/, '')))].join(' · ') || 'hace falta internet') + '. ' + (navigator.onLine === false ? 'No hay conexión a internet: conéctate y vuelve a pulsar el botón.' : 'Puedes volver a pulsar el botón para probar otra vez.');
+      if (!quiet) toast('No he podido escuchar el clip');
       flagsBusy(null); return -1;
     }
     if (cands.length) { try { const { a: au, a0 } = await clipAudio16k(600); cands = tightWords(widenMutes(cands, au, a0), au, a0); } catch (e) { cands = widenMutes(cands); } }
     // a la lista (sin repetir las que ya estaban): no se silencia ninguna sola, las eliges tú (al buscar otra vez se respeta lo que ya habías elegido)
     const flags = clipMeta.flags = clipMeta.flags || [];
-    const added = [];
+    const added = [], old = flags.slice();   // «ya estaba» se mira solo contra lo de búsquedas anteriores: dos palabras malas seguidas («puta mierda») son dos, no una
     for (const c of cands.sort((x, y) => x.s - y.s)) {
-      if (flags.some(f => f.s <= c.e - 0.05 && f.e >= c.s + 0.05)) continue;
+      if (old.some(f => f.s <= c.e - 0.05 && f.e >= c.s + 0.05)) continue;
       const f = { id: newId(), s: c.s, e: c.e, w: c.w || '…', cat: c.cat || 'otro', lvl: c.lvl || 'media', on: flagKeep.some(k => k.s <= c.e - 0.05 && k.e >= c.s + 0.05) };
       if (c.ws != null) { f.ws = c.ws; f.we = c.we; }
       if (f.on && mutes.some(m => !m.fid && m.s <= f.s + 0.05 && m.e >= f.e - 0.05)) f.on = false;   // ya estaba silenciada a mano
@@ -355,7 +376,7 @@ async function ezCensor(quiet, onMsg) {
     flagsBusy(null);
     return on.length;
   } catch (e) {
-    console.warn('Censura', e); flagsBusy(null);
+    console.warn('Censura', e); flagsErr = 'No se pudo revisar el clip: ' + flagWhy(e) + '. Vuelve a pulsar el botón.'; flagsBusy(null);
     if (!quiet) toast('No se pudo revisar: ' + (e.message === 'QUOTA' ? 'límite de la IA' : e.message));
     return -1;
   } finally { if (own) busy(false); }
@@ -370,8 +391,10 @@ async function rescanFlags() {
   await ezCensor(false);
 }
 const CAT_ICON = { palabrota: '🤬', insulto: '😠', muerte: '💀', violencia: '🔪', suicidio: '⚠️', abuso: '⛔', sexual: '🔞', drogas: '💊', odio: '🚫', apuestas: '🎰', delicada: '⚠️', copiado: '🧬', otro: '⚠️' };
-let flagsMsg = null;
+let flagsMsg = null, flagsErr = null;   // lo que está haciendo ahora mismo · el motivo si la última búsqueda no pudo
 function flagsBusy(m) { flagsMsg = m; renderFlags(); }
+// el fallo de la IA, dicho en claro
+const flagWhy = e => { const m = String(e && e.message || e); return m === 'QUOTA' ? 'la IA ha llegado a su límite de uso (espera un rato)' : m === 'NET' ? 'no hay conexión con la IA (¿sin internet?)' : m === 'BADKEY' || m === 'NOKEY' ? 'la clave de la IA no vale' : m; };
 function renderFlags() {
   if (typeof renderSide === 'function') renderSide();
   const boxes2 = [$('ezFlags'), $('revFlags'), $('seFlags')].filter(Boolean); if (!boxes2.length) return;
@@ -384,6 +407,7 @@ function renderFlags() {
     h.querySelector('.hint').textContent = flags.length ? `${flags.length} encontradas · ${on} silenciadas` : '';
     box.append(h);
     if (flagsMsg) { const p = document.createElement('p'); p.className = 'hint fl-busy'; p.textContent = '⏳ ' + flagsMsg; box.append(p); }
+    else if (flagsErr) { const p = document.createElement('p'); p.className = 'hint fl-err'; p.textContent = '⚠️ ' + flagsErr; box.append(p); }
     else if (!clipMeta.flagsDone) {
       const p = document.createElement('p'); p.className = 'hint'; p.textContent = 'Pulsa el botón: busco las palabras que pueden penalizar y tú eliges cuáles silenciar.'; box.append(p);
     } else if (!flags.length) { const p = document.createElement('p'); p.className = 'hint'; p.textContent = '✓ No hay nada delicado para TikTok.'; box.append(p); }

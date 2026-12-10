@@ -134,6 +134,121 @@ const exportBlob = p => p.evaluate(async () => {
       check('encuentra la palabra y la silencia solo por el centro', m.length === 1 && m[0][0] > 2.0 && m[0][1] < 2.4 && m[0][1] - m[0][0] < 0.3, m);
       await p.context().close();
     }
+    // palabras malas: cómo se escucha el clip (por internet si hay clave; el modelo de voz del PC solo de respaldo, una sola descarga, sin colgarse)
+    {
+      // una IA de voz de mentira que se porta como la de verdad: pide los archivos del modelo, los guarda en el almacén del navegador y avisa del progreso (también al leerlos ya guardados)
+      const TJS_FALSO = `
+        export const env = {};
+        export async function pipeline(task, model, o) {
+          if (globalThis.__colgar) return new Promise(() => {});
+          const suf = o.dtype === 'q8' ? '_quantized' : '', cb = o.progress_callback || (() => {});
+          const c = await caches.open('transformers-cache');
+          for (const f of ['config.json', 'onnx/encoder_model' + suf + '.onnx', 'onnx/decoder_model_merged' + suf + '.onnx']) {
+            const u = 'https://huggingface.co/' + model + '/resolve/main/' + f;
+            let r = await c.match(u);
+            if (!r) { r = await fetch(u); if (!r.ok) throw new Error('Could not locate file: "' + u + '".'); await c.put(u, r.clone()); }
+            const b = new Uint8Array(await r.arrayBuffer());
+            for (const k of [0.3, 0.6, 1]) { cb({ status: 'progress', name: model, file: f, loaded: Math.round(b.length * k), total: b.length }); await new Promise(z => setTimeout(z, 60)); }
+          }
+          const fn = async (audio, q) => audio.length < 16000 * 5 ? { text: '', chunks: [] } : ({ text: ' hola mierda', chunks: [{ text: ' hola', timestamp: [1, 1.3] }, { text: ' mierda', timestamp: [2, 2.4] }] });   // (solo «oye» el clip entero, no los trozos de repaso)
+          fn.dispose = async () => {}; return fn;
+        }`;
+      const abrir = async (p) => {
+        await p.evaluate(() => { $('home').hidden = true; ezPref('antiRot', '0'); });
+        await p.setInputFiles('#file', tone()); await p.waitForTimeout(2500);
+        await p.evaluate(async () => { setAutoOff(true); await stQuickOpen(true); $('seAdv').open = true; window.__msgs = []; const f0 = flagsBusy; flagsBusy = m => { if (m) window.__msgs.push(m); return f0(m); }; renderFlags(); });
+      };
+      const buscar = async (p, ms = 30000) => { await p.click('#seFlags .fl-scan'); await p.waitForFunction(() => !flagsMsg && (clipMeta.flagsDone || flagsErr), null, { timeout: ms }); };
+      const estado = p => p.evaluate(() => ({ msgs: window.__msgs.slice(), err: flagsErr, flags: (clipMeta.flags || []).map(f => ({ w: f.w, s: f.s, e: f.e, on: f.on, ws: f.ws })), filas: document.querySelectorAll('#seFlags .fl-row').length, tapado: !$('ezBusy').hidden, boton: !document.querySelector('#seFlags .fl-scan').disabled, mem: whMem() }));
+      // pulsar el altavoz de la palabra la silencia; volver a pulsarlo la deja oír
+      const silenciar = async p => { await p.click('#seFlags .fl-row .fl-tg'); const on = await p.evaluate(() => mutes.map(x => [x.s, x.e])); await p.click('#seFlags .fl-row .fl-tg'); const off = await p.evaluate(() => mutes.length); return { on, off }; };
+      const red = async (ctx, o = {}) => {   // internet de mentira: cuenta lo que se pide
+        const n = { tjs: 0, hf: 0, onnx: 0, grande: 0, gem: 0, el: 0 }, cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' };
+        await ctx.route(/cdn\.jsdelivr\.net\/npm\/@huggingface/, r => { n.tjs++; return o.sinRed ? r.abort() : r.fulfill({ status: 200, headers: cors, contentType: 'text/javascript', body: TJS_FALSO }); });
+        await ctx.route(/huggingface\.co/, r => { n.hf++; const u = r.request().url(); if (/\.onnx/.test(u)) n.onnx++; if (/large/.test(u)) n.grande++; return o.sinRed ? r.abort() : r.fulfill({ status: 200, headers: cors, contentType: /json$/.test(u) ? 'application/json' : 'application/octet-stream', body: /json$/.test(u) ? '{}' : Buffer.alloc(200000, 1) }); });
+        await ctx.route(/generativelanguage\.googleapis\.com/, r => { if (r.request().method() === 'OPTIONS') return r.fulfill({ status: 204, headers: cors }); n.gem++;
+          return r.fulfill({ status: 200, headers: cors, contentType: 'application/json', body: JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify({ words: [{ w: 'mierda', s: 2.0, e: 2.4, cat: 'palabrota', lvl: 'alta' }], risky: [] }) }] } }] }) }); });
+        await ctx.route(/api\.elevenlabs\.io/, r => { if (r.request().method() === 'OPTIONS') return r.fulfill({ status: 204, headers: cors }); n.el++;
+          return o.elMal ? r.fulfill({ status: 401, headers: cors, contentType: 'application/json', body: JSON.stringify({ detail: { status: 'quota_exceeded', message: 'quota exceeded' } }) })
+            : r.fulfill({ status: 200, headers: cors, contentType: 'application/json', body: JSON.stringify({ words: [{ text: 'hola', start: 1, end: 1.3, type: 'word' }, { text: ' ', start: 1.3, end: 2, type: 'spacing' }, { text: 'mierda', start: 2.0, end: 2.4, type: 'word' }, ...(o.dos ? [{ text: 'puta', start: 2.4, end: 2.8, type: 'word' }] : [])] }) }); });
+        return n;
+      };
+      // 1) sin claves: la primera vez descarga el modelo de voz (uno pequeño), encuentra la palabra y deja silenciarla
+      {
+        const p = await openWithClip(b), n = await red(p.context());
+        await abrir(p); await buscar(p);
+        const e1 = await estado(p), s1 = await silenciar(p);
+        check('sin claves: la primera vez descarga un modelo de voz pequeño (nunca el grande) y lo dice', n.onnx >= 2 && n.grande === 0 && e1.msgs.some(m => /Descargando el modelo de voz \(solo esta vez\)/.test(m)) && e1.msgs.some(m => /guardado en tu PC \(ya no se vuelve a descargar\)/.test(m)), { n, msgs: e1.msgs.slice(0, 8) });
+        check('sin claves: encuentra la palabra, sale en la lista y se puede silenciar y volver a dejar', e1.flags.length === 1 && e1.flags[0].w === 'mierda' && e1.filas === 1 && !e1.tapado && s1.on.length === 1 && s1.on[0][0] >= 1.9 && s1.on[0][1] <= 2.6 && s1.off === 0, { flags: e1.flags, s1 });
+        check('el modelo que ha funcionado queda apuntado para la próxima vez', Object.keys(e1.mem.ok).length === 1 && !Object.keys(e1.mem.no).length, e1.mem);
+        // 2) se cierra y se vuelve a abrir Cortex: el modelo ya no se descarga
+        const antes = { ...n };
+        await p.reload(); await p.waitForTimeout(1200); await abrir(p); await buscar(p);
+        const e2 = await estado(p);
+        check('la segunda vez (tras cerrar y abrir) no se descarga el modelo: sale del PC y el mensaje lo dice', n.hf === antes.hf && n.onnx === antes.onnx && n.tjs === antes.tjs + 1 && !e2.msgs.some(m => /Descargando/.test(m)) && e2.msgs.some(m => /guardado en tu PC \(no se descarga nada\)/.test(m)) && e2.flags.length === 1, { antes, n, msgs: e2.msgs.slice(0, 8) });
+        // y en la misma sesión, pulsar otra vez no vuelve ni a leerlo
+        await p.evaluate(() => { window.__msgs = []; allWords = []; clipMeta.subR = null; });
+        await p.click('#seFlags .fl-scan'); await p.waitForFunction(() => window.__msgs.length && !flagsMsg && clipMeta.flagsDone, null, { timeout: 30000 });
+        const e3 = await estado(p);
+        check('pulsar otra vez en la misma sesión no vuelve a cargar el modelo', n.hf === antes.hf && n.tjs === antes.tjs + 1 && e3.msgs.some(m => /Transcribiendo/.test(m)) && !e3.msgs.some(m => /Descargando|Cargando el modelo/.test(m)) && e3.flags.length === 1, e3.msgs.slice(0, 6));
+        check('sin errores buscando palabras con la IA del ordenador', !p.errs.length, p.errs[0]);
+        await p.context().close();
+      }
+      // 3) con clave de Gemini: se escucha por internet y no se descarga ningún modelo
+      {
+        const p = await openWithClip(b, { init: () => { try { localStorage.setItem('cortex-gemini', 'CLAVE-DE-PRUEBA'); } catch {} } }), n = await red(p.context());
+        await abrir(p); await buscar(p);
+        const e = await estado(p), s = await silenciar(p);
+        check('con clave de Gemini no se descarga ningún modelo: lo escucha la IA por internet', n.tjs === 0 && n.hf === 0 && n.gem >= 1 && !e.msgs.some(m => /modelo de voz/.test(m)), { n, msgs: e.msgs });
+        check('con Gemini: encuentra la palabra y deja silenciarla', e.flags.length === 1 && e.flags[0].w === 'mierda' && e.filas === 1 && s.on.length === 1 && s.on[0][0] < 2.4 && s.on[0][1] > 2.0 && s.off === 0, { flags: e.flags, s });
+        await p.context().close();
+      }
+      // 4) con clave de ElevenLabs: lo mismo, con el momento exacto de cada palabra
+      {
+        const p = await openWithClip(b, { init: () => { try { localStorage.setItem('cortex-eleven', 'CLAVE-DE-PRUEBA'); } catch {} } }), n = await red(p.context());
+        await abrir(p); await buscar(p);
+        const e = await estado(p), s = await silenciar(p);
+        check('con clave de ElevenLabs no se descarga ningún modelo', n.tjs === 0 && n.hf === 0 && n.el === 1, n);
+        check('con ElevenLabs: encuentra la palabra con su momento exacto y la silencia por el centro', e.flags.length === 1 && e.flags[0].w === 'mierda' && e.flags[0].ws != null && s.on.length === 1 && s.on[0][0] > 1.95 && s.on[0][1] < 2.45 && s.on[0][1] - s.on[0][0] < 0.35 && s.off === 0, { flags: e.flags, s });
+        await p.context().close();
+      }
+      // 5) ElevenLabs sin saldo y con clave de Gemini: pasa a Gemini, sin modelo
+      {
+        const p = await openWithClip(b, { init: () => { try { localStorage.setItem('cortex-eleven', 'CLAVE-DE-PRUEBA'); localStorage.setItem('cortex-gemini', 'CLAVE-DE-PRUEBA'); } catch {} } }), n = await red(p.context(), { elMal: true });
+        await abrir(p); await buscar(p);
+        const e = await estado(p);
+        check('si ElevenLabs no tiene saldo se pasa a Gemini (tampoco descarga modelo) y no se insiste con ElevenLabs', n.tjs === 0 && n.hf === 0 && n.el === 1 && n.gem >= 1 && e.flags.length === 1 && await p.evaluate(() => !elReady()), { n, e });
+        await p.context().close();
+      }
+      // dos palabras malas seguidas son dos (antes la segunda se perdía por «ya estaba»)
+      {
+        const p = await openWithClip(b, { init: () => { try { localStorage.setItem('cortex-eleven', 'CLAVE-DE-PRUEBA'); } catch {} } }); await red(p.context(), { dos: true });
+        await abrir(p); await buscar(p);
+        const e = await estado(p); await p.locator('#seFlags .fl-tools button', { hasText: 'Silenciar todas' }).click();
+        const m = await p.evaluate(() => mutes.map(x => [x.s, x.e]));
+        check('dos palabras malas seguidas salen las dos y «Silenciar todas» silencia las dos', e.flags.length === 2 && e.filas === 2 && e.flags[1].w === 'puta' && m.length === 2 && m[1][0] > 2.4 && m[1][1] < 2.85, { flags: e.flags, m });
+        await p.context().close();
+      }
+      // 6) sin claves y sin internet: mensaje claro enseguida, nada se queda cargando
+      {
+        const p = await openWithClip(b), n = await red(p.context(), { sinRed: true });
+        await abrir(p); const t0 = Date.now(); await buscar(p, 20000);
+        const e = await estado(p);
+        check('sin internet: sale el motivo y qué hacer, y no se queda cargando', Date.now() - t0 < 15000 && n.tjs === 1 && /No he podido escuchar el clip/.test(e.err || '') && /internet/.test(e.err) && !/\.\./.test(e.err) && !e.tapado && e.boton && /No he podido escuchar/.test(await p.evaluate(() => document.querySelector('#seFlags .fl-err').textContent)) && !Object.keys(e.mem.no).length, { ms: Date.now() - t0, e });
+        await p.context().close();
+      }
+      // 7) el modelo de voz se queda colgado al arrancar: se corta, se dice y no se repite sin fin
+      {
+        const p = await openWithClip(b), n = await red(p.context());
+        await abrir(p); await p.evaluate(() => { window.__colgar = true; WH_LIM.prep = 1500; });
+        // (el modelo consta como ya guardado: así lo que se vigila es que arranque, no la descarga)
+        await p.evaluate(async () => { const c = await caches.open('transformers-cache'); for (const m of ['onnx-community/whisper-base_timestamped', 'Xenova/whisper-base', 'onnx-community/whisper-small_timestamped']) for (const f of ['encoder_model_quantized.onnx', 'encoder_model.onnx']) await c.put('https://huggingface.co/' + m + '/resolve/main/onnx/' + f, new Response('x')); });
+        const t0 = Date.now(); await buscar(p, 30000);
+        const e = await estado(p);
+        check('si el modelo de voz se cuelga al arrancar: se corta solo, lo dice y queda apuntado para no repetirlo', Date.now() - t0 < 20000 && /no arranca/.test(e.err || '') && !e.tapado && e.boton && Object.keys(e.mem.no).length === 2, { ms: Date.now() - t0, e });
+        await p.context().close();
+      }
+    }
     // plantilla guardada con todo colocado
     {
       const p = await openWithClip(b);

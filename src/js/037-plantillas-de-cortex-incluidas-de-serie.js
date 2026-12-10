@@ -258,7 +258,7 @@ function resetEditor() {
   thumbs = []; thumbsFor = null; camDetectedFor = null; restoredClipName = null; logoAuto.dy = 0; logoAuto.manual = false; lastSubBox = null;
   $('dropTitle').textContent = DROP0.t; $('dropInfo').textContent = DROP0.i; $('s1').classList.remove('done');
   ['transcribe', 'play', 'seek', 'export'].forEach(id => $(id).disabled = true);
-  syncTrackUI(); fillTextPanel(); tlSig = ''; flagsMsg = null; if (typeof renderFlags === 'function') renderFlags();
+  syncTrackUI(); fillTextPanel(); tlSig = ''; flagsMsg = null; flagsErr = null; if (typeof renderFlags === 'function') renderFlags();
 }
 function setCrumb() { $('crumb').textContent = ''; $('crumb').hidden = true; }
 async function newClip() {

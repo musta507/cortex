@@ -869,6 +869,7 @@ body.st-open .app.easy .ez-flags{visibility:hidden}
 .fl-mode{width:100%;font-size:12px;padding:5px 8px}
 .se-flags{max-height:340px}
 .fl-busy{color:var(--accent)}
+.fl-err{color:#ff8a7a}
 @media (max-width:1150px){.app.easy .ez-flags,.app.easy .ez-side{display:none!important}.st-panel{right:8px;width:290px}}
 
 /* clipeo en directo */
