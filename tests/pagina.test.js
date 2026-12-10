@@ -248,6 +248,89 @@ const exportBlob = p => p.evaluate(async () => {
         check('si el modelo de voz se cuelga al arrancar: se corta solo, lo dice y queda apuntado para no repetirlo', Date.now() - t0 < 20000 && /no arranca/.test(e.err || '') && !e.tapado && e.boton && Object.keys(e.mem.no).length === 2, { ms: Date.now() - t0, e });
         await p.context().close();
       }
+      // 8) generar subtítulos sigue el mismo orden: ElevenLabs → Gemini → modelo pequeño del PC (nunca el grande, ni con tarjeta gráfica)
+      {
+        const frases = async (ctx, n) => ctx.route(/generativelanguage\.googleapis\.com/, r => { const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' }; if (r.request().method() === 'OPTIONS') return r.fulfill({ status: 204, headers: cors }); n.frases = (n.frases || 0) + 1;
+          return r.fulfill({ status: 200, headers: cors, contentType: 'application/json', body: JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify({ frases: [{ s: 1.0, e: 2.4, t: 'hola qué tal' }, { s: 3.0, e: 4.5, t: 'esto es Gemini' }] }) }] } }] }) }); });
+        const subs = p => p.evaluate(async () => { const ok = await doTranscribe(); return { ok, n: captions.length, txt: captions.map(c => c.words.map(w => w.text.trim()).join(' ')).join(' | '), stt: clipMeta.stt || '', err: trErr }; });
+        const GPU = () => { try { Object.defineProperty(navigator, 'gpu', { value: { requestAdapter: async () => ({}) }, configurable: true }); } catch {} };
+        // a) con clave de ElevenLabs: solo ElevenLabs
+        { const p = await openWithClip(b, { init: GPU }), n = await red(p.context()); await frases(p.context(), n);
+          await p.evaluate(() => { localStorage.setItem('cortex-eleven', 'sk_prueba'); localStorage.setItem('cortex-gemini', 'AIza_prueba'); });
+          const r = await subs(p);
+          check('subtítulos con clave de ElevenLabs: los hace ElevenLabs y no se carga ningún modelo en el PC', r.ok && r.n > 0 && /hola/.test(r.txt) && r.stt === 'elevenlabs' && n.el === 1 && !n.frases && n.hf === 0, { r, n });
+          await p.context().close(); }
+        // b) sin ElevenLabs (o si falla) y con Gemini: los hace Gemini, sin modelo en el PC
+        { const p = await openWithClip(b, { init: GPU }), n = await red(p.context(), { elMal: true }); await frases(p.context(), n);
+          await p.evaluate(() => { localStorage.setItem('cortex-gemini', 'AIza_prueba'); });
+          const r = await subs(p);
+          await p.evaluate(() => { localStorage.setItem('cortex-eleven', 'sk_prueba'); elOff = 0; captions = []; allWords = []; });
+          const r2 = await subs(p);
+          check('subtítulos sin ElevenLabs y con Gemini: los hace Gemini y no se carga ningún modelo en el PC', r.ok && /esto es Gemini/.test(r.txt) && r.stt === 'gemini' && n.frases >= 1 && n.hf === 0, { r, n });
+          check('si ElevenLabs falla, los subtítulos pasan a Gemini (tampoco carga modelo)', r2.ok && /esto es Gemini/.test(r2.txt) && r2.stt === 'gemini' && n.el >= 1 && n.hf === 0, { r2, n });
+          await p.context().close(); }
+        // c) sin ninguna clave y con tarjeta gráfica: el modelo pequeño, nunca el enorme
+        { const p = await openWithClip(b, { init: GPU }), n = await red(p.context());
+          const r = await subs(p); const gpu = await p.evaluate(() => hasWebGPU());
+          check('subtítulos sin claves (con tarjeta gráfica): modelo pequeño del PC, nunca el enorme', gpu && r.ok && r.n > 0 && /hola/.test(r.txt) && n.onnx >= 1 && n.grande === 0 && n.gem === 0, { r, n, gpu });
+          check('la lista de modelos para subtítulos no lleva el grande', await p.evaluate(() => WH_SUBS.length >= 2 && !WH_SUBS.some(m => /large/.test(m.id)) && /small/.test(WH_SUBS[0].id)));
+          await p.context().close(); }
+      }
+    }
+    // subtítulos: ya sin «Pronto»; plantillas, «la mía» y la letra (se ve en el vídeo y sale en la exportación)
+    {
+      const p = await openWithClip(b);
+      await p.click('#rail [data-tab="subs"]'); await p.waitForTimeout(400);
+      const tab = await p.evaluate(() => ({ abierta: !document.querySelector('.tabp[data-tab="subs"]').hidden, arriba: document.querySelector('.tabp[data-tab="subs"]').firstElementChild.id, cartas: document.querySelectorAll('#stpTab .stp-c').length, letras: document.querySelectorAll('#stpTab .stp-f').length,
+        pronto: /pronto|próximamente/i.test(document.querySelector('#rail [data-tab="subs"]').textContent + $('seSubsOn').closest('label').textContent) || !!document.querySelector('[data-tab="subs"].pronto, [data-tab="subs"] .hpro, .se-subt.pronto'), aviso: /llegan pronto/.test(document.body.innerText), pref: ezPref('stAutoS') }));
+      check('la pestaña Subtítulos se abre (sin «Pronto», y sin apagar los subtítulos a la fuerza) con las plantillas y la letra arriba del todo', tab.abierta && tab.arriba === 'stpTab' && tab.cartas >= 10 && tab.letras >= 10 && !tab.pronto && !tab.aviso && tab.pref !== '0', tab);
+      await p.evaluate(async () => { setAutoOff(true); await stQuickOpen(true); }); await p.waitForTimeout(800);
+      const sw = await p.evaluate(async () => { const w = ms => new Promise(r => setTimeout(r, ms));
+        allWords = [{ text: ' hola', start: 0, end: 2 }, { text: ' qué', start: 2, end: 3 }, { text: ' tal', start: 3, end: 4 }, { text: ' mundo', start: 4, end: 5.5 }]; buildCaptions(); trk.caps.hide = false; clipMeta.noSubs = false;
+        const c = $('seSubsOn'), dis = c.disabled; await w(900);
+        c.click(); await w(300); const off = [ezPref('stAutoS'), trk.caps.hide]; c.click(); await w(500); const on = [ezPref('stAutoS'), trk.caps.hide, captions.length];
+        ezPref('stAutoS', '1'); return { dis, off, on }; });
+      check('el interruptor de subtítulos se puede apagar y encender', !sw.dis && sw.off[0] === '0' && sw.off[1] === true && sw.on[0] === '1' && sw.on[1] === false && sw.on[2] > 0, sw);
+      await p.evaluate(async () => { await document.fonts.load('900 40px "TikTok Sans"'); await document.fonts.load('900 40px "Montserrat"'); window.__px = () => { draw(1, true); const d = ctx.getImageData(0, Math.round(H * .25), W, Math.round(H * .55)).data; let h = 0; for (let i = 0; i < d.length; i += 28) h = (h * 31 + d[i] + d[i + 1] * 3 + d[i + 2] * 7) | 0; return h; }; });
+      const h0 = await p.evaluate(() => (subTplPick('Blanco con sombra'), window.__px()));
+      await p.click('#stpBox .stp-c[data-n="Hormozi"]'); await p.waitForTimeout(300);
+      const ap = await p.evaluate(() => { const s = S0(), c = document.querySelector('#stpBox .stp-c[data-n="Hormozi"]'); return { upper: s.upper, hl: s.hl, hlColor: s.hlColor, stroke: s.strokeOn, wpc: $('wpc').value, caps: captions.length, on: c.classList.contains('on'), unica: document.querySelectorAll('#stpBox .stp-c.on').length, meta: clipMeta.subTpl, h: window.__px() }; });
+      check('al pulsar una plantilla de subtítulos se pone en el clip al momento y queda marcada', ap.upper && ap.hl && ap.hlColor === '#ffe600' && ap.stroke && ap.wpc === '2' && ap.caps === 2 && ap.on && ap.unica === 1 && ap.meta === 'Hormozi' && ap.h !== h0, { ap, h0 });
+      const todas = await p.evaluate(() => { const mal = [], hs = new Set(); for (const n of Object.keys(SUB_BUILTIN)) { subTplPick(n); if (subTplCur() !== n) mal.push(n); hs.add(window.__px()); } return { n: Object.keys(SUB_BUILTIN).length, mal, distintas: hs.size }; });
+      check('las plantillas de serie (10 o más) se aplican enteras y cada una se ve distinta en el vídeo', todas.n >= 10 && !todas.mal.length && todas.distintas === todas.n, todas);
+      // la letra: fuente, tamaño, color y color de la palabra que suena
+      const h1 = await p.evaluate(() => (subTplPick('Blanco con sombra'), window.__px()));
+      await p.click('#stpBox .stp-f[data-v="TikTok Sans|900"]'); await p.waitForTimeout(200);
+      const f1 = await p.evaluate(() => ({ font: S0().subFont, on: document.querySelector('#stpBox .stp-f[data-v="TikTok Sans|900"]').classList.contains('on'), tab: document.querySelector('#stpTab .stp-f[data-v="TikTok Sans|900"]').classList.contains('on'), h: window.__px(), cur: subTplCur() }));
+      check('cambiar la letra se ve al instante en el vídeo (y en lo que se exporta)', f1.font === 'TikTok Sans' && f1.on && f1.tab && f1.h !== h1 && f1.cur === '', { f1, h1 });
+      const l2 = await p.evaluate(async () => { const r = document.querySelector('#stpBox .stp-size'); r.value = 120; r.dispatchEvent(new Event('input', { bubbles: true })); const hs = window.__px();
+        document.querySelector('#stpBox .stp-sw[data-k="subColor"] button[data-c="#ffe600"]').click(); const hc = window.__px();
+        document.querySelector('#stpBox .stp-sw[data-k="hlColor"] button[data-c="#4ade80"]').click(); const hh = window.__px();
+        await new Promise(z => setTimeout(z, 900)); const s = S0(), pj = JSON.stringify(getProject());
+        return { size: s.subSize, color: s.subColor, hl: s.hl, hlColor: s.hlColor, hs, hc, hh, guardado: /"subFont":"TikTok Sans\|900"/.test(pj) && /"subSize":"120"/.test(pj) && /"subColor":"#ffe600"/.test(pj) && /"hlColor":"#4ade80"/.test(pj), mine: clipMeta.subMine === true }; });
+      check('tamaño, color y color de la palabra que suena: se ven en el vídeo y se guardan con el clip', l2.size === 120 && l2.color === '#ffe600' && l2.hl && l2.hlColor === '#4ade80' && new Set([f1.h, l2.hs, l2.hc, l2.hh]).size === 4 && l2.guardado && l2.mine, l2);
+      const ex = await exportBlob(p);
+      check('el clip con esos subtítulos se exporta', !ex.err && ex.size > 20000, ex.err || ex.size);
+      // guardar como mi plantilla, dejarla por defecto y borrarla
+      await p.click('#stpBox .stp-new'); await p.fill('#stpBox .stp-save input', 'La mía'); await p.click('#stpBox .stp-save .primary'); await p.waitForTimeout(500);
+      const sv = await p.evaluate(async () => { const g = await kv.get('subtpls'), c = document.querySelector('#stpBox .stp-c[data-n="La mía"]'); return { mem: !!subTpls['La mía'], kv: !!(g && g.tpls['La mía'] && g.tpls['La mía'].subFont === 'TikTok Sans|900' && g.tpls['La mía'].subSize === '120'), carta: !!c, borrar: !!(c && c.querySelector('.stp-del')), on: !!(c && c.classList.contains('on')), serie: !!document.querySelector('#stpBox .stp-c[data-n="Hormozi"] .stp-del'), tab: !!document.querySelector('#stpTab .stp-c[data-n="La mía"]') }; });
+      check('«Guardar la mía» guarda el estilo actual con su nombre y sale junto a las de serie (solo las tuyas se pueden borrar)', sv.mem && sv.kv && sv.carta && sv.borrar && sv.on && !sv.serie && sv.tab, sv);
+      const rep = await p.evaluate(async () => { document.querySelector('#stpBox .stp-new').click(); const i = document.querySelector('#stpBox .stp-save input'); i.value = 'Hormozi'; document.querySelector('#stpBox .stp-save .primary').click(); await new Promise(z => setTimeout(z, 300)); return document.querySelector('#stpBox .stp-msg').textContent; });
+      check('no deja guardar la tuya con el nombre de una de serie', /Ya hay una de serie/.test(rep), rep);
+      await p.evaluate(() => document.querySelector('#stpBox .stp-c[data-n="La mía"] .stp-fix').click()); await p.waitForTimeout(400);
+      const df = await p.evaluate(async () => { const w = ms => new Promise(r => setTimeout(r, ms)); const fijo = subDef, estrella = document.querySelector('#stpBox .stp-c[data-n="La mía"]').classList.contains('fix');
+        subTplPick('Caja negra'); await ezApplyFormat('horizontal'); await w(300); const conserva = subTplCur();   // cambio de formato en el mismo clip: se quedan los subtítulos que le pusiste
+        clipMeta = {}; subTplSet(subTplFull(SUB_BUILTIN['Pequeño y limpio'])); await ezApplyFormat('horizontal'); await w(300); const nuevo = subTplCur();   // clip nuevo: tu plantilla por defecto
+        return { fijo, estrella, conserva, nuevo, font: S0().subFont, size: S0().subSize }; });
+      check('una plantilla se puede dejar por defecto: los clips nuevos salen con ella, y cambiar de formato no te quita la que elegiste', df.fijo === 'La mía' && df.estrella && df.conserva === 'Caja negra' && df.nuevo === 'La mía' && df.font === 'TikTok Sans' && df.size === 120, df);
+      await p.reload(); await p.waitForTimeout(1500);
+      const rl = await p.evaluate(() => ({ mem: !!subTpls['La mía'], def: subDef, carta: !!document.querySelector('#stpBox .stp-c[data-n="La mía"].fix') }));
+      check('tus plantillas de subtítulos y la de por defecto siguen ahí al volver a abrir Cortex', rl.mem && rl.def === 'La mía' && rl.carta, rl);
+      await p.evaluate(() => document.querySelector('#stpBox .stp-c[data-n="La mía"] .stp-del').click()); await p.waitForTimeout(200); await p.click('.ok-card .ok-yes'); await p.waitForTimeout(500);
+      const dl = await p.evaluate(async () => { const g = await kv.get('subtpls'); return { mem: !!subTpls['La mía'], def: subDef, kv: !!(g && g.tpls['La mía']), carta: !!document.querySelector('.stp .stp-c[data-n="La mía"]'), serie: document.querySelectorAll('#stpBox .stp-c').length }; });
+      check('borrar la tuya la quita (y deja de ser la de por defecto); las de serie siguen', !dl.mem && dl.def === null && !dl.kv && !dl.carta && dl.serie >= 10, dl);
+      check('sin errores en las plantillas de subtítulos', !p.errs.length, p.errs[0]);
+      await p.context().close();
     }
     // plantilla guardada con todo colocado
     {
@@ -794,8 +877,8 @@ const exportBlob = p => p.evaluate(async () => {
         return { fuera: ['radar', 'viral', 'replicar', 'reacciones'].filter(k => secs.includes(k)), notas: /Notas/.test(nav), pronto: !!document.querySelector('#hnav .hi[data-sec="agente"] .hpro'), ia: $('lvModeTr').classList.contains('pronto') }; });
       check('versión de pruebas: sin Radar, Qué peta, Replicar, Reacciones ni Notas; el clipping con IA, «Pronto»', !beta.fuera.length && !beta.notas && beta.pronto && beta.ia, beta);
       const beta2 = await p.evaluate(() => { const v = id => { const e = $(id); return !!e && getComputedStyle(e).display !== 'none'; };
-        return { wipe: !!$('setWipe'), cc: v('ccBtn') || v('seCC'), ai: v('ezGo') || !!document.querySelector('.se-ai') && getComputedStyle(document.querySelector('.se-ai')).display !== 'none', subs: $('seSubsOn').disabled, mant: getComputedStyle(document.querySelector('.set-mant')).display };  });
-      check('versión de pruebas: sin CapCut ni «Editar con IA», subtítulos «Pronto» y un botón para borrar todo', beta2.wipe && !beta2.cc && !beta2.ai && beta2.subs && beta2.mant === 'none', beta2);
+        return { wipe: !!$('setWipe'), cc: v('ccBtn') || v('seCC'), ai: v('ezGo') || !!document.querySelector('.se-ai') && getComputedStyle(document.querySelector('.se-ai')).display !== 'none', subs: !$('seSubsOn').disabled && !document.querySelector('[data-tab="subs"] .hpro') && !document.querySelector('.se-subt.pronto'), mant: getComputedStyle(document.querySelector('.set-mant')).display };  });
+      check('versión de pruebas: sin CapCut ni «Editar con IA», subtítulos ya sin «Pronto» y un botón para borrar todo', beta2.wipe && !beta2.cc && !beta2.ai && beta2.subs && beta2.mant === 'none', beta2);
       const cx3 = await p.evaluate(async () => { const S0 = liveSessions, w0 = liveWant, f0 = lvFocus, pl = livePoll; const mk = () => ({ getFileHandle: async () => { throw new Error('no'); }, getDirectoryHandle: async () => { throw new Error('no'); } }); const now = Date.now() / 1000;
         liveSessions = { zz: { name: 'zz_x', h: mk(), on: true, segs: [{ t0: now - 600, t1: now }], status: { slug: 'zz', started: now - 600, updated: now, live: true }, moments: [{ id: 'c1', src: 'chat', t0: now - 150, t1: now - 120, x: 2.4 }, { id: 'c2', src: 'chat', t0: now - 60, t1: now - 30, x: 3.4 }] } };
         const co = ezPref('critOff'), xe = ezPref('lvExtra'); $('home').hidden = true; $('livePage').hidden = false; ezPref('critOff', '[]'); ezPref('lvExtra', '1'); liveWant = ['zz']; lvFocus = 'zz'; livePoll = async () => {}; liveRender(); $('lvModeSt').click(); await new Promise(r => setTimeout(r, 600)); stTick();

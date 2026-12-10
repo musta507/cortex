@@ -45,6 +45,9 @@ const UA_APP = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KH
         return { guia: v('lsWeb'), buscador: v('ls'), no: v('lsWebNo'), boton: (document.getElementById('lsWebDir') || {}).textContent, pronto: !!document.querySelector('#hnav .hi[data-sec="directo"] .hpro'),
           prox: /Próximamente/.test(document.querySelector('.hsec[data-sec="directo"]').innerText), grab: document.getElementById('grabPy').textContent.includes('GRABADOR_VERSION') }; });
       check('web: «En directo» funciona (guía, buscador y botón de carpeta; sin «Próximamente»)', d.guia && d.buscador && !d.no && /carpeta/i.test(d.boton) && !d.pronto && !d.prox && d.grab, d);
+      const sb = await p.evaluate(() => { const c = document.getElementById('seSubsOn'), t = document.querySelector('#rail [data-tab="subs"]'); subTplPick('Hormozi');
+        return { dis: c.disabled, pronto: /pronto|próximamente/i.test(c.closest('label').textContent + t.textContent) || !!document.querySelector('[data-tab="subs"] .hpro, .se-subt.pronto'), cartas: document.querySelectorAll('#stpBox .stp-c').length, letras: document.querySelectorAll('#stpBox .stp-f').length, guardar: !!document.querySelector('#stpBox .stp-new'), pref: localStorage.getItem('cortex-stAutoS'), puesta: subTplCur() }; });
+      check('web: los subtítulos ya no son «Pronto» y el panel del clip trae plantillas de subtítulos y la letra', !sb.dis && !sb.pronto && sb.cartas >= 10 && sb.letras >= 10 && sb.guardar && sb.pref !== '0' && sb.puesta === 'Hormozi', sb);
       await p.evaluate(() => setHomeSec('ajustes')); await p.waitForTimeout(300);
       check('web: en Ajustes están los canales y la carpeta del grabador', await p.evaluate(() => !!document.querySelector('#setLiveHost #liveBox') && !!document.getElementById('liveBox').offsetParent));
       const py = await p.evaluate(async () => { const d = await navigator.storage.getDirectory(); try { await d.removeEntry('python-windows.zip'); } catch {}

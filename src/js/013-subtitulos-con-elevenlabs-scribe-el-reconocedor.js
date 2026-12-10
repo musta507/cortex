@@ -47,6 +47,7 @@ setTimeout(() => { const k = $('elKey'); if (!k) return; if (elWeb()) { $('elKey
    opt.eleven === false: sin ElevenLabs.  opt.whisper === false: solo por internet (si no se puede, no carga ningún modelo en el PC).
    Si falla, el motivo queda en trErr. */
 let trErr = '';
+const WH_SUBS = [{ id: 'onnx-community/whisper-small_timestamped', word: true }, { id: 'Xenova/whisper-small', word: false }, { id: 'onnx-community/whisper-base_timestamped', word: true }];   // para los subtítulos: el pequeño, nunca el grande
 const WH_LIGHT = gpu => [...(gpu ? [{ id: 'onnx-community/whisper-small_timestamped', word: true, only: 'webgpu' }] : []), { id: 'onnx-community/whisper-base_timestamped', word: true }, { id: 'Xenova/whisper-base', word: false }];
 async function doTranscribe(onMsg, opt = {}) {
   trErr = '';
@@ -56,10 +57,10 @@ async function doTranscribe(onMsg, opt = {}) {
   btn.disabled = true; barW.hidden = false; bar.style.width = '0%';
   try {
     const ranges = subRanges();
-    // el mejor modelo que aguante el ordenador: el grande (Whisper large-v3 turbo) con tarjeta gráfica; si no, el mediano
+    /* Orden para escuchar (también para los subtítulos): 1) ElevenLabs por internet; 2) Gemini por internet; 3) la IA de voz del ordenador
+       con un modelo pequeño. El modelo enorme (large-v3, hasta 2,4 GB) ya no se carga nunca. */
     const gpu = await hasWebGPU();
-    const models = opt.ligero ? WH_LIGHT(gpu) : [...(gpu ? [{ id: 'onnx-community/whisper-large-v3-turbo_timestamped', word: true, gpu: true, enc: 'fp16' }] : []),
-      { id: 'onnx-community/whisper-small_timestamped', word: true }, { id: 'Xenova/whisper-small', word: false }, { id: 'onnx-community/whisper-base_timestamped', word: true }];
+    const models = opt.ligero ? WH_LIGHT(gpu) : WH_SUBS;
     let files = {}, pName = '', pT0 = 0;
     // el modelo se lee igual venga de internet (la primera vez) o del propio PC (todas las demás): el mensaje dice cuál de las dos
     const onProgress = (p, saved) => {
@@ -90,6 +91,15 @@ async function doTranscribe(onMsg, opt = {}) {
         } catch (e) { console.warn('ElevenLabs', e); trErr = 'ElevenLabs no ha podido: ' + (e.message || e); if (opt.whisper !== false) say('ElevenLabs no ha podido (' + (e.message || e) + '): uso la IA del ordenador…' + tag); }
       }
       if (opt.whisper === false) throw Object.assign(new Error(trErr || 'no hay reconocedor por internet'), { quiet: true });
+      // después Gemini, también por internet: escucha el audio y da las frases con su momento (no carga nada en el PC)
+      let gemTried = false;
+      if (!opt.ligero && opt.gemini !== false && getGemKey() && audio.length / 16000 >= 1.2) {
+        gemTried = true;
+        try { say('La IA está escuchando el audio…' + tag); bar.style.width = '60%'; const gw = await geminiFixWords([], audio, a0, m => say(m));
+          if (gw.length) { clipMeta.wordMode = 'word'; clipMeta.stt = 'gemini'; words.push(...voiceSnap(cleanRepeats(gw.filter(w => w.end > w.start && w.start < a1 + 0.5)), audio, a0)); continue; }
+        } catch (e) { console.warn('Gemini', e); }
+        say('La IA por internet no ha podido: uso la IA del ordenador (modelo pequeño)…' + tag);
+      }
       let res;
       try { res = await runAI(trLoud(audio), models, $('lang').value, onProgress, onStatus, { no_repeat_ngram_size: 4, repetition_penalty: 1.1 }); }
       catch (e) { if (!getGemKey()) throw e; console.warn('IA de voz del navegador no disponible: solo Gemini', e); res = { chunks: [], mode: 'word' }; }   // sin la IA del navegador, Gemini lo hace solo
@@ -97,7 +107,7 @@ async function doTranscribe(onMsg, opt = {}) {
       let ws = cleanRepeats(chunksToWords(res.chunks, res.mode).map(w => ({ ...w, start: w.start + a0, end: w.end + a0 })).filter(w => w.end > w.start && w.start < a1 + 0.5));
       if (res.chunks.length) ws = await fillGaps(ws, audio, a0, models, onStatus);
       // Gemini escucha el mismo audio y corrige lo mal oído, lo inventado y lo que faltaba
-      if (getGemKey()) try { ws = await geminiFixWords(ws, audio, a0, m => say(m)); } catch (e) { console.warn('Revisión de subtítulos', e); }
+      if (getGemKey() && !gemTried) try { ws = await geminiFixWords(ws, audio, a0, m => say(m)); } catch (e) { console.warn('Revisión de subtítulos', e); }
       words.push(...voiceSnap(ws, audio, a0));
     }
     allWords = words;

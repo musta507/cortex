@@ -9,13 +9,9 @@ setTimeout(() => {
 }, 0);
 
 /* lo que no es para el clipper: CapCut, «Editar con IA», carpetas, editor avanzado, mantenimiento.
-   Los subtítulos, «Pronto» (los clips salen sin subtítulos). Ajustes: un solo botón para borrar todos los datos. */
-try { if (ezPref('stAutoS') !== '0') ezPref('stAutoS', '0'); } catch {}
+   Los subtítulos ya funcionan (interruptor, plantillas y letra: 074c). Ajustes: un solo botón para borrar todos los datos. */
 setTimeout(() => {
   document.body.classList.add('cx-beta');
-  const sb = $('seSubsOn'); if (sb) { sb.checked = false; sb.disabled = true; const l = sb.closest('label'); if (l) { l.classList.add('pronto'); const h = l.querySelector('em'); if (h) h.textContent = '· próximamente'; } }
-  const tab = document.querySelector('[data-tab="subs"]'); if (tab && !tab.querySelector('.hpro')) { const t = document.createElement('em'); t.className = 'hpro'; t.textContent = 'Pronto'; tab.append(t); tab.classList.add('pronto');
-    tab.addEventListener('click', e => { e.stopImmediatePropagation(); e.preventDefault(); toast('Los subtítulos llegan pronto'); }, true); }
   const w = $('setWipe'); if (w) w.onclick = async () => {
     if (!await askOk('Se borran todos tus clips, plantillas, logos y ajustes de este ordenador. No se puede deshacer. Tus claves de la IA se quedan.', { ok: 'Borrar todo', title: 'Borrar todos los datos', danger: true })) return;
     const keep = {}; for (const k of ['cortex-gemini', 'cortex-eleven']) { try { const v = localStorage.getItem(k); if (v != null) keep[k] = v; } catch {} }

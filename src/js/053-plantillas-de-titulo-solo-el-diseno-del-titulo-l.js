@@ -1,13 +1,38 @@
 /* ---------- plantillas de título: solo el diseño del título (letra, tamaño, caja, colores), aparte de las plantillas de formato ----------
    Cada creador tiene las suyas y una «fija», que se pone sola en cada clip nuevo. */
-// estilos de subtítulos listos para usar
+// estilos de subtítulos listos para usar (solo llevan lo que cambia respecto a SUB_BASE; todo lo pinta ya el motor de subtítulos)
+const SUB_BASE = { subFont: 'Montserrat|900', subSize: '72', subColor: '#ffffff', upper: false, hl: false, hlColor: '#ffd23f', pop: true, strokeOn: false, strokeC: '#000000', strokeW: '12', shOp: '85', shBlur: '18',
+  subBold: true, subItalic: false, subUnder: false, subCase: 'none', subLS: '0', subLH: '112', subAlign: 'center', subBg: false, subBgMode: 'line', subBgC: '#000000', subBgOp: '70', subBgR: '30', subBgH: '18', subBgW: '30', subBgX: '0', subBgY: '0',
+  subShOn: true, subShC: '#000000', subShD: '0', subShA: '-45' };
 const SUB_BUILTIN = {
   'Blanco con sombra': { subFont: 'Montserrat|900', subSize: '72', subColor: '#ffffff', upper: false, hl: false, pop: true, strokeOn: false, shOp: '85', shBlur: '18' },
   'Palabra en amarillo': { subFont: 'Montserrat|900', subSize: '74', subColor: '#ffffff', upper: false, hl: true, hlColor: '#ffe600', pop: true, strokeOn: false, shOp: '85', shBlur: '18' },
   'Palabra en verde': { subFont: 'Montserrat|900', subSize: '74', subColor: '#ffffff', upper: false, hl: true, hlColor: '#4ade80', pop: true, strokeOn: false, shOp: '85', shBlur: '18' },
-  'MAYÚSCULAS con borde': { subFont: 'Montserrat|900', subSize: '70', subColor: '#ffffff', upper: true, hl: false, pop: true, strokeOn: true, strokeC: '#000000', strokeW: '12', shOp: '0', shBlur: '0' },
+  'MAYÚSCULAS con borde': { subFont: 'Montserrat|900', subSize: '70', subColor: '#ffffff', upper: true, hl: false, pop: true, strokeOn: true, strokeC: '#000000', strokeW: '12', shOp: '0', shBlur: '4' },
+  'Hormozi': { subFont: 'Montserrat|900', subSize: '84', subColor: '#ffffff', upper: true, hl: true, hlColor: '#ffe600', pop: true, strokeOn: true, strokeC: '#000000', strokeW: '14', shOp: '60', shBlur: '10', wpc: '2' },
+  'Una palabra': { subFont: 'Anton|400', subSize: '110', subColor: '#ffffff', upper: true, hl: false, pop: true, strokeOn: true, strokeC: '#000000', strokeW: '10', shOp: '60', shBlur: '10', wpc: '1' },
+  'Amarillo con borde': { subFont: 'Montserrat|900', subSize: '72', subColor: '#ffe600', upper: false, hl: false, pop: true, strokeOn: true, strokeC: '#000000', strokeW: '14', shOp: '60', shBlur: '10' },
+  'TikTok': { subFont: 'TikTok Sans|900', subSize: '62', subColor: '#ffffff', upper: false, hl: false, pop: false, strokeOn: true, strokeC: '#000000', strokeW: '10', shOp: '0', shBlur: '4' },
+  'Caja negra': { subFont: 'Inter|800', subSize: '58', subColor: '#ffffff', upper: false, hl: false, pop: false, strokeOn: false, subBg: true, subBgMode: 'line', subBgC: '#000000', subBgOp: '78', subShOn: false },
+  'Caja blanca': { subFont: 'Inter|800', subSize: '58', subColor: '#111111', upper: false, hl: false, pop: false, strokeOn: false, subBg: true, subBgMode: 'line', subBgC: '#ffffff', subBgOp: '100', subShOn: false },
   'Pequeño y limpio': { subFont: 'Inter|800', subSize: '56', subColor: '#ffffff', upper: false, hl: false, pop: false, strokeOn: false, shOp: '70', shBlur: '14' },
 };
+const subTplFull = tp => ({ ...SUB_BASE, ...tp });
+// la muestra de un estilo de subtítulos, pintada como lo pinta el vídeo: letra, color, borde, sombra, caja y palabra resaltada
+function subPvStyle(t, k0, px) {
+  const k = subTplFull(k0), [fam, wt] = String(k.subFont || 'Montserrat|900').split('|'), up = k.upper === true || k.upper === 'true' || k.subCase === 'upper';
+  const rgba = (h, a) => { const m = /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(h || ''); return m ? `rgba(${parseInt(m[1], 16)},${parseInt(m[2], 16)},${parseInt(m[3], 16)},${a})` : `rgba(0,0,0,${a})`; };
+  px = px || Math.max(12, Math.min(19, (+k.subSize || 72) / 4.4));
+  t.style.cssText = ''; t.style.fontFamily = `"${fam}", system-ui, sans-serif`; t.style.fontWeight = k.subBold === false ? 400 : (wt || 900); t.style.fontStyle = k.subItalic ? 'italic' : 'normal';
+  t.style.fontSize = px + 'px'; t.style.lineHeight = '1.15'; t.style.color = k.subColor || '#fff'; t.style.whiteSpace = 'nowrap'; t.style.letterSpacing = (+k.subLS || 0) * px / (+k.subSize || 72) + 'px';
+  if (k.strokeOn) { t.style.webkitTextStroke = Math.max(2, px * (+k.strokeW || 12) / 100 * 1.6).toFixed(1) + 'px ' + (k.strokeC || '#000'); t.style.paintOrder = 'stroke fill'; }
+  const so = k.subShOn !== false && +k.shOp > 0, d = +k.subShD > 0 ? Math.max(1, px * +k.subShD / 100 * 2) : 0;
+  t.style.textShadow = so ? (d ? `${d}px ${d}px 0 ${rgba(k.subShC, +k.shOp / 100)}` : `0 1px ${Math.max(2, px * +k.shBlur / 60).toFixed(1)}px ${rgba(k.subShC, Math.min(1, +k.shOp / 100 + .1))}`) : 'none';
+  if (k.subBg) { t.style.background = rgba(k.subBgC, (+k.subBgOp || 0) / 100); t.style.padding = '2px 7px'; t.style.borderRadius = Math.min(9, 2 + (+k.subBgR || 0) / 10) + 'px'; }
+  const n = Math.max(1, Math.min(3, +k.wpc || 3)), w = ['me', 'lo', 'creo'].slice(3 - n).map(x => up ? x.toUpperCase() : k.subCase === 'title' ? x[0].toUpperCase() + x.slice(1) : x), hi = n === 1 ? 0 : n - 1;
+  t.textContent = ''; w.forEach((x, i) => { if (i) t.append(' '); if (i === hi && k.hl) { const b = document.createElement('b'); b.style.color = k.hlColor || '#ffe600'; b.style.fontWeight = 'inherit'; b.textContent = x; t.append(b); } else t.append(x); });
+  return t;
+}
 // plantillas elegidas solo para el clip que se va a editar (no cambian las de por defecto)
 let ezClip = { f: '', t: '', s: '' };
 function ttPv(tp, txt) {   // muestra de un diseño de título
@@ -20,12 +45,7 @@ function ttPv(tp, txt) {   // muestra de un diseño de título
   pv.append(t); return pv;
 }
 function subPv(k) {   // muestra de un estilo de subtítulos (con la palabra que suena resaltada)
-  const pv = document.createElement('span'); pv.className = 'pv'; const t = document.createElement('span'), [fam, wt] = (k.subFont || 'Montserrat|900').split('|');
-  t.style.fontFamily = `"${fam}", system-ui, sans-serif`; t.style.fontWeight = wt || 900; t.style.fontSize = Math.max(11, Math.min(16, (+k.subSize || 72) / 5)) + 'px'; t.style.color = k.subColor || '#fff';
-  t.style.textShadow = +k.shOp ? '0 1px 5px rgba(0,0,0,.9)' : 'none'; if (k.strokeOn) t.style.webkitTextStroke = '1px ' + (k.strokeC || '#000');
-  const w = ['no', 'me', 'lo', 'creo'].map(x => k.upper ? x.toUpperCase() : x);
-  t.innerHTML = w.map((x, i) => i === 2 && k.hl ? `<b style="color:${k.hlColor || '#ffe600'}">${x}</b>` : x).join(' ');
-  pv.append(t); return pv;
+  const pv = document.createElement('span'); pv.className = 'pv'; pv.append(subPvStyle(document.createElement('span'), k, Math.max(11, Math.min(15, (+k.subSize || 72) / 5.2)))); return pv;
 }
 function ezPick(box, opts, cur, onPick) {
   box.innerHTML = '';
@@ -53,7 +73,7 @@ async function ezClipApply() {
   const c = ezClip; let ch = false;
   if (c.f.startsWith('t:') && templates[c.f.slice(2)]) { await applyStyle(JSON.parse(JSON.stringify(templates[c.f.slice(2)]))); ch = true; }
   if (c.t && ttGet(c.t)) { await ttApply(c.t, true); ch = true; }
-  if (c.s && SUB_BUILTIN[c.s]) { const st = getStyle(); st.c = { ...st.c, ...SUB_BUILTIN[c.s] }; await applyStyle(st); ch = true; }
+  if (c.s && SUB_BUILTIN[c.s]) { subTplSet(subTplFull(SUB_BUILTIN[c.s])); clipMeta.subTpl = c.s; clipMeta.subMine = true; ch = true; }
   if (c.s === 'no') { clipMeta.noSubs = true; try { trk.caps.hide = true; syncTrackUI(); } catch {} ch = true; }
   if (ch) pushHistory();
 }

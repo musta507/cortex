@@ -45,6 +45,7 @@ async function stQuickOpen(fresh = true, rng = null) {
   if (esTactil()) $('seTitle').placeholder = 'Título del clip';   // en el móvil no hay Ctrl+Enter, y no se abre el teclado sin que lo pidas
   else setTimeout(() => $('seTitle').focus(), 60);
   if (fresh && autoOff()) {   // todo lo automático desactivado: el clip se queda tal cual, sin IA
+    try { subTplApplyDef(); } catch {}   // (con tu plantilla de subtítulos por defecto, si tienes)
     [ezA, ezB] = r0(); ezApplyTrim(); ezShow('edit'); fresh = false;
   }
   if (!fresh) {   // clip ya hecho: solo se enseña como está
