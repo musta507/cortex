@@ -52,6 +52,7 @@ $('musicSearch').addEventListener('input', renderLib);
 const prevAudio = new Audio(); let prevId = null;
 prevAudio.addEventListener('ended', () => { prevId = null; renderLib(); });
 function renderLib() {
+  try { mvPaint(); } catch {}   // la sección «Música viral» y el panel del clip enseñan lo mismo
   const box = $('lib'); box.innerHTML = '';
   const q = $('musicSearch').value.trim().toLowerCase();
   const items = music.lib.filter(x => !q || x.name.toLowerCase().includes(q));
@@ -93,7 +94,7 @@ async function selectMusic(it, keep) {
   renderLib();
 }
 function removeMusic() {
-  musicEl.pause(); music.cur = null; $('musicOpts').hidden = true; $('s6').classList.remove('done');
+  musicEl.pause(); music.cur = null; music.keep = false; $('musicOpts').hidden = true; $('s6').classList.remove('done');
   setStatus($('mStatus'), ''); renderLib();
 }
 $('mRemove').onclick = removeMusic;

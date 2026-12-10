@@ -150,7 +150,7 @@ async function ccBuild() {
   }
   // 4) música
   if (music.cur && music.cur.blob) {
-    try { const nm = 'musica.' + (((music.cur.name || '').match(/\.(\w{2,4})$/) || [, 'mp3'])[1]); files[nm] = music.cur.blob; metaFiles.push({ name: nm, kind: 'music', dur: ccUs(music.cur.dur || dur) });
+    try { const nm = 'musica.' + (music.cur.ext || ((music.cur.name || '').match(/\.(\w{2,4})$/) || [, 'mp3'])[1]); files[nm] = music.cur.blob; metaFiles.push({ name: nm, kind: 'music', dur: ccUs(music.cur.dur || dur) });
       const at = trackOf('audio'), m = ccClone(T.amat); Object.assign(m, { id: ccId(), path: '__CXDIR__/cortex/' + nm, name: nm, duration: ccUs(music.cur.dur || dur), local_material_id: ccId().toLowerCase(), music_id: ccId().toLowerCase() }); add('audios', m);
       const st0 = +$('mStart').value || 0, du = Math.min(D, ccUs(Math.max(0.5, (music.cur.dur || dur) - st0))), refs = [];
       for (const [k, x] of Object.entries(T.arefs)) { const o = ccClone(x); o.id = ccId(); if (k === 'audio_fades') Object.assign(o, { fade_in_duration: ccUs(+$('mFadeIn').value || 0), fade_out_duration: ccUs(+$('mFadeOut').value || 0) }); refs.push(add(k, o)); }

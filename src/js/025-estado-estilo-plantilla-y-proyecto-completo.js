@@ -15,10 +15,12 @@ let restoring = false;
 const SUB_EXTRA_DEF = { duo: false, call: false, multi: false, mcLay: 'A', edgeT: '0', edgeB: '0', titleEmoji: true, subsGen: true, titleAutoHL: false, titleW: '0', subBold: true, subItalic: false, subUnder: false, subCase: 'none', subLS: '0', subAlign: 'center', subBg: false, subBgMode: 'line', subBgC: '#000000', subBgOp: '70',
   subBgR: '30', subBgH: '18', subBgW: '30', subBgX: '0', subBgY: '0', subShOn: true, subShC: '#000000', subShD: '0', subShA: '-45',
   boxOp: '100', tLS: '0', tStrokeW: '0', tStrokeC: '#000000', tShadow: '60' };
-async function applyStyle(st) {
+async function applyStyle(st, full) {
   restoring = true;
+  // la canción que has puesto tú en este clip no la quita ni la mueve una plantilla o un cambio de formato
+  const km = !full && music.keep && music.cur ? ['mVol', 'mStart', 'mFadeIn', 'mFadeOut', 'mLoop'].map(id => [id, $(id).type === 'checkbox' ? $(id).checked : $(id).value]) : null;
   try {
-    if ('music' in st) {
+    if ('music' in st && !km) {
       const it = st.music && music.lib.find(m => m.id === st.music);
       if (it) { if (!music.cur || music.cur.id !== it.id) await selectMusic(it, true); }
       else if (!st.music && music.cur) removeMusic();
@@ -28,6 +30,7 @@ async function applyStyle(st) {
       if (el.type === 'checkbox') el.checked = v; else el.value = v;
       el.dispatchEvent(new Event('input', { bubbles: true }));
     }
+    if (km) for (const [id, v] of km) { const el = $(id); if (el.type === 'checkbox') el.checked = v; else el.value = v; el.dispatchEvent(new Event('input', { bubbles: true })); }
     setTitleStyle(st.titleStyle || 'plain'); setBoxMode(st.boxMode || 'single');
     setLayout(st.layoutMode || 'single', false); setImgPos(st.imgPos || 'bottom');
     Object.assign(pos, st.pos || {}); Object.assign(imgOff, st.imgOff || {});   // el logo no lo mueven las plantillas
@@ -46,7 +49,7 @@ async function applyProject(p) {
   $('title').value = p.title || '';
   titleHL.clear(); (p.titleHL || []).forEach(i => titleHL.add(i));
   renderChips();
-  await applyStyle(p.style || {});
+  await applyStyle(p.style || {}, true); music.keep = !!music.cur;   // abrir un clip o deshacer: tal cual se guardó, también su música
   restoring = true;
   captions = p.captions || []; allWords = p.allWords || []; renderCapList();
   crop = p.crop || null;

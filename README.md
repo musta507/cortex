@@ -97,6 +97,25 @@ Versión de la app: `version` en `app-cliente/package.json`.
 `app-escritorio/` tiene el código de la app (Electron). Cada 30 min mira `/app/version.json` y, si hay un Cortex o un
 grabador más nuevos, los deja en `C:\Cortex Grabador` (guarda el anterior como `.anterior`).
 
+## Música viral (solo en el Cortex del PC)
+
+Sección «Música viral» (menú → Biblioteca): las canciones en tendencia en TikTok por país y periodo (lista pública del Centro Creativo
+de TikTok), buscador de sonidos y «Usar en mi clip». La lista se guarda en el ordenador (`kv` → `musica`) y se refresca sola
+(al entrar si tiene más de 6 h; cada día con Cortex abierto). Código: `src/js/078g-musica-viral.js`.
+
+- **Dos caminos, y si uno falla se prueba el otro.** 1) La app personal (`app-escritorio/musica.js`): una ventana escondida abre la página
+  del Centro Creativo y lee lo que TikTok le manda; si la página no hace caso del país, repite su misma petición cambiando país, periodo y hoja.
+  El buscador y la ficha de un sonido usan la ventana de TikTok del radar. 2) El grabador (`kind: "musica"` y `"musica_audio"`, versión 44):
+  lee la página del Centro Creativo; el buscador, por este camino, busca en YouTube.
+- **El audio**: la dirección del propio sonido; si no, la de la ficha del sonido o de un vídeo que lo usa; si no, el sonido de un vídeo
+  que lo usa (yt-dlp, se avisa porque puede llevar voces). Se guarda en «Tu música» (la biblioteca de siempre, `music.lib`) con título y artista.
+- **En el clip**: bloque «Música» del panel del clip (canción, desde qué segundo empieza y volumen). La canción elegida a mano no la quita
+  un cambio de formato ni una plantilla (`music.keep`); cada clip tiene la suya (un clip nuevo empieza sin música).
+- Nunca se usa la sesión de TikTok del navegador ni se resuelven verificaciones: si TikTok pide algo, se enseña su ventana para que lo haga la persona.
+- Registros: `cortex-app.log` (líneas «música …») y `grabador.log` (líneas «🎵 …»).
+- Pruebas: `tests/pagina.test.js` (bloque «Música viral»), `tests/grabador.test.py` (punto 9) y, en la app, `test/musica-harness.js` y
+  `test/app-musica-harness.js` (la app entera contra un TikTok de mentira).
+
 ## Cuentas y panel
 
 - Cada clipper entra en la web con su contraseña (se la das tú desde `/panel`). Sin contraseña no se ve la web.

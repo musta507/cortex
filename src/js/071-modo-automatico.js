@@ -249,6 +249,7 @@ async function stEdOpen(S, g, c) {
     ezSkip.speech = autoOff();   // todo lo automático desactivado: el clip empieza donde lo cortaste
     if (stPendFmt || !aF) ezSkip.scenes = true;
     try { await openLiveClip(S, g, c.f, c.off, c.dur, stPendFmt || (aF ? 'auto' : (ezPref('stFmtDef') || 'horizontal'))); } finally { ezSkip.title = ezSkip.subs = ezSkip.scenes = ezSkip.speech = false; }
+    try { mvOnClip(true); } catch {}   // la canción que elegiste para «el próximo clip»
     // lo que hayas puesto mientras se preparaba
     const mine = $('seTitle').value.trim(), pf = stPendFmt; stPend = null;
     if (mine) { try { titleHL.clear(); } catch {} $('title').value = mine; $('title').dispatchEvent(new Event('input', { bubbles: true })); try { renderChips(); pushHistory(); } catch {} }

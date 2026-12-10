@@ -819,6 +819,155 @@ const exportBlob = p => p.evaluate(async () => {
       check('sin errores en «Editar del directo»', !errs.length, errs[0]);
       await ctx.close();
     }
+    // Música viral: canciones en tendencia por país (app o grabador, de mentira), buscador, «Usar en mi clip» y la música en el panel del clip
+    {
+      const { execFileSync, spawnSync } = require('child_process');
+      // la canción de prueba: 10 s a 1000 Hz y luego 10 s a 2500 Hz (así se sabe desde qué segundo suena en el clip exportado)
+      const song = path.join(TMP, 'mv-cancion.mp3');
+      if (!fs.existsSync(song)) execFileSync('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'sine=f=1000:d=10', '-f', 'lavfi', '-i', 'sine=f=2500:d=10', '-filter_complex', '[0][1]concat=n=2:v=0:a=1', '-c:a', 'libmp3lame', '-b:a', '64k', song]);
+      const band = (f, hz) => { const r = spawnSync('ffmpeg', ['-v', 'info', '-i', f, '-af', `bandpass=f=${hz}:width_type=h:w=200,volumedetect`, '-f', 'null', '-']); const m = /mean_volume: ([-\d.]+) dB/.exec(String(r.stderr)); return m ? +m[1] : -99; };
+      const ctx = await b.newContext({ viewport: { width: 1440, height: 900 }, acceptDownloads: true }); const p = await ctx.newPage(); const errs = []; p.on('pageerror', e => errs.push(e.message));
+      await ctx.route(/^https?:/, r => r.abort());
+      await p.addInitScript(mp3 => {
+        const M = window.__mv = { calls: [], top: 'ok', search: 'ok', audio: 'ok', sound: '', shows: [], bytes: Uint8Array.from(atob(mp3), c => c.charCodeAt(0)) };
+        const song = (c, i) => ({ id: '70000000000000000' + (10 + i), title: `Canción ${c} ${i}`, artist: 'Artista ' + i, cover: '', audio: `https://sf16.tiktokcdn.com/${c}${i}.mp3`, rank: i, diff: i, mov: ['igual', 'sube', 'baja', 'nuevo'][i % 4], usos: i === 1 ? 152000 : 0, trend: [1, 2, 3],
+          vids: ['https://www.tiktok.com/@/video/730000000000000000' + i], link: 'https://www.tiktok.com/music/x-' + i });
+        window.cortexApp = { isApp: true, info: async () => ({ version: '1.0.13' }), readDatos: async () => null, onUpdate: () => {}, openFolder: async () => {},
+          musica: async q => { M.calls.push(q); await new Promise(r => setTimeout(r, 30));
+            if (q.kind === 'top') return M.top === 'ok' ? { ok: true, country: q.country, login: true, items: [1, 2, 3, 4, 5].map(i => song(q.country, i)) } : M.top === 'captcha' ? { ok: true, items: [], captcha: true } : M.top === 'otro' ? { ok: true, country: 'US', items: [1, 2].map(i => song('US', i)) } : { ok: false, error: 'sin red' };
+            if (q.kind === 'search') return M.search === 'ok' ? { ok: true, items: [{ id: '7111', title: 'La Morocha', artist: 'Luck Ra', audio: 'https://sf16.tiktokcdn.com/m.mp3', n: 3, dur: 58, vids: ['https://www.tiktok.com/@dos/video/2'], link: 'https://www.tiktok.com/music/x-7111' }] } : { ok: true, items: [], login: true };
+            return M.sound === 'ok' ? { ok: true, audio: 'https://sf16.tiktokcdn.com/ficha.mp3', usos: 999 } : { ok: true, audio: '' }; },
+          musicaAudio: async u => { M.calls.push({ kind: 'audio', u }); return M.audio === 'ok' ? { ok: true, bytes: M.bytes, ext: 'mp3' } : { ok: false, error: 'TikTok contesta 403' }; },
+          musicaShow: async c => { M.shows.push(c); return true; }, radarShow: async u => { M.shows.push(u); return true; } };
+      }, fs.readFileSync(song).toString('base64'));
+      await p.goto(PC); await p.waitForTimeout(1200);
+      // el grabador de mentira: una carpeta en memoria que contesta a lo que Cortex le deja en descargas/req
+      await p.evaluate(() => {
+        const G = window.__g = { reqs: [], on: true, v: 44 };
+        const mkDir = () => { const files = new Map(), dirs = new Map(); return { kind: 'directory', _f: files, _d: dirs,
+          getDirectoryHandle: async (n, o) => { if (!dirs.has(n)) { if (!(o && o.create)) throw new DOMException('no está', 'NotFoundError'); dirs.set(n, mkDir()); } return dirs.get(n); },
+          getFileHandle: async (n, o) => { if (!files.has(n)) { if (!(o && o.create)) throw new DOMException('no está', 'NotFoundError'); files.set(n, new Blob([])); }
+            return { kind: 'file', getFile: async () => new File([files.get(n)], n), createWritable: async () => ({ write: async v => { files.set(n, v instanceof Blob ? v : new Blob([v])); }, close: async () => {} }) }; } }; };
+        const root = mkDir(); let dl, rq, out, mus;
+        const put = (d, n, v) => d._f.set(n, v instanceof Blob ? v : new Blob([JSON.stringify(v)]));
+        (async () => { dl = await root.getDirectoryHandle('descargas', { create: true }); rq = await dl.getDirectoryHandle('req', { create: true }); out = await dl.getDirectoryHandle('out', { create: true }); mus = await dl.getDirectoryHandle('musica', { create: true }); })();
+        getLiveDir = async () => root; writeGrabadorFiles = async () => {};
+        const done = new Set();
+        setInterval(() => { if (!dl) return; put(dl, 'vivo.json', { t: G.on ? Date.now() / 1000 + 1e6 : 1, v: G.v });
+          for (const [n, blob] of rq._f) { if (!n.endsWith('.json') || done.has(n)) continue; done.add(n);
+            blob.text().then(t => { const q = JSON.parse(t); G.reqs.push(q); const id = n.slice(0, -5);
+              if (q.kind === 'musica' && q.modo === 'top') { mus._f.set(id + '.jsonl', new Blob([[1, 2, 3].map(i => JSON.stringify({ id: '8' + i, title: 'Del grabador ' + i, artist: 'G' + i, rank: i, mov: 'sube', diff: 1, audio: '', vids: ['https://www.tiktok.com/@/video/9' + i], country: q.country })).join('\n')])); put(out, n, { status: 'done', file: 'descargas/musica/' + id + '.jsonl', country: q.country, via: 'lista', n: 3 }); }
+              else if (q.kind === 'musica') { mus._f.set(id + '.jsonl', new Blob([JSON.stringify({ id: 'yt:abcDEF12345', title: 'La Morocha (Video Oficial)', artist: 'Luck Ra', dur: 172, yt: 'https://www.youtube.com/watch?v=abcDEF12345', link: 'https://www.youtube.com/watch?v=abcDEF12345', src: 'youtube' })])); put(out, n, { status: 'done', file: 'descargas/musica/' + id + '.jsonl', via: 'youtube', n: 1 }); }
+              else if (q.kind === 'musica_audio') { put(out, n, { status: 'working', msg: 'Descargando el sonido de un vídeo que la usa…' }); setTimeout(() => { mus._f.set('a_' + id + '.mp3', new Blob([window.__mv.bytes])); put(out, n, { status: 'done', file: 'descargas/musica/a_' + id + '.mp3', via: 'video', ext: 'mp3' }); }, 300); }
+            }); } }, 80);
+        ezPref('stAutoOff', '1'); ezPref('quickEd', '1'); ezPref('mvPais', ''); ezPref('mvPer', ''); ezPref('mvNext', '');
+      });
+      const rows = sel => p.evaluate(s => [...document.querySelectorAll(s + ' .mv-r')].map(r => ({ n: (r.querySelector('.mv-n') || {}).textContent || '', t: r.querySelector('.mv-tx b').textContent, a: r.querySelector('.mv-tx em').textContent, mv: ((r.querySelector('.mv-mv') || {}).className || '').replace('mv-mv', '').trim(), us: r.querySelector('.mv-us').textContent, bt: [...r.querySelectorAll('.mv-bt button')].map(b => b.textContent || b.getAttribute('aria-label')) })), sel);
+      const tops = n => p.evaluate(n => window.__mv.calls.filter(c => c.kind === 'top').slice(n || 0).map(c => c.country + c.period), n);
+      // 1) la sección, en el menú junto a Plantillas y Marca; al entrar lee España, últimos 7 días
+      const menu = await p.evaluate(() => { const n = [...document.querySelectorAll('#hnav .hlbl, #hnav .hi[data-sec]')].map(e => e.textContent.trim()); return n.slice(n.indexOf('Biblioteca'), n.indexOf('Biblioteca') + 4).join('|'); });
+      await p.evaluate(() => setHomeSec('musica')); await p.waitForSelector('#mvHost .mv-r');
+      const r1 = await rows('#mvHost'), i1 = await p.evaluate(() => ({ info: document.querySelector('#mvHost .mv-info').textContent, h: $('hSecName').textContent, soft: document.querySelector('#mvHost .mv-need').textContent }));
+      check('Música viral: está en el menú, en «Biblioteca», y al entrar lee las canciones en tendencia de España (7 días)', menu === 'Biblioteca|Plantillas|Marca|Música viral' && i1.h === 'Música viral' && (await tops()).join() === 'ES7' && r1.length === 5 && /^5 canciones · España · últimos 7 días · actualizado hoy/.test(i1.info), { menu, i1, tops: await tops() });
+      check('cada canción: puesto, título, artista, si sube o baja, cuántos vídeos la usan y sus botones', r1[0].n === '1' && r1[0].t === 'Canción ES 1' && r1[0].a === 'Artista 1' && r1.map(x => x.mv).join() === 'sube,baja,nuevo,igual,sube' && r1[0].us === '152 mil vídeos' && r1[0].bt.join('|') === 'Usar en mi clip|Ver en TikTok' && /Centro Creativo/.test(i1.soft), r1.slice(0, 2));
+      // 2) otro país; al volver no se vuelve a pedir (está guardada); se guarda en este ordenador
+      await p.locator('#mvHost .mv-pais button', { hasText: 'México' }).click(); await p.waitForFunction(() => /Canción MX 1/.test(document.querySelector('#mvHost .mv-list').textContent));
+      await p.locator('#mvHost .mv-pais button', { hasText: 'España' }).click(); await p.waitForTimeout(400);
+      const kv1 = await p.evaluate(async () => Object.keys((await kv.get('musica')).lists).sort().join());
+      check('otro país (México) se pide y se guarda; al volver a España no se vuelve a pedir', (await tops()).join() === 'ES7,MX7' && kv1 === 'ES|7,MX|7' && (await rows('#mvHost'))[0].t === 'Canción ES 1', { tops: await tops(), kv1 });
+      // 3) se refresca sola: al entrar si tiene más de 6 h; si es reciente, no
+      await p.evaluate(async () => { MV.lists['ES|7'].at = Date.now() - 7 * 3600e3; setHomeSec('inicio'); setHomeSec('musica'); }); await p.waitForFunction(() => window.__mv.calls.filter(c => c.kind === 'top').length === 3 && !MV.busy);
+      await p.evaluate(() => { setHomeSec('inicio'); setHomeSec('musica'); }); await p.waitForTimeout(400);
+      const t3 = await tops(); await p.evaluate(async () => { MV.lists['ES|7'].at = Date.now() - 23 * 3600e3; await mvAuto(false); }); const t3b = await tops();
+      check('se actualiza sola: al entrar con más de 6 h, y cada día con Cortex abierto; si es reciente, no se pide', t3.join() === 'ES7,MX7,ES7' && t3b.join() === 'ES7,MX7,ES7,ES7' && t3b.length === 4 && (await p.evaluate(() => window.__mv.calls[3].auto === true)), { t3, t3b });
+      await p.locator('#mvHost .mv-per button', { hasText: '30 días' }).click(); await p.waitForFunction(() => window.__mv.calls.filter(c => c.kind === 'top').length === 5 && !MV.busy);
+      check('periodo de 30 días', (await tops(4)).join() === 'ES30' && /últimos 30 días/.test(await p.textContent('#mvHost .mv-info')), await tops());
+      await p.locator('#mvHost .mv-per button', { hasText: '7 días' }).click(); await p.waitForTimeout(200);
+      // 4) si la app no puede, el grabador; si ninguno puede, se dice por qué y la lista de antes sigue ahí
+      await p.evaluate(() => { window.__mv.top = 'fallo'; }); await p.click('#mvHost .mv-go'); await p.waitForFunction(() => /Del grabador 1/.test(document.querySelector('#mvHost .mv-list').textContent));
+      const g4 = await p.evaluate(() => ({ req: window.__g.reqs[0], via: MV.lists['ES|7'].via, n: document.querySelectorAll('#mvHost .mv-r').length }));
+      check('si la app no trae la lista, se pide al grabador (mismo país y periodo)', g4.req.kind === 'musica' && g4.req.modo === 'top' && g4.req.country === 'ES' && g4.req.period === 7 && g4.via === 'grabador' && g4.n === 3, g4);
+      await p.evaluate(() => { window.__g.on = false; }); await p.waitForTimeout(250); await p.click('#mvHost .mv-go'); await p.waitForFunction(() => !MV.busy && document.querySelector('#mvHost .mv-st').textContent);
+      const f4 = await p.evaluate(() => ({ st: document.querySelector('#mvHost .mv-st').textContent, n: document.querySelectorAll('#mvHost .mv-r').length }));
+      check('si no puede ninguno de los dos, lo dice claro y la lista de antes sigue', /No he podido actualizar la lista: la app no ha podido \(sin red\)\. Abre el grabador de Cortex/.test(f4.st) && f4.n === 3, f4);
+      await p.evaluate(() => { window.__g.v = 43; window.__g.on = true; }); await p.waitForTimeout(250); await p.click('#mvHost .mv-go'); await p.waitForFunction(() => !MV.busy && /grabador nuevo/.test(document.querySelector('#mvHost .mv-st').textContent));
+      await p.evaluate(() => { window.__g.v = 44; window.__g.on = false; window.__mv.top = 'captcha'; }); await p.waitForTimeout(250); await p.click('#mvHost .mv-go'); await p.waitForFunction(() => !MV.busy && !document.querySelector('#mvHost .mv-need').hidden && /verificación/.test(document.querySelector('#mvHost .mv-need').textContent));
+      await p.click('#mvHost .mv-need button');
+      check('grabador antiguo: se avisa; verificación de TikTok: se te pide que la pases tú en su ventana (Cortex no la resuelve)', (await p.evaluate(() => window.__mv.shows.join())) === 'cc' && /Abrir la ventana de TikTok/.test(await p.textContent('#mvHost .mv-need')));
+      await p.evaluate(() => { window.__mv.top = 'otro'; }); await p.click('#mvHost .mv-go'); await p.waitForFunction(() => !MV.busy && /Canción US 1/.test(document.querySelector('#mvHost .mv-list').textContent));
+      const o4 = await p.evaluate(() => ({ st: document.querySelector('#mvHost .mv-st').textContent, pais: document.querySelector('#mvHost .mv-pais .on').textContent, es: MV.lists['ES|7'].items[0].title }));
+      check('si TikTok da la lista de otro país, se enseña diciendo de cuál es (y no se guarda como si fuera la pedida)', /solo me ha dado la lista de EE\. UU\. \(no la de España\)/.test(o4.st) && o4.pais === 'EE. UU.' && o4.es === 'Del grabador 1', o4);
+      await p.evaluate(() => { window.__mv.top = 'ok'; window.__g.on = true; }); await p.locator('#mvHost .mv-pais button', { hasText: 'España' }).click(); await p.click('#mvHost .mv-go'); await p.waitForFunction(() => !MV.busy && /Canción ES 1/.test(document.querySelector('#mvHost .mv-list').textContent));
+      // 5) buscador: sonidos de TikTok (app); si TikTok pide iniciar sesión, se te pide a ti y mientras busca el grabador (YouTube)
+      await p.fill('#mvHost .mv-q', 'la morocha'); await p.press('#mvHost .mv-q', 'Enter'); await p.waitForFunction(() => MV.res && !MV.res.busy);
+      const s5 = { rows: await rows('#mvHost'), info: await p.textContent('#mvHost .mv-info'), tab: await p.textContent('#mvHost .mv-tabs .on'), q: await p.evaluate(() => window.__mv.calls.filter(c => c.kind === 'search').map(c => c.q).join()) };
+      check('buscar: salen los sonidos de TikTok con ese nombre', s5.q === 'la morocha' && s5.tab === 'Búsqueda' && s5.rows.length === 1 && s5.rows[0].t === 'La Morocha' && s5.rows[0].a === 'Luck Ra' && /en 3 vídeos de la búsqueda · 0:58/.test(s5.rows[0].us) && /1 resultado de «la morocha» · sonidos de TikTok/.test(s5.info), s5);
+      await p.evaluate(() => { window.__mv.search = 'login'; }); await p.click('#mvHost .mv-qgo'); await p.waitForFunction(() => MV.res && !MV.res.busy && MV.res.via === 'youtube');
+      const s5b = { rows: await rows('#mvHost'), need: await p.textContent('#mvHost .mv-need'), info: await p.textContent('#mvHost .mv-info') }; await p.click('#mvHost .mv-need button');
+      check('si TikTok pide iniciar sesión: botón para que lo hagas tú, y mientras se busca en YouTube con el grabador', s5b.rows.length === 1 && /YouTube/.test(s5b.rows[0].a) && /Iniciar sesión en TikTok/.test(s5b.need) && /en YouTube/.test(s5b.info) && (await p.evaluate(() => window.__mv.shows.join())) === 'cc,https://www.tiktok.com/login', s5b);
+      await p.evaluate(() => { window.__mv.search = 'ok'; }); await p.locator('#mvHost .mv-tabs button', { hasText: 'En tendencia' }).click();
+      // 6) oír un trozo
+      await p.locator('#mvHost .mv-r .mv-cv').first().click(); await p.waitForFunction(() => MV.playing && !mvAud.paused, null, { timeout: 15000 });
+      const pl = await p.evaluate(() => ({ k: MV.playing, on: document.querySelector('#mvHost .mv-cv.on') && document.querySelector('#mvHost .mv-cv.on').getAttribute('aria-label') })); await p.locator('#mvHost .mv-r .mv-cv').first().click();
+      check('«oír un trozo»: suena (si TikTok no la da directa, se baja por la app) y al pulsar otra vez para', pl.k === 'tt:7000000000000000011' && pl.on === 'Parar' && (await p.evaluate(() => mvAud.paused && !MV.playing)), pl);
+      // 7) «Usar en mi clip» desde la sección: se baja, se guarda en Tu música con título y artista y queda para el próximo clip
+      await p.locator('#mvHost .mv-r', { hasText: 'Canción ES 2' }).locator('.mv-use').click(); await p.waitForFunction(() => music.lib.length === 1 && !MV.jobs.size);
+      const u7 = await p.evaluate(async () => { const it = music.lib[0], saved = (await db.all())[0]; return { id: it.id, name: it.name, title: it.title, artist: it.artist, size: it.blob.size, saved: saved && saved.id === it.id && saved.title === it.title && saved.blob.size === it.blob.size, next: ezPref('mvNext'),
+        bt: [...document.querySelectorAll('#mvHost .mv-r')].find(r => /Canción ES 2/.test(r.textContent)).querySelector('.mv-use').textContent, tab: [...document.querySelectorAll('#mvHost .mv-tabs button')].map(b => b.textContent).join('|'), cur: !!music.cur }; });
+      check('«Usar en mi clip»: baja el audio y lo guarda en Tu música con su título y artista; queda para el próximo clip', u7.id === 'tt:7000000000000000012' && u7.name === 'Canción ES 2 · Artista 2' && u7.title === 'Canción ES 2' && u7.artist === 'Artista 2' && u7.size > 50000 && u7.saved && u7.next === u7.id && u7.bt === 'En tu próximo clip' && /Tu música · 1/.test(u7.tab) && !u7.cur, u7);
+      // 8) al abrir un clip, la canción se pone sola y en el panel se elige desde qué segundo empieza y el volumen
+      await p.evaluate(async () => { await newClip(); }); await p.setInputFiles('#ezFile', tone());
+      await p.waitForFunction(() => loaded && !$('stEd').hidden && !$('seExp').disabled && music.cur && !$('seMu1').hidden, null, { timeout: 30000 });
+      const e8 = await p.evaluate(() => ({ cur: music.cur.id, keep: music.keep, t: $('seMuT').textContent, a: $('seMuA').textContent, st: $('seMuStartV').textContent, vol: $('seMuVolV').textContent, max: $('seMuStart').max, next: ezPref('mvNext'), pick: $('seMu0').hidden }));
+      check('al abrir el clip la canción ya está puesta: se ve en «Música» con su título, artista, inicio y volumen', e8.cur === 'tt:7000000000000000012' && e8.keep && e8.t === 'Canción ES 2' && e8.a === 'Artista 2' && e8.st === '0:00 de 0:20' && e8.vol === '30 %' && +e8.max === 19 && e8.next === '' && e8.pick, e8);
+      await p.evaluate(() => { const s = $('seMuStart'), v = $('seMuVol'); s.value = 12; s.dispatchEvent(new Event('input', { bubbles: true })); s.dispatchEvent(new Event('change', { bubbles: true })); v.value = 80; v.dispatchEvent(new Event('input', { bubbles: true })); v.dispatchEvent(new Event('change', { bubbles: true })); });
+      await p.waitForTimeout(200);
+      const e8b = await p.evaluate(async () => { const before = [$('mStart').value, $('mVol').value, $('seMuStartV').textContent];
+        await applyStyle(cleanForPreset(effectivePreset(PRESETS[0]))); await applyStyle({ music: null, c: { mStart: '0', mVol: '10' } }); await sleep(50);   // cambiar de formato o aplicar una plantilla sin música
+        return { before, after: [$('mStart').value, $('mVol').value], cur: music.cur && music.cur.id, start: (await db.all())[0].start }; });
+      check('desde qué segundo empieza y el volumen se cambian en el panel; un cambio de formato o una plantilla no quitan ni mueven la canción', e8b.before.join('|') === '12|80|0:12 de 0:20' && e8b.after.join() === '12,80' && e8b.cur === 'tt:7000000000000000012' && e8b.start === 12, e8b);
+      await p.click('#sePlay'); await p.waitForTimeout(900);
+      const e8c = await p.evaluate(() => ({ sonando: !musicEl.paused, t: +musicEl.currentTime.toFixed(1), g: +musicGain.gain.value.toFixed(2) })); await p.evaluate(() => vid.pause());
+      check('al reproducir el clip en el panel la canción suena desde ese segundo', e8c.sonando && e8c.t >= 12 && e8c.t < 14.5 && e8c.g > 0.3, e8c);
+      // 9) se exporta con la canción, desde el segundo elegido; al quitarla, el clip sale sin ella
+      await p.evaluate(() => { window.EXD = { secs: 3 }; });
+      const x1 = await exportBlob(p); const f1 = path.join(TMP, 'mv-con.mp4'); fs.writeFileSync(f1, Buffer.from(x1.b64 || '', 'base64'));
+      const con = { hi: band(f1, 2500), lo: band(f1, 1000), voz: band(f1, 330) };
+      await p.click('#seMuX'); await p.waitForTimeout(150); const sin0 = await p.evaluate(() => ({ cur: !!music.cur, pick: !$('seMu0').hidden }));
+      const x2 = await exportBlob(p); const f2 = path.join(TMP, 'mv-sin.mp4'); fs.writeFileSync(f2, Buffer.from(x2.b64 || '', 'base64'));
+      const sin = { hi: band(f2, 2500), voz: band(f2, 330) };
+      check('el clip se exporta con la canción (el trozo desde el segundo 12) y con la voz del clip', !!x1.b64 && con.hi > -32 && con.hi - con.lo > 15 && con.voz > -40, con);
+      check('«Quitar»: el clip se exporta sin la canción', !sin0.cur && sin0.pick && !!x2.b64 && sin.hi < con.hi - 25 && sin.voz > -40, { sin, con });
+      // 10) elegir canción desde el panel del clip: ventana con las virales, el buscador y Tu música; «Usar» la pone al momento
+      await p.click('#seMuPick'); await p.waitForSelector('#mvPickBk .mv-r');
+      const m10 = { tab: await p.textContent('#mvPickBk .mv-tabs .on'), bt: (await rows('#mvPickBk'))[0].bt.join('|') };
+      // sin audio directo ni en la ficha del sonido: el grabador baja el sonido de un vídeo que la usa (y se avisa)
+      await p.evaluate(() => { window.__mv.audio = 'fallo'; window.__g.reqs.length = 0; });
+      await p.locator('#mvPickBk .mv-r', { hasText: 'Canción ES 3' }).locator('.mv-use').click();
+      await p.waitForFunction(() => !$('mvPickBk') && music.cur && music.cur.id === 'tt:7000000000000000013', null, { timeout: 20000 });
+      const m10b = await p.evaluate(() => ({ req: window.__g.reqs[0], via: music.cur.via, t: $('seMuT').textContent, toast: $('toast').textContent, start: $('mStart').value, vol: $('mVol').value, sound: window.__mv.calls.some(c => c.kind === 'sound' && c.id === '7000000000000000013'), lib: music.lib.length }));
+      check('en el panel, «Elegir canción» abre las virales y «Usar» la pone al momento en el clip', m10.tab === 'En tendencia' && m10.bt === 'Usar|Ver en TikTok' && m10b.t === 'Canción ES 3' && m10b.start === '0' && m10b.vol === '80' && m10b.lib === 2, { m10, m10b });
+      check('si TikTok no da el audio (ni directo ni en la ficha), el grabador baja el sonido de un vídeo que la usa, y se avisa', m10b.sound && m10b.req && m10b.req.kind === 'musica_audio' && m10b.req.id === '7000000000000000013' && /video\/7300000000000000003$/.test(m10b.req.vids[0]) && m10b.via === 'video' && /puede llevar voces/.test(m10b.toast), m10b);
+      await p.evaluate(() => { window.__mv.audio = 'ok'; });
+      // Tu música: lo guardado, usar otra y quitar una
+      await p.click('#seMuChg'); await p.waitForSelector('#mvPickBk .mv-r'); await p.locator('#mvPickBk .mv-tabs button', { hasText: 'Tu música' }).click();
+      const l10 = await rows('#mvPickBk');
+      await p.locator('#mvPickBk .mv-r', { hasText: 'Canción ES 2' }).locator('.mv-use').click(); await p.waitForFunction(() => !$('mvPickBk') && music.cur && music.cur.id === 'tt:7000000000000000012');
+      const l10b = await p.evaluate(() => ({ start: $('mStart').value, st: $('seMuStartV').textContent }));
+      check('«Tu música»: las canciones guardadas; al usar una, empieza donde la dejaste la última vez', l10.length === 2 && l10.map(x => x.t).join() === 'Canción ES 2,Canción ES 3' && l10[1].bt.join('|') === 'En este clip|Quitar de Tu música' && l10b.start === '12' && l10b.st === '0:12 de 0:20', { l10, l10b });
+      // 11) cada clip tiene su música: al cerrar y abrir otro, empieza sin ella; al volver al primero, sigue con la suya
+      const pid = await p.evaluate(async () => { const id = curProj; await stEdClose(); await sleep(300); return id; });
+      await p.evaluate(async () => { await newClip(); $('ezFile').value = ''; }); await p.setInputFiles('#ezFile', tone()); await p.waitForFunction(() => loaded && !$('stEd').hidden && !$('seExp').disabled, null, { timeout: 30000 });
+      const c11 = await p.evaluate(() => ({ cur: !!music.cur, pick: !$('seMu0').hidden }));
+      const c11b = await p.evaluate(async id => { await stEdClose(); await sleep(300); const e = projIndex.find(x => x.id === id); if (!e) return { e: false }; await openProject(e); await sleep(600); return { e: true, cur: music.cur && music.cur.id, start: $('mStart').value, vol: $('mVol').value, t: $('seMuT').textContent, keep: music.keep }; }, pid);
+      check('un clip nuevo empieza sin música; al volver a abrir el anterior sigue con su canción, su inicio y su volumen', !c11.cur && c11.pick && c11b.e && c11b.cur === 'tt:7000000000000000012' && c11b.start === '12' && c11b.vol === '80' && c11b.t === 'Canción ES 2' && c11b.keep, { c11, c11b });
+      await p.evaluate(async () => { await stEdClose(); await sleep(200); setHomeSec('musica'); }); await p.locator('#mvHost .mv-tabs button', { hasText: 'Tu música' }).click();
+      await p.locator('#mvHost .mv-r', { hasText: 'Canción ES 3' }).locator('.mv-del').click(); await p.click('.ok-card .ok-yes'); await p.waitForFunction(() => music.lib.length === 1);
+      const d11 = await p.evaluate(async () => ({ db: (await db.all()).map(x => x.title).join(), rows: document.querySelectorAll('#mvHost .mv-r').length, add: !!document.querySelector('#mvHost .mv-add') }));
+      check('en «Tu música» de la sección se puede quitar una canción (con confirmación) y añadir las tuyas', d11.db === 'Canción ES 2' && d11.rows === 1 && d11.add, d11);
+      check('sin errores en Música viral', !errs.length, errs[0]);
+      await ctx.close();
+    }
   } finally { await b.close(); }
   const r = result(); console.log(`  ${r.oks} bien, ${r.fails} mal`); process.exit(r.fails ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });

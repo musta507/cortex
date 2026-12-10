@@ -205,6 +205,90 @@ ok.append([v['title'] for v in kv_] == ['hoy', 'ayer'] and kv_[0]['dur'] == 3600
           [u for _, u in mv] == ['https://stream.kick.com/b/160p30/playlist.m3u8', 'https://stream.kick.com/b/1080p60/playlist.m3u8'])
 print('  directos guardados · Kick:', [v['title'] for v in kv_], '| Twitch:', [(v['id'], v['dur']) for v in tv_], '| calidades de Kick (baja para escuchar, alta para el trozo):', [u.rsplit('/', 2)[1] for _, u in mv])
 
+# 9) Música viral: canciones en tendencia (Centro Creativo de TikTok), buscador y el audio de una canción, sin salir a internet
+spec4 = importlib.util.spec_from_file_location('gr4', os.path.join(G, 'cortex_grabador.py')); g4 = importlib.util.module_from_spec(spec4); spec4.loader.exec_module(g4)
+for dd in ('req', 'out'): os.makedirs(os.path.join(g4.DL, dd), exist_ok=True)
+def cancion(c, i, api=True):
+    if api: return {'clip_id': 'c%s%d' % (c, i), 'song_id': str(7000000000000000000 + i), 'title': 'Canción %s %d' % (c, i), 'author': 'Artista %d' % i, 'cover': 'https://p16.tiktokcdn.com/%s%d.jpeg' % (c, i), 'duration': 60,
+                    'rank': i, 'rank_diff': 0 if i % 4 == 0 else i, 'rank_diff_type': i % 4 + 1, 'country_code': c, 'related_items': [{'item_id': 7300000000000000000 + i}], 'music_url': 'https://sf16-ies-music-sg.tiktokcdn.com/obj/%s%d.mp3' % (c, i), 'trend': [{'time': 1, 'value': 0.5}]}
+    return {'clipId': 'c%s%d' % (c, i), 'songId': str(7000000000000000000 + i), 'title': 'Canción %s %d' % (c, i), 'author': 'Artista %d' % i, 'cover': 'x', 'rank': i, 'rankDiff': 2, 'rankDiffType': 3, 'countryCode': c}
+def pagina(arr): return ('<html><script id="__NEXT_DATA__" type="application/json">%s</script></html>' % json.dumps({'props': {'pageProps': {'dehydratedState': {'queries': [{'state': {'data': {'pages': [{'soundList': arr}]}}}]}}}})).encode()
+MP3 = b'ID3' + b'\x01' * 20000
+M4A = b'\x00\x00\x00\x20ftypM4A ' + b'\x02' * 20000
+modo4, vistos4 = ['lista'], []
+def get_fake(url, headers=None, timeout=25):
+    vistos4.append((url, dict(headers or {})))
+    if url.startswith(g4.CC_PAGE):
+        if modo4[0] == 'bloqueo': return 403, b'<html><body>Access Denied</body></html>'
+        c = 'US' if modo4[0] == 'otro' else url.split('countryCode=')[1][:2]
+        return 200, pagina([cancion(c, i, False) for i in (2, 1, 3)])
+    if url.startswith(g4.CC_API):
+        if modo4[0] != 'lista': return 200, json.dumps({'code': 40101, 'msg': 'no permission'}).encode()
+        c, pg = url.split('country_code=')[1][:2], int(url.split('page=')[1][0])
+        return 200, json.dumps({'code': 0, 'data': {'sound_list': [cancion(c, i) for i in range(1 + 20 * (pg - 1), 21 + 20 * (pg - 1))]}} if pg < 3 else {'code': 40101, 'msg': 'please login'}).encode()
+    if url == 'https://sf16-ies-music-sg.tiktokcdn.com/obj/buena.mp3': return 200, MP3
+    if url == 'https://sf16-ies-music-sg.tiktokcdn.com/obj/caducada.mp3': return 403, b'<html>Forbidden</html>'
+    if url == 'https://sf16-ies-music-sg.tiktokcdn.com/obj/deficha.m4a': return 200, M4A
+    if '/video/7300000000000000001' in url:
+        return 200, ('<html><script id="__UNIVERSAL_DATA_FOR_REHYDRATION__" type="application/json">%s</script></html>' % json.dumps({'__DEFAULT_SCOPE__': {'webapp.video-detail': {'itemInfo': {'itemStruct': {'id': '1', 'music': {'id': '7000000000000000001', 'title': 'x', 'playUrl': 'https://sf16-ies-music-sg.tiktokcdn.com/obj/deficha.m4a'}}}}}})).encode()
+    return 404, b''
+g4.http_get = get_fake; g4.time.sleep = lambda s: None
+def musica(rid, q, fn=None):
+    (fn or g4.musica_one)(rid, q); o = json.load(open(os.path.join(g4.DL, 'out', rid + '.json'), encoding='utf-8'))
+    o['items'] = [json.loads(l) for l in open(os.path.join(g4.BASE, o['file']), encoding='utf-8')] if o.get('file', '').endswith('.jsonl') else None
+    return o
+m1 = musica('m1', {'kind': 'musica', 'modo': 'top', 'country': 'es', 'period': 30})
+ok.append(m1['status'] == 'done' and m1['via'] == 'lista' and m1['country'] == 'ES' and m1['login'] and len(m1['items']) == 40 and [x['rank'] for x in m1['items'][:3]] == [1, 2, 3] and m1['items'][0]['title'] == 'Canción ES 1' and
+          m1['items'][0]['audio'].endswith('ES1.mp3') and m1['items'][0]['vids'] == ['https://www.tiktok.com/@/video/7300000000000000001'] and [x['mov'] for x in m1['items'][:4]] == ['igual', 'baja', 'nuevo', 'sube'] and
+          any('period=30' in u and 'country_code=ES' in u and h.get('Referer') for u, h in vistos4))
+print('9 música en tendencia (lista directa):', m1['status'], m1.get('via'), m1.get('country'), len(m1['items'] or []), 'canciones | sube/baja:', [x['mov'] for x in m1['items'][:4]], '| más hojas piden sesión:', m1.get('login'))
+modo4[0] = 'escrito'; m2 = musica('m2', {'kind': 'musica', 'modo': 'top', 'country': 'MX'})
+modo4[0] = 'otro'; m3 = musica('m3', {'kind': 'musica', 'modo': 'top', 'country': 'CO'})
+modo4[0] = 'bloqueo'; m4 = musica('m4', {'kind': 'musica', 'modo': 'top', 'country': 'ES'})
+ok.append(m2['via'] == 'escrito' and m2['country'] == 'MX' and [x['rank'] for x in m2['items']] == [1, 2, 3] and m2['items'][0]['mov'] == 'baja' and
+          m3['via'] == 'otro-pais' and m3['country'] == 'US' and m3['pedido'] == 'CO' and len(m3['items']) == 3 and m4['status'] == 'done' and m4['n'] == 0 and 'Access Denied' in m4.get('vacio', ''))
+print('  sin lista directa: lo escrito en la página:', m2['via'], len(m2['items']), '| TikTok da otro país:', m3['via'], m3['country'], '| bloqueado:', m4['n'], repr(m4.get('vacio')))
+g4.run = lambda cmd, timeout=120: (0, json.dumps({'entries': [{'id': 'abcDEF12345', 'title': 'La Morocha (Video Oficial)', 'channel': 'Luck Ra', 'duration': 172, 'view_count': 5}, {'id': 'largo000000', 'title': 'Mix 2 horas', 'duration': 7200}, {'id': '<mal>', 'title': 'x'}]}), '') if cmd[-1] == 'ytsearch15:la morocha' else (1, '', 'ERROR')
+m5 = musica('m5', {'kind': 'musica', 'modo': 'buscar', 'q': 'la morocha'})
+ok.append(m5['via'] == 'youtube' and [(x['id'], x['artist'], x['src'], x['yt']) for x in m5['items']] == [('yt:abcDEF12345', 'Luck Ra', 'youtube', 'https://www.youtube.com/watch?v=abcDEF12345')])
+print('  buscar (YouTube):', [(x['id'], x['title']) for x in m5['items']])
+# el audio: directo → ficha de un vídeo que la usa → el sonido de ese vídeo (yt-dlp)
+yt_pedidos = []
+def ytdlp_fake(args, url, stop=None, timeout=900):
+    yt_pedidos.append(url); o = args[args.index('-o') + 1]
+    if 'falla' in url: return 1, '', 'ERROR: Video not available'
+    open(o.replace('%(ext)s', 'm4a'), 'wb').write(M4A); return 0, '', ''
+g4.ytdlp_stop = ytdlp_fake
+A = lambda rid, q: musica(rid, dict(q, kind='musica_audio'), g4.musica_audio_one)
+a1 = A('a1', {'id': '7000000000000000001', 'audio': 'https://sf16-ies-music-sg.tiktokcdn.com/obj/buena.mp3'})
+a2 = A('a2', {'id': '7000000000000000001', 'audio': 'https://sf16-ies-music-sg.tiktokcdn.com/obj/caducada.mp3', 'vids': ['https://www.tiktok.com/@/video/7300000000000000001']})
+a3 = A('a3', {'id': '7000000000000000009', 'audio': '', 'vids': ['https://www.tiktok.com/@clipero/video/7300000000000000009']})
+a4 = A('a4', {'id': 'yt:abcDEF12345', 'yt': 'https://www.youtube.com/watch?v=abcDEF12345'})
+a5 = A('a5', {'id': '1', 'audio': 'https://evil.example/x.mp3', 'vids': ['https://evil.example/@a/video/1', 'file:///etc/passwd'], 'yt': 'https://evil.example/watch?v=1'})
+a6 = A('a6', {'id': '2', 'vids': ['https://www.tiktok.com/@falla/video/99']})
+leer = lambda o: open(os.path.join(g4.BASE, o['file']), 'rb').read() if o.get('file') else b''
+ok.append((a1['status'], a1['via'], a1['ext']) == ('done', 'directo', 'mp3') and leer(a1) == MP3 and (a2['via'], a2['ext']) == ('ficha', 'm4a') and leer(a2) == M4A and (a3['via'], a3['ext']) == ('video', 'm4a') and
+          (a4['via'], a4['ext']) == ('youtube', 'm4a') and yt_pedidos == ['https://www.tiktok.com/@clipero/video/7300000000000000009', 'https://www.youtube.com/watch?v=abcDEF12345', 'https://www.tiktok.com/@falla/video/99'] and
+          a5['status'] == 'error' and a5['code'] == 'sinaudio' and not any('evil' in u for u, _ in vistos4) and a6['status'] == 'error' and 'Video not available' in a6['detalle'] and
+          g4.audio_kind(b'<html>' + b'x' * 50) == '' and g4.tt_audio_ok('https://v16.tiktokcdn.com/a') and not g4.tt_audio_ok('http://v16.tiktokcdn.com/a') and not g4.tt_audio_ok('https://tiktokcdn.com.evil.com/a'))
+print('  audio: directo', a1.get('via'), a1.get('ext'), '| caducado → ficha del vídeo:', a2.get('via'), a2.get('ext'), '| sin dirección → sonido del vídeo:', a3.get('via'), '| YouTube:', a4.get('via'), '| de fuera de TikTok:', a5.get('code'), '| vídeo que falla:', a6.get('code'))
+viejo_mp3 = os.path.join(g4.MUS, 'a_viejo.mp3'); open(viejo_mp3, 'wb').write(MP3); os.utime(viejo_mp3, (now - 3 * 86400, now - 3 * 86400)); g4.musica_clean()
+ok.append(not os.path.exists(viejo_mp3) and os.path.exists(os.path.join(g4.BASE, a1['file'])))
+print('  los audios de hace días se borran solos:', not os.path.exists(viejo_mp3))
+# la petición entra por la misma cola que las descargas
+time.sleep = _real_sleep
+threading.Thread(target=g4.downloads_loop, daemon=True).start()
+json.dump({'kind': 'musica', 'modo': 'buscar', 'q': 'la morocha'}, open(os.path.join(g4.DL, 'req', 'cola1.json'), 'w'))
+for _ in range(60):
+    _real_sleep(0.1)
+    try:
+        c1 = json.load(open(os.path.join(g4.DL, 'out', 'cola1.json'), encoding='utf-8'))
+        if c1.get('status') == 'done': break
+    except Exception: c1 = {}
+ok.append(c1.get('status') == 'done' and c1.get('n') == 1 and json.load(open(os.path.join(g4.DL, 'vivo.json')))['v'] >= 44)
+print('  por la cola de descargas:', c1.get('status'), c1.get('n'), '| versión del grabador:', g4.GRABADOR_VERSION)
+
+g4.write_json = lambda *a, **k: None
 shutil.rmtree(G, ignore_errors=True)
 print('  %d bien, %d mal' % (sum(ok), len(ok) - sum(ok)))
 sys.exit(0 if all(ok) else 1)

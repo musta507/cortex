@@ -153,7 +153,7 @@ function createWindow() {
   Menu.setApplicationMenu(null);
   win.once('ready-to-show', () => { win.maximize(); win.show(); });
   // al cerrar Cortex se cierra todo (también la ventana escondida del radar): si no, la app se quedaba abierta sin ventana
-  win.on('closed', () => { win = null; quitting = true; try { if (rw && !rw.isDestroyed()) rw.destroy(); } catch {} try { if (xw && !xw.isDestroyed()) xw.destroy(); } catch {} app.quit(); });
+  win.on('closed', () => { win = null; quitting = true; try { if (rw && !rw.isDestroyed()) rw.destroy(); } catch {} try { if (xw && !xw.isDestroyed()) xw.destroy(); } catch {} try { if (mw && !mw.isDestroyed()) mw.destroy(); } catch {} app.quit(); });
   win.loadFile(pageToOpen());
   win.webContents.once('did-finish-load', gpuReport);
   // lo que la página apunta sobre tiempos (cambio de formato, exportación) se guarda también en el registro de la app
@@ -225,6 +225,38 @@ async function xRun(q) {
   if (!w.isVisible()) w.webContents.loadURL('about:blank').catch(() => {});
   return r;
 }
+/* ---------- Música viral: canciones en tendencia (Centro Creativo de TikTok) y buscador de sonidos (la lectura está en musica.js) ----------
+   La lista en tendencia se lee con otra ventana escondida (misma sesión aparte que la de TikTok del radar, nunca la de tu navegador).
+   El buscador y la ficha de un sonido usan la ventana de TikTok del radar, una cosa detrás de otra. */
+const musica = require('./musica');
+const CC = process.env.CORTEX_CC_BASE || 'https://ads.tiktok.com';   // para probarlo sin TikTok
+let mw = null, mwQueue = Promise.resolve();
+function musicaWin() {
+  if (mw && !mw.isDestroyed()) return mw;
+  const ses = session.fromPartition('persist:tiktok');
+  try { ses.setUserAgent(ses.getUserAgent().replace(/\s?Electron\/\S+/, '').replace(/\s?cortex\/\S+/i, '')); } catch {}
+  mw = new BrowserWindow({ show: false, width: 1280, height: 900, title: 'Centro Creativo de TikTok · Cortex', autoHideMenuBar: true, icon: path.join(__dirname, 'icon.png'),
+    webPreferences: { partition: 'persist:tiktok', backgroundThrottling: false, contextIsolation: true, sandbox: true } });
+  mw.webContents.setAudioMuted(true);
+  mw.on('close', e => { if (!quitting && win && !win.isDestroyed()) { e.preventDefault(); mw.hide(); mw.webContents.setAudioMuted(true); mw.webContents.loadURL('about:blank').catch(() => {}); } });
+  mw.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  return mw;
+}
+async function musicaTop(q) {
+  const w = musicaWin();
+  if (q.auto && w.isVisible()) return { ok: true, items: [], espera: true };   // la tienes abierta: la lectura automática no te la quita
+  const r = await musica.ccRun(w.webContents, q, { base: CC, log });
+  if (!w.isVisible()) w.webContents.loadURL('about:blank').catch(() => {});   // escondida no se queda gastando
+  return r;
+}
+function musicaRun(q) {
+  q = q || {};
+  if (q.kind === 'search') return (rwQueue = rwQueue.then(() => musica.ttSounds(radarWin().webContents, q, { base: TT, log }), () => musica.ttSounds(radarWin().webContents, q, { base: TT, log })));
+  if (q.kind === 'sound') return (rwQueue = rwQueue.then(() => musica.ttSound(radarWin().webContents, q, { base: TT, log }), () => musica.ttSound(radarWin().webContents, q, { base: TT, log })));
+  return (mwQueue = mwQueue.then(() => musicaTop(q), () => musicaTop(q)));
+}
+// el audio de un sonido: solo se baja de los servidores de TikTok, con la sesión aparte de la app
+const musicaAudio = u => musica.audioGet(session.fromPartition('persist:tiktok'), String(u || ''), { log, extra: [process.env.CORTEX_TT_BASE, process.env.CORTEX_CC_BASE].filter(Boolean).map(x => { try { return new URL(x).origin; } catch { return ''; } }) });
 async function radarRun(q) {
   const w = radarWin(), wc = w.webContents, items = new Map(), reqs = new Set();
   const term = String(q.q || '').trim().replace(/^[#@]/, '');
@@ -286,6 +318,13 @@ app.whenReady().then(() => {
   ipcMain.handle('cx:openFolder', (e, p) => shell.openPath(p === 'descargas' ? app.getPath('downloads') : GRAB));
   ipcMain.handle('cx:radar', (e, q) => (rwQueue = rwQueue.then(() => radarRun(q || {}), () => radarRun(q || {}))));
   ipcMain.handle('cx:radarShow', (e, u) => { const w = radarWin(); if (u && /^https:\/\/(www\.)?tiktok\.com\//.test(u)) w.loadURL(u); w.webContents.setAudioMuted(false); w.show(); w.focus(); return true; });
+  ipcMain.handle('cx:musica', (e, q) => musicaRun(q));
+  ipcMain.handle('cx:musicaAudio', (e, u) => musicaAudio(u));
+  // enseñar la ventana para que inicies sesión o pases la verificación tú: la del Centro Creativo o la de TikTok
+  ipcMain.handle('cx:musicaShow', (e, cual) => {
+    if (cual === 'tiktok') { const w = radarWin(); w.webContents.setAudioMuted(false); w.show(); w.focus(); return true; }
+    const w = musicaWin(); log('música: se enseña la ventana del Centro Creativo'); w.loadURL(CC + musica.CC_PAGE).catch(() => {}); w.show(); w.focus(); return true;
+  });
   ipcMain.handle('cx:xcom', (e, q) => (xwQueue = xwQueue.then(() => xRun(q), () => xRun(q))));
   // enseñar la ventana de X para que inicies sesión tú (o veas la comunidad): solo abre X
   ipcMain.handle('cx:xShow', (e, u) => { const w = xWin(), c = xcom.xcUrl(u, XB); log('x: se enseña la ventana (' + (c ? 'comunidad' : 'iniciar sesión') + ')'); w.loadURL(c ? c.url : XB + '/i/flow/login').catch(() => {}); w.webContents.setAudioMuted(false); w.show(); w.focus(); return true; });

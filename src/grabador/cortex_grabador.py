@@ -12,7 +12,7 @@ No hace falta tocar nada aquí: Cortex escribe config.json y tú solo abres
 """
 import os, sys, json, time, threading, subprocess, shutil, re, glob, wave, traceback, datetime, uuid
 
-GRABADOR_VERSION = 43   # Cortex solo lo sobrescribe con una versión más nueva
+GRABADOR_VERSION = 44   # Cortex solo lo sobrescribe con una versión más nueva
 BASE = os.path.dirname(os.path.abspath(__file__))
 CFG = os.path.join(BASE, 'config.json')
 DIRS = os.path.join(BASE, 'directos')
@@ -2207,6 +2207,318 @@ def orig_one(rid, q):
         log('Fallo buscando el clip en el directo: %s' % traceback.format_exc()[-600:])
 
 
+# ---------------------------------------------------------------- Música viral: canciones en tendencia en TikTok, buscador y el audio de un sonido
+# Cortex deja en descargas/req:
+#   {"kind": "musica", "modo": "top", "country": "ES", "period": 7}   la lista pública del Centro Creativo de TikTok
+#   {"kind": "musica", "modo": "buscar", "q": "nombre"}               canciones con ese nombre (en YouTube: desde aquí no se puede buscar en TikTok)
+#   {"kind": "musica_audio", "id": …, "audio": …, "vids": […], "link": …, "yt": …}   el audio de una canción
+# Nunca se entra con la sesión de TikTok de tu navegador.
+MUS = os.path.join(DL, 'musica')
+CC_PAGE = 'https://ads.tiktok.com/business/creativecenter/inspiration/popular/music/pc/en'
+CC_API = 'https://ads.tiktok.com/creative_radar_api/v1/popular_trend/sound/rank_list'
+TT_AUDIO_HOSTS = re.compile(r'(^|\.)(tiktokcdn\.com|tiktokcdn-us\.com|tiktokcdn-eu\.com|tiktokv\.com|tiktokv\.us|tiktokv\.eu|tiktok\.com|ibytedtos\.com|byteoversea\.com|muscdn\.com|ibyteimg\.com|byteimg\.com)$', re.I)
+_mus_ses = [None]
+
+
+def http_get(url, headers=None, timeout=25):
+    """(código, contenido en bytes). Con curl_cffi (se hace pasar por Chrome y recuerda las cookies de esa visita); si no está, con lo que trae Python."""
+    h = dict(headers or {})
+    try:
+        from curl_cffi import requests as cr
+        if _mus_ses[0] is None:
+            _mus_ses[0] = cr.Session(impersonate='chrome')
+        r = _mus_ses[0].get(url, timeout=timeout, headers=h)
+        return r.status_code, r.content
+    except ImportError:
+        pass
+    except Exception as e:
+        return 0, str(e).encode('utf-8', 'ignore')
+    try:
+        import urllib.request, urllib.error
+        h.setdefault('User-Agent', ORIG_UA)
+        try:
+            with urllib.request.urlopen(urllib.request.Request(url, headers=h), timeout=timeout) as r:
+                return r.status, r.read()
+        except urllib.error.HTTPError as e:
+            return e.code, b''
+    except Exception as e:
+        return 0, str(e).encode('utf-8', 'ignore')
+
+
+def _num(x):
+    try:
+        return float(re.sub(r'[^\d.-]', '', str(x if x is not None else 0)) or 0)
+    except Exception:
+        return 0
+
+
+def cc_collect(o, out, d=0):
+    """Las canciones que vienen en una respuesta del Centro Creativo, con los nombres que traigan (clip_id / clipId…)."""
+    if d > 40:
+        return
+    if isinstance(o, list):
+        for x in o:
+            cc_collect(x, out, d + 1)
+        return
+    if not isinstance(o, dict):
+        return
+    sid = o.get('song_id') or o.get('songId') or o.get('clip_id') or o.get('clipId')
+    if sid and isinstance(o.get('title'), str) and ('author' in o or 'rank' in o or 'cover' in o):
+        out.setdefault(str(sid), o)
+        return
+    for v in o.values():
+        if isinstance(v, (dict, list)):
+            cc_collect(v, out, d + 1)
+
+
+def cc_norm(o):
+    def g(*ks):
+        for k in ks:
+            if o.get(k) not in (None, ''):
+                return o[k]
+        return None
+    sid = str(g('song_id', 'songId', 'clip_id', 'clipId'))
+    rt, rd = int(_num(g('rank_diff_type', 'rankDiffType'))), _num(g('rank_diff', 'rankDiff'))
+    mov = {4: 'nuevo', 1: 'sube', 3: 'baja', 2: 'igual'}.get(rt) or ('sube' if rd > 0 else 'baja' if rd < 0 else '')
+    rel = g('related_items', 'relatedItems') or []
+    vids = ['https://www.tiktok.com/@/video/%s' % (x.get('item_id') or x.get('itemId')) for x in rel if isinstance(x, dict) and (x.get('item_id') or x.get('itemId'))][:4]
+    tr = g('trend') or []
+    return {'id': sid, 'clip': str(g('clip_id', 'clipId') or ''), 'title': str(o.get('title') or '')[:160], 'artist': str(g('author', 'artist') or '')[:120], 'cover': str(g('cover', 'cover_url', 'coverUrl') or ''),
+            'dur': _num(g('duration')), 'rank': int(_num(g('rank'))), 'diff': abs(int(rd)), 'mov': mov, 'rt': rt,
+            'link': str(g('link') or '') or ('https://www.tiktok.com/music/x-' + sid if sid.isdigit() else ''),
+            'audio': str(g('music_url', 'musicUrl', 'play_url', 'playUrl', 'audio_url', 'audioUrl', 'preview_url', 'previewUrl') or ''),
+            'country': str(g('country_code', 'countryCode') or '').upper(), 'vids': vids,
+            'usos': int(_num(g('video_count', 'videoCount', 'user_count', 'userCount', 'publish_cnt', 'publishCnt'))),
+            'trend': [(_num(x.get('value')) if isinstance(x, dict) else _num(x)) for x in tr if x is not None][-30:], 'src': 'tiktok'}
+
+
+def _script_json(html, sid):
+    m = re.search(r'<script[^>]*id="%s"[^>]*>(.*?)</' % re.escape(sid) + 'script>', html or '', re.S)   # («</» y «script>» van separados porque este archivo viaja dentro de la página)
+    if not m:
+        return None
+    try:
+        return json.loads(m.group(1))
+    except Exception:
+        return None
+
+
+def musica_top(country, period):
+    """Canciones en tendencia de un país. Devuelve (lista, info): info dice de qué país es de verdad y por dónde ha llegado."""
+    country = country.upper() if re.match(r'^[A-Za-z]{2}$', country or '') else 'ES'
+    period = period if period in (7, 30, 120) else 7
+    info = {'pedido': country, 'country': country, 'period': period, 'via': '', 'login': False}
+    page = '%s?countryCode=%s&period=%d' % (CC_PAGE, country, period)
+    code, body = http_get(page, {'Accept': 'text/html,application/xhtml+xml', 'Accept-Language': 'es-ES,es;q=0.9,en;q=0.8'})
+    html = (body or b'').decode('utf-8', 'ignore') if code == 200 else ''
+    escritas = {}
+    cc_collect(_script_json(html, '__NEXT_DATA__'), escritas)
+    escritas = [cc_norm(x) for x in escritas.values()]
+    log('🎵 Música en tendencia (%s, %d días): la página contesta %s, %d KB, %d canciones escritas' % (country, period, code, len(body or b'') // 1024, len(escritas)))
+    # la lista tal cual la pide la página (TikTok puede negarla sin la firma de la página: entonces queda lo escrito)
+    items = []
+    for pg in (1, 2, 3):
+        c2, b2 = http_get('%s?period=%d&page=%d&limit=20&rank_type=popular&new_on_board=false&commercial_music=false&country_code=%s' % (CC_API, period, pg, country),
+                          {'Accept': 'application/json, text/plain, */*', 'Referer': page, 'anonymous-user-id': uuid.uuid4().hex, 'timestamp': str(int(time.time())), 'lang': 'en'})
+        try:
+            j = json.loads((b2 or b'').decode('utf-8', 'ignore'))
+        except Exception:
+            j = None
+        if not isinstance(j, dict) or j.get('code') not in (0, None):
+            cod = j.get('code') if isinstance(j, dict) else None
+            if pg == 1 or cod not in (None, 0):
+                log('   lista directa, hoja %d: %s %s %s' % (pg, c2, cod if cod is not None else '', str((j or {}).get('msg') or '')[:80] if isinstance(j, dict) else 'sin respuesta legible'))
+            if re.search(r'login|permission|40101', '%s %s' % (cod, (j or {}).get('msg') if isinstance(j, dict) else '')):
+                info['login'] = True
+            break
+        m = {}
+        cc_collect(j, m)
+        nuevos = [cc_norm(x) for x in m.values()]
+        nuevos = [x for x in nuevos if (not x['country'] or x['country'] == country) and x['id'] not in {y['id'] for y in items}]
+        if not nuevos:
+            break
+        items += nuevos
+        time.sleep(0.4)
+    if items:
+        info['via'] = 'lista'
+    else:
+        mias = [x for x in escritas if not x['country'] or x['country'] == country]
+        if mias:
+            items, info['via'] = mias, 'escrito'
+        elif escritas:   # TikTok solo ha dado la de otro país: se entrega diciendo de cuál es
+            c = escritas[0]['country']
+            items, info['via'], info['country'] = [x for x in escritas if x['country'] == c], 'otro-pais', c
+    for x in items:
+        x['country'] = x['country'] or info['country']
+    items.sort(key=lambda x: x['rank'] or 999)
+    if not items:
+        t = re.sub(r'\s+', ' ', re.sub(r'<script.*?</' + 'script>|<style.*?</' + 'style>|<[^>]+>', ' ', (body or b'').decode('utf-8', 'ignore'), flags=re.S)).strip()[:200]
+        info['vacio'] = t
+        log('   sin canciones. Lo que había en la página: %s' % (t or '(nada)'))
+    else:
+        log('   %d canciones (vía %s%s), %d con audio' % (len(items), info['via'], '' if info['country'] == country else ', de ' + info['country'], sum(1 for x in items if x['audio'])))
+    return items, info
+
+
+def musica_buscar(q):
+    """Canciones con ese nombre, buscadas en YouTube (título, canal, duración). Solo las de menos de 10 minutos."""
+    q = (q or '').strip()[:80]
+    if not q:
+        return []
+    code, out, err = run([PY, '-m', 'yt_dlp', '--flat-playlist', '-J', '--no-warnings', 'ytsearch15:' + q], timeout=90)
+    res = []
+    try:
+        ents = json.loads(out).get('entries') or []
+    except Exception:
+        ents = []
+        log('🎵 Buscar «%s» en YouTube no ha ido: %s' % (q, ((err or '').strip().splitlines() or ['?'])[-1][:160]))
+    for e in ents:
+        vid, dur = str(e.get('id') or ''), e.get('duration') or 0
+        if not re.match(r'^[\w-]{6,20}$', vid) or (dur and dur > 600):
+            continue
+        th = e.get('thumbnails') or []
+        res.append({'id': 'yt:' + vid, 'title': str(e.get('title') or '')[:160], 'artist': str(e.get('channel') or e.get('uploader') or '')[:120], 'dur': dur,
+                    'cover': (th[-1].get('url') if th and isinstance(th[-1], dict) else '') or 'https://i.ytimg.com/vi/%s/mqdefault.jpg' % vid,
+                    'link': 'https://www.youtube.com/watch?v=' + vid, 'yt': 'https://www.youtube.com/watch?v=' + vid, 'audio': '', 'vids': [], 'usos': 0, 'views': e.get('view_count') or 0, 'src': 'youtube'})
+    log('🎵 Buscar «%s»: %d canciones en YouTube' % (q, len(res)))
+    return res[:12]
+
+
+def musica_one(rid, q):
+    outj = os.path.join(DL, 'out', rid + '.json')
+    os.makedirs(MUS, exist_ok=True)
+    musica_clean()
+    if q.get('modo') == 'buscar':
+        write_json(outj, {'status': 'working', 'msg': 'Buscando la canción…'})
+        items, info = musica_buscar(q.get('q')), {'via': 'youtube'}
+    else:
+        write_json(outj, {'status': 'working', 'msg': 'Leyendo las canciones en tendencia…'})
+        try:
+            per = int(q.get('period') or 7)
+        except Exception:
+            per = 7
+        items, info = musica_top(str(q.get('country') or 'ES'), per)
+    with open(os.path.join(MUS, rid + '.jsonl'), 'w', encoding='utf-8') as f:
+        for x in items:
+            f.write(json.dumps(x, ensure_ascii=False) + '\n')
+    write_json(outj, dict(info, status='done', p=1, file='descargas/musica/' + rid + '.jsonl', n=len(items)))
+
+
+def audio_kind(b):
+    """«mp3», «m4a», «ogg», «wav» según cómo empieza el archivo; '' si no parece audio."""
+    if not b or len(b) < 12:
+        return ''
+    if b[:3] == b'ID3' or (b[0] == 0xFF and (b[1] & 0xE0) == 0xE0):
+        return 'mp3'
+    if b[4:8] == b'ftyp':
+        return 'm4a'
+    if b[:4] == b'OggS':
+        return 'ogg'
+    if b[:4] == b'RIFF':
+        return 'wav'
+    return ''
+
+
+def tt_audio_ok(url):
+    try:
+        from urllib.parse import urlparse
+        u = urlparse(url or '')
+        return u.scheme == 'https' and bool(TT_AUDIO_HOSTS.search(u.hostname or ''))
+    except Exception:
+        return False
+
+
+def _find_play(o, sid=None, d=0):
+    """La dirección del audio (playUrl) del sonido dentro de lo que trae la página de un vídeo o de un sonido de TikTok."""
+    if d > 16:
+        return None
+    if isinstance(o, list):
+        for x in o:
+            r = _find_play(x, sid, d + 1)
+            if r:
+                return r
+        return None
+    if not isinstance(o, dict):
+        return None
+    m = o.get('music')
+    if isinstance(m, dict) and isinstance(m.get('playUrl'), str) and m['playUrl'] and (not sid or str(m.get('id')) == sid):
+        return m['playUrl']
+    for v in o.values():
+        if isinstance(v, (dict, list)):
+            r = _find_play(v, sid, d + 1)
+            if r:
+                return r
+    return None
+
+
+def musica_clean():
+    try:
+        for f in glob.glob(os.path.join(MUS, '*')):
+            if time.time() - os.path.getmtime(f) > 2 * 86400:
+                os.remove(f)
+    except Exception:
+        pass
+
+
+def musica_audio_one(rid, q):
+    """El audio de una canción: 1) su dirección directa; 2) la que trae la página de un vídeo que la usa (o la del sonido);
+    3) el sonido de un vídeo que la usa, con yt-dlp (o el de YouTube si la canción vino de allí)."""
+    outj = os.path.join(DL, 'out', rid + '.json')
+    os.makedirs(MUS, exist_ok=True)
+    musica_clean()
+    sid = re.sub(r'[^\w-]', '', str(q.get('id') or ''))[:40] or rid
+    base = os.path.join(MUS, 'a_' + sid + '_' + rid)
+    write_json(outj, {'status': 'working', 'msg': 'Descargando la canción…'})
+    log('🎵 Audio de «%s»' % str(q.get('title') or sid)[:80])
+    why = []
+
+    def save(url, via):
+        if not tt_audio_ok(url):
+            why.append(via + ': dirección que no es de TikTok')
+            return None
+        code, b = http_get(url, {'Referer': 'https://www.tiktok.com/', 'Accept': '*/*'}, timeout=60)
+        ext = audio_kind(b) if code in (200, 206) else ''
+        if not ext or len(b) < 8000:
+            why.append('%s: TikTok contesta %s (%d bytes)' % (via, code, len(b or b'')))
+            return None
+        with open(base + '.' + ext, 'wb') as f:
+            f.write(b)
+        return base + '.' + ext
+    done, via = None, ''
+    if q.get('audio'):
+        done, via = save(str(q['audio']), 'directo'), 'directo'
+    tt_vids = [v for v in (q.get('vids') or []) if isinstance(v, str) and re.match(r'^https://www\.tiktok\.com/@[\w.-]*/video/\d+$', v)][:3]
+    if not done:
+        num = sid if sid.isdigit() else None
+        pages = ([str(q['link'])] if re.match(r'^https://www\.tiktok\.com/music/[^?#\s]+$', str(q.get('link') or '')) else []) + tt_vids
+        for pg in pages[:4]:
+            code, b = http_get(pg, {'Accept': 'text/html,application/xhtml+xml', 'Accept-Language': 'es-ES,es;q=0.9,en;q=0.8', 'Referer': 'https://www.tiktok.com/'})
+            html = (b or b'').decode('utf-8', 'ignore') if code == 200 else ''
+            play = _find_play(_script_json(html, '__UNIVERSAL_DATA_FOR_REHYDRATION__') or _script_json(html, 'SIGI_STATE'), num) if html else None
+            if not play:
+                why.append('ficha %s: %s, sin audio' % ('del sonido' if '/music/' in pg else 'de un vídeo', code))
+                continue
+            done, via = save(play, 'ficha'), 'ficha'
+            if done:
+                break
+    if not done:
+        yt = str(q.get('yt') or '')
+        url = yt if re.match(r'^https://www\.youtube\.com/watch\?v=[\w-]{6,20}$', yt) else (tt_vids[0] if tt_vids else '')
+        if url:
+            write_json(outj, {'status': 'working', 'msg': 'Descargando el sonido de un vídeo que la usa…' if 'tiktok' in url else 'Descargando la canción de YouTube…'})
+            code, out, err = ytdlp_stop(['-f', 'ba[ext=m4a]/ba/b', '-x', '--audio-format', 'm4a', '--no-playlist', '--match-filter', 'duration <= 900', '-o', base + '.%(ext)s'], url, timeout=300)
+            got = next((x for x in glob.glob(base + '.*') if x.endswith(('.m4a', '.mp3', '.opus', '.ogg', '.aac', '.webm'))), None)
+            if got and os.path.getsize(got) > 8000:
+                done, via = got, 'youtube' if 'youtube' in url else 'video'
+            else:
+                why.append('yt-dlp: ' + (((err or '').strip().splitlines() or ['no ha dejado ningún archivo'])[-1][-200:]))
+    if not done:
+        log('   No pude bajar el audio: %s' % ' | '.join(why or ['no hay de dónde sacarlo']))
+        write_json(outj, {'status': 'error', 'code': 'sinaudio', 'error': 'No he podido bajar el audio de esta canción.', 'detalle': ' | '.join(why)[:400]})
+        return
+    log('   ✅ Audio listo (%s, %d KB)' % (via, os.path.getsize(done) // 1024))
+    write_json(outj, {'status': 'done', 'p': 1, 'file': 'descargas/musica/' + os.path.basename(done), 'via': via, 'ext': done.rsplit('.', 1)[-1]})
+
+
 def hms_txt(t):
     t = int(max(0, t))
     return '%d:%02d:%02d' % (t // 3600, t % 3600 // 60, t % 60)
@@ -2231,7 +2543,7 @@ def downloads_loop():
 
             def run_dl(r=rid, qq=q):
                 try:
-                    (perfil_one if qq.get('kind') == 'perfil' else orig_one if qq.get('kind') == 'original' else download_one)(r, qq)
+                    {'perfil': perfil_one, 'original': orig_one, 'musica': musica_one, 'musica_audio': musica_audio_one}.get(qq.get('kind'), download_one)(r, qq)
                 except Exception as e:
                     write_json(os.path.join(DL, 'out', r + '.json'), {'status': 'error', 'error': str(e)})
             threading.Thread(target=run_dl, daemon=True).start()
