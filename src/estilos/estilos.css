@@ -2414,4 +2414,12 @@ body.cx-beta #setKeys,body.cx-beta #lvClippers,body.cx-beta .field:has(> #lvClip
 .se-murow{display:grid;grid-template-columns:30px 1fr;align-items:center;gap:10px}
 #seMuPlay{width:30px;height:30px;padding:0;border-radius:50%;display:grid;place-items:center;background:#fff;color:#111;border:0}
 #seMuPlay svg{width:14px;height:14px}
+.mv-st[hidden]{display:none}
+.mv-cf{display:inline-flex;align-items:center;gap:10px;flex-wrap:wrap}
+.mv-cf[hidden]{display:none}
+.mv-cfind{min-width:200px;max-width:260px;flex:none;padding:0 14px;height:36px;align-items:center;border-radius:99px}
+.mv-cfind input{font-size:13px;padding:0;height:100%}
+.mv-r.sin.nv{grid-template-columns:52px minmax(0,1fr) auto auto auto}
+.mv-card .mv-r.sin.nv{grid-template-columns:46px minmax(0,1fr) auto auto auto}
+@media (max-width:900px){.mv-r.sin.nv{grid-template-columns:46px minmax(0,1fr) auto auto}}
 </style>

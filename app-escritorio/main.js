@@ -226,26 +226,42 @@ async function xRun(q) {
   return r;
 }
 /* ---------- Música viral: canciones en tendencia (Centro Creativo de TikTok) y buscador de sonidos (la lectura está en musica.js) ----------
-   La lista en tendencia se lee con otra ventana escondida (misma sesión aparte que la de TikTok del radar, nunca la de tu navegador).
+   La lista en tendencia se lee con otra ventana escondida, con SU PROPIA sesión guardada (aparte de la de TikTok del radar y de tu navegador):
+   TikTok ya no enseña la lista sin cuenta, así que ahí es donde inicias sesión tú (una vez; se queda guardada).
    El buscador y la ficha de un sonido usan la ventana de TikTok del radar, una cosa detrás de otra. */
 const musica = require('./musica');
 const CC = process.env.CORTEX_CC_BASE || 'https://ads.tiktok.com';   // para probarlo sin TikTok
+const CC_PART = 'persist:tiktok-cc';
 let mw = null, mwQueue = Promise.resolve();
 function musicaWin() {
   if (mw && !mw.isDestroyed()) return mw;
-  const ses = session.fromPartition('persist:tiktok');
+  const ses = session.fromPartition(CC_PART);
   try { ses.setUserAgent(ses.getUserAgent().replace(/\s?Electron\/\S+/, '').replace(/\s?cortex\/\S+/i, '')); } catch {}
   mw = new BrowserWindow({ show: false, width: 1280, height: 900, title: 'Centro Creativo de TikTok · Cortex', autoHideMenuBar: true, icon: path.join(__dirname, 'icon.png'),
-    webPreferences: { partition: 'persist:tiktok', backgroundThrottling: false, contextIsolation: true, sandbox: true } });
+    webPreferences: { partition: CC_PART, backgroundThrottling: false, contextIsolation: true, sandbox: true } });
   mw.webContents.setAudioMuted(true);
   mw.on('close', e => { if (!quitting && win && !win.isDestroyed()) { e.preventDefault(); mw.hide(); mw.webContents.setAudioMuted(true); mw.webContents.loadURL('about:blank').catch(() => {}); } });
-  mw.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  // «Continuar con Google / Apple / Facebook» abre una ventanita: se deja abrir, con la misma sesión; lo demás no
+  mw.webContents.setWindowOpenHandler(({ url }) => /^https:\/\/(accounts\.google\.com|appleid\.apple\.com|(www|m)\.facebook\.com|([\w-]+\.)*tiktok\.com)\//i.test(url)
+    ? { action: 'allow', overrideBrowserWindowOptions: { width: 520, height: 700, autoHideMenuBar: true, parent: mw, webPreferences: { partition: CC_PART, contextIsolation: true, sandbox: true } } }
+    : { action: 'deny' });
   return mw;
+}
+// enseñarte la ventana del Centro Creativo para que inicies sesión (o pases la verificación) tú
+async function musicaShowCC() {
+  const w = musicaWin();
+  await w.webContents.loadURL(CC + musica.CC_TRENDS).catch(() => {});   // la página nueva del Centro Creativo, que es la que tiene el botón «Log in»
+  w.show(); w.focus();
+  setTimeout(() => { try { if (!w.isDestroyed() && w.isVisible()) musica.ccLoginClick(w.webContents); } catch {} }, 1500);
+  return true;
 }
 async function musicaTop(q) {
   const w = musicaWin();
-  if (q.auto && w.isVisible()) return { ok: true, items: [], espera: true };   // la tienes abierta: la lectura automática no te la quita
+  if (q.auto && w.isVisible()) return { ok: true, items: [], espera: true };   // la tienes abierta (iniciando sesión): la lectura automática no te la quita
   const r = await musica.ccRun(w.webContents, q, { base: CC, log });
+  if (r && r.ok && (r.items || []).length && w.isVisible()) { log('música: ya hay lista: se esconde la ventana del Centro Creativo'); w.hide(); }
+  // TikTok pide iniciar sesión (o una verificación) y lo has pedido tú: se te enseña la ventana. Sola, en segundo plano, nunca.
+  if (r && r.ok && !(r.items || []).length && (r.login || r.captcha) && q.show && !q.auto) { log('música: TikTok pide ' + (r.captcha ? 'una verificación' : 'iniciar sesión') + ': se enseña la ventana del Centro Creativo'); await musicaShowCC(); r.shown = true; }
   if (!w.isVisible()) w.webContents.loadURL('about:blank').catch(() => {});   // escondida no se queda gastando
   return r;
 }
@@ -323,7 +339,7 @@ app.whenReady().then(() => {
   // enseñar la ventana para que inicies sesión o pases la verificación tú: la del Centro Creativo o la de TikTok
   ipcMain.handle('cx:musicaShow', (e, cual) => {
     if (cual === 'tiktok') { const w = radarWin(); w.webContents.setAudioMuted(false); w.show(); w.focus(); return true; }
-    const w = musicaWin(); log('música: se enseña la ventana del Centro Creativo'); w.loadURL(CC + musica.CC_PAGE).catch(() => {}); w.show(); w.focus(); return true;
+    log('música: se enseña la ventana del Centro Creativo'); return musicaShowCC();
   });
   ipcMain.handle('cx:xcom', (e, q) => (xwQueue = xwQueue.then(() => xRun(q), () => xRun(q))));
   // enseñar la ventana de X para que inicies sesión tú (o veas la comunidad): solo abre X

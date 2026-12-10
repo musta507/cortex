@@ -24,6 +24,35 @@ const M = { a: { id: '7111', title: 'La Morocha', authorName: 'Luck Ra', playUrl
 const srv = http.createServer((q, s) => {
   const u = new URL(q.url, 'http://x'); vistas.push(q.url);
   const html = t => { s.writeHead(200, { 'content-type': 'text/html' }); s.end(t); }, json = o => { s.writeHead(200, { 'content-type': 'application/json' }); s.end(JSON.stringify(o)); };
+  // ---- la web nueva (dic. 2026): la dirección de siempre redirige a «trends/hashtag»; sin sesión no hay canciones ----
+  if (modo === 'nuevo') {
+    const dentro = /(^|;\s*)sid=1/.test(q.headers.cookie || ''), go = to => { s.writeHead(302, { location: to }); s.end(); };
+    const hashtag = '/creative/creativeCenter/trends/hashtag?countryCode=' + (u.searchParams.get('countryCode') || 'ES') + '&period=' + (u.searchParams.get('period') || '7') + '&region=US';
+    if (u.pathname === musica.CC_PAGE || /^\/creative\/creativeCenter\/trends(\/(music|song|sound))?$/.test(u.pathname)) return go(hashtag);
+    if (u.pathname === '/creative/creativeCenter/trends/hashtag') return html(`<!doctype html><meta charset="utf-8"><title>TikTok One Creative Suite</title><body style="height:3000px">
+      <nav><a href="/creative/creativeCenter/trends">Trends</a> <a href="/business/creativecenter/music">Commercial Music Library</a> ${dentro ? '<a href="/creative/creatormarketplace?aioChannel=creative_center">TikTok One</a> <span>Mi cuenta</span>' : '<button id="li">Log in</button>'}</nav>
+      <div role="tab">Hashtag</div><div role="tab">Creator</div><div role="tab">Video</div><p>Go to TikTok One to view more rankings and data. Trending hashtags of the last days.</p>
+      <script>fetch('/creative_radar_api/v1/user/info'); fetch('/cc_portal_api/api/trendsTcc'); fetch('/CreativeOne/KnowledgeAPI/GetHashtagList', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{"country":"ES"}' });
+      const b = document.getElementById('li'); if (b) b.onclick = () => { document.title = 'Log in'; };</script>`);
+    if (u.pathname === '/creative_radar_api/v1/user/info') return json({ code: 0, data: { user: dentro ? { id: 'u1' } : null } });
+    if (u.pathname === '/cc_portal_api/api/trendsTcc') return json({ code: 0, data: { tcc: [{ id: 1, title: 'Aviso', cover: 'x' }] } });
+    if (u.pathname === '/CreativeOne/KnowledgeAPI/GetHashtagList') return json({ code: 0, data: { list: [1, 2, 3].map(i => ({ hashtag_id: '9' + i, hashtag_name: 'reto' + i, title: 'reto' + i, rank: i, cover: 'x', video_count: 5 })) } });
+    // la biblioteca de música comercial: son canciones, pero NO es el ranking
+    if (u.pathname === '/business/creativecenter/music') return html(`<!doctype html><meta charset="utf-8"><title>Commercial Music Library</title><body><p>Commercial Music Library: música libre para anuncios, lista larga de temas.</p><script>fetch('/creative_radar_api/v1/music_library/list?page=1');</script>`);
+    if (u.pathname === '/creative_radar_api/v1/music_library/list') return json({ code: 0, data: { musics: [1, 2, 3, 4].map(i => ({ music_id: '55' + i, title: 'De biblioteca ' + i, author: 'Banco', cover_url: 'x', play_url: 'https://sf16.tiktokcdn.com/lib' + i + '.mp3' })) } });
+    // TikTok One: el ranking de canciones está detrás de la pestaña «Songs» y va con otros nombres y por POST
+    if (u.pathname === '/creative/creatormarketplace') return dentro ? html(`<!doctype html><meta charset="utf-8"><title>TikTok One</title><body style="height:3000px"><p>TikTok One: rankings and data for creators and brands, all in one place.</p>
+      <div class="tabs"><div class="tb">Creators</div><div class="tb" id="sg">Songs</div></div>
+      <script>document.getElementById('sg').onclick = () => fetch('/cc_portal_api/api/trendsSongs', { method: 'POST', headers: { 'content-type': 'application/json', 'x-firma': 'buena' }, body: JSON.stringify({ country: 'US', period: 7, page: 1, limit: 20 }) });</script>`) : go(hashtag);
+    if (u.pathname === '/cc_portal_api/api/trendsSongs') {
+      let b = ''; q.on('data', d => { b += d; }); q.on('end', () => { let o = {}; try { o = JSON.parse(b); } catch {}
+        if (!dentro || q.headers['x-firma'] !== 'buena') return json({ code: 40101, msg: 'please login' });
+        const n = o.page === 1 ? 20 : o.page === 2 ? 10 : 0;
+        json({ code: 0, data: { has_more: o.page < 2, list: Array.from({ length: n }, (_, k) => { const i = k + 1 + (o.page - 1) * 20; return { music_id: String(7100000000000000000n + BigInt(i)), music_name: `Tema ${o.country} ${i}`, singer: 'Cantante ' + i, cover_url: { url_list: [`https://p16-sg.tiktokcdn.com/t/${i}.jpeg`] }, play_url: { url_list: [`https://sf16-ies-music-sg.tiktokcdn.com/obj/t${i}.mp3`] }, video_cnt: 1000 * i }; }) } }); });
+      return;
+    }
+    s.writeHead(404); return s.end();
+  }
   if (u.pathname === musica.CC_PAGE) return html(ccPage(u));
   if (u.pathname.endsWith('/sound/rank_list')) {
     if (q.headers['user-sign'] !== 'firma-buena' || q.headers['anonymous-user-id'] !== 'anon-1') return json({ code: 40101, msg: 'no permission' });

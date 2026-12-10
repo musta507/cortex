@@ -281,6 +281,8 @@ async function ctRun(auto) {
     const r = await dlAsk({ kind: 'perfil', accounts: accs.map(a => a.startsWith('@') ? a.slice(1) : a), max: 30 }, 420000, m => ctSay(m, 'busy'));
     if (r.err) { ctSay(r.err === 'grab' ? 'Abre el grabador de Cortex para revisar las cuentas' : r.err === 'dir' ? 'Elige la carpeta del grabador en Ajustes → Directo' : 'No ha ido. Prueba otra vez en un rato', 'off'); return; }
     const got = (r.items || []).map(x => ({ id: String(x.id), url: x.url, acc: x.acc, desc: x.desc, ts: +x.ts || 0, views: +x.views || 0, likes: +x.likes || 0, dur: x.dur, thumb: x.thumb || '' })).filter(x => x.url);
+    // el sonido de cada vídeo leído va a «Música viral → De tu Catálogo» (sea viral o no)
+    try { await mcFeed((r.items || []).filter(x => x && x.url).map(x => ({ id: String(x.id), url: x.url, acc: x.acc, ts: +x.ts || 0, views: +x.views || 0, mu: x.mu || (x.track ? { title: x.track } : null) }))); } catch (e) { console.warn('catálogo: canciones', e); }
     // se juntan con lo anterior (las visitas se actualizan); se guarda lo de las últimas 3 semanas
     const prevAt = CT.at; const m = new Map(CT.items.map(x => [x.url, x])); for (const x of got) m.set(x.url, { ...(m.get(x.url) || {}), ...x });
     const cut = Date.now() / 1000 - 21 * 86400; CT.items = [...m.values()].filter(x => !x.ts || x.ts > cut).slice(-3000); CT.at = Date.now();

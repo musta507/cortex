@@ -36,6 +36,29 @@ app.whenReady().then(async () => {
   check('verificación de TikTok: no se inventa nada, se avisa y queda apuntado qué había en pantalla', r.ok && !r.items.length && r.captcha === true && logs.some(l => /música sin canciones · título: Security check/.test(l)), { r, logs: logs.slice(-2) });
   check('país o periodo raros: se usa España y 7 días', (await musica.ccRun(w.webContents, { country: '<script>', period: 999 }, o)).pedido === 'ES');
 
+  // ---- la web nueva de TikTok (dic. 2026): la dirección de siempre redirige y sin cuenta no hay canciones ----
+  check('se reconoce una canción con cualquier nombre de campo; un hashtag, un vídeo o un anuncio no lo son', musica.ccId({ music_id: 5, music_name: 'x', singer: 'y' }) === '5' && musica.ccId({ sound_id: 'a1', title: 't', cover: 'c' }) === 'a1' && musica.ccId({ id: 9, name: 'n', artist: 'a', play_url: 'u' }) === '9'
+    && !musica.ccId({ hashtag_id: 1, hashtag_name: 'h', title: 'h', rank: 1, cover: 'c' }) && !musica.ccId({ id: 3, item_id: 3, title: 'vídeo', author: 'a', play_url: 'u' }) && !musica.ccId({ id: 'anuncio', title: 'no es una canción' }) && !musica.ccId({ music_id: 5 }));
+  F.modo('nuevo'); logs.length = 0;
+  r = await musica.ccRun(w.webContents, { country: 'ES', period: 7, max: 50 }, o);
+  const L = () => logs.join('\n');
+  check('web nueva sin sesión: no se inventa nada (los hashtags no son canciones) y se dice que TikTok pide iniciar sesión', r.ok && r.gen === 2 && !r.items.length && r.login === true && r.logged === false && r.movida === true && !r.captcha, { r, logs });
+  check('sin sesión no se recorre nada más: solo la dirección de siempre y las tres nuevas', F.vistas().filter(v => /creatormarketplace|creativecenter\/music$/.test(v)).length === 0 && ['music', 'song', 'sound'].every(k => F.vistas().some(v => v.startsWith('/creative/creativeCenter/trends/' + k + '?countryCode=ES&period=7'))), F.vistas());
+  check('queda apuntado el camino: adónde lleva cada dirección, que hay «Log in», las pestañas, los enlaces de música y lo que pidió TikTok', /música · camino: \/business\/creativecenter\/inspiration\/popular\/music\/pc\/en\?countryCode=ES&period=7 → \/creative\/creativeCenter\/trends\/hashtag\?countryCode=ES&period=7&region=US «TikTok One Creative Suite»/.test(L()) && /música · sesión: sin iniciar \(la página enseña «Log in»\) · pestañas: Hashtag, Creator, Video/.test(L())
+    && /enlaces y pestañas de música: .*«Commercial Music Library» \/business\/creativecenter\/music/.test(L()) && /TikTok pidió: .*user\/info/.test(L()) && /TikTok pidió: .*GetHashtagList/.test(L()) && /listas de canciones recibidas: ninguna/.test(L()), logs);
+  check('«Log in» se pulsa por ti al enseñarte la ventana (la cuenta y la contraseña las pones tú)', (await w.loadURL(base + '/creative/creativeCenter/trends/hashtag'), await musica.ccLoginClick(w.webContents)) === true && w.webContents.getTitle() === 'Log in');
+  // «iniciar sesión» en la prueba: la galleta que deja el TikTok de mentira cuando entras (en la de verdad la pone TikTok cuando entras tú)
+  await session.fromPartition('persist:musica-prueba').cookies.set({ url: base, name: 'sid', value: '1' });
+  logs.length = 0; F.modo('nuevo');
+  r = await musica.ccRun(w.webContents, { country: 'ES', period: 7, max: 50 }, o);
+  check('web nueva con la sesión iniciada: se encuentra el ranking dentro de TikTok One (pestaña «Songs») y se lee España, las 30, en orden', r.ok && r.items.length === 30 && r.country === 'ES' && /explorada/.test(r.via) && /repetida/.test(r.via) && r.items[0].title === 'Tema ES 1' && r.items[0].rank === 1 && r.items[29].title === 'Tema ES 30' && !F.vistas().some(v => /creativecenter\/music$/.test(v)) && r.logged === true && r.login === false, { r: brief(r), i: r.items[0], logs });
+  const t1 = r.items[0] || {};
+  check('con otros nombres de campo (music_id, music_name, singer, { url_list })) sale igual: título, artista, portada, audio, enlace y usos', t1.id === '7100000000000000001' && t1.artist === 'Cantante 1' && /t\/1\.jpeg$/.test(t1.cover) && /obj\/t1\.mp3$/.test(t1.audio) && t1.link === 'https://www.tiktok.com/music/x-7100000000000000001' && t1.usos === 1000, t1);
+  check('la biblioteca de música comercial no se toma por el ranking; lo que la página pidió para EE. UU. no se mezcla', !r.items.some(x => /De biblioteca|Tema US/.test(x.title)), r.items.map(x => x.title).slice(0, 5));
+  check('queda apuntado por dónde se encontró y con qué campos', /camino: .*creatormarketplace\?aioChannel=creative_center → .*«TikTok One».*pestaña «Songs» → pulsada/.test(L()) && /listas de canciones recibidas: \/cc_portal_api\/api\/trendsSongs \(20, ranking, US, 7 d\) campos: music_id,music_name,singer/.test(L()) && /sesión: iniciada/.test(L()), logs);
+  await session.fromPartition('persist:musica-prueba').cookies.remove(base, 'sid');
+  F.modo('caso');
+
   // buscador: los sonidos de los vídeos que salen al buscar
   r = await musica.ttSounds(w.webContents, { q: 'la morocha', scrolls: 3 }, { ...o, slow: 0.7 });
   const ids = (r.items || []).map(x => x.id).join();

@@ -285,8 +285,51 @@ for _ in range(60):
         c1 = json.load(open(os.path.join(g4.DL, 'out', 'cola1.json'), encoding='utf-8'))
         if c1.get('status') == 'done': break
     except Exception: c1 = {}
-ok.append(c1.get('status') == 'done' and c1.get('n') == 1 and json.load(open(os.path.join(g4.DL, 'vivo.json')))['v'] >= 44)
+ok.append(c1.get('status') == 'done' and c1.get('n') == 1 and json.load(open(os.path.join(g4.DL, 'vivo.json')))['v'] >= 45)
 print('  por la cola de descargas:', c1.get('status'), c1.get('n'), '| versión del grabador:', g4.GRABADOR_VERSION)
+
+# 10) Catálogo → música: al leer una cuenta, cada vídeo de TikTok trae su sonido (número, título, autor, portada, audio)
+son = g4.sonido_de({'cortex_sonido': {'id': 7111, 'title': 'La Morocha', 'artist': 'Luck Ra', 'cover': '//p16.tiktokcdn.com/m.jpeg', 'audio': 'https://sf16.tiktokcdn.com/m.mp3', 'orig': False, 'dur': '58'}})
+son_o = g4.sonido_de({'cortex_sonido': {'id': '7222', 'title': 'sonido original - clipero', 'artist': 'clipero', 'audio': 'javascript:alert(1)', 'cover': 'http://x/y.jpg'}})
+son_v = g4.sonido_de({'track': 'original sound', 'artists': ['pepe', 'ana']})
+ok.append(son == {'id': '7111', 'title': 'La Morocha', 'artist': 'Luck Ra', 'cover': 'https://p16.tiktokcdn.com/m.jpeg', 'audio': 'https://sf16.tiktokcdn.com/m.mp3', 'orig': False, 'dur': 58})
+ok.append(son_o['orig'] is True and son_o['audio'] == '' and son_o['cover'] == '' and son_v == {'id': '', 'title': 'original sound', 'artist': 'pepe, ana', 'cover': '', 'audio': '', 'orig': True, 'dur': 0} and g4.sonido_de({'title': 'sin sonido'}) is None)
+print('10 sonido de un vídeo:', son['id'], son['title'], '| «sonido original» marcado y direcciones raras fuera:', son_o['orig'], repr(son_o['audio']), '| yt-dlp a secas (solo nombre):', son_v['title'], son_v['artist'])
+# el añadido a yt-dlp: con el yt-dlp de verdad (si está instalado), el dato del sonido sale de lo que manda TikTok; y sin TikTok delante, yt-dlp arranca igual
+cmd = g4.ytdlp_cmd()
+ok.append(len(cmd) == 2 and cmd[1].endswith('ytdlp_sonido.py') and open(cmd[1], encoding='utf-8').read() == g4.YTDLP_SONIDO)
+try:
+    import yt_dlp
+    from yt_dlp.extractor import tiktok as _tk
+    exec(compile(g4.YTDLP_SONIDO, 'ytdlp_sonido.py', 'exec'), {'__name__': 'prueba'})
+    ie = _tk.TikTokIE(yt_dlp.YoutubeDL({'quiet': True}))
+    aweme = {'id': '1', 'desc': 'hola', 'createTime': 1700000000, 'author': {'uniqueId': 'clipero', 'nickname': 'C'}, 'stats': {'playCount': 5}, 'video': {'duration': 10},
+             'music': {'id': '7111', 'title': 'La Morocha', 'authorName': 'Luck Ra', 'playUrl': 'https://sf16.tiktokcdn.com/m.mp3', 'coverMedium': 'https://p16.tiktokcdn.com/m.jpeg', 'duration': 58, 'original': False}}
+    inf = ie._parse_aweme_video_web(aweme, 'https://www.tiktok.com/@clipero/video/1', '1', extract_flat=True)
+    inf2 = ie._parse_aweme_video_web(dict(aweme, music=None), 'https://www.tiktok.com/@clipero/video/1', '1', extract_flat=True)
+    import subprocess
+    ver = subprocess.run(cmd + ['--version'], capture_output=True, text=True, timeout=60)
+    ok.append(g4.sonido_de(inf) == son and inf.get('track') == 'La Morocha' and 'cortex_sonido' not in inf2 and ver.returncode == 0 and ver.stdout.strip() == yt_dlp.version.__version__)
+    print('  con yt-dlp %s: el sonido sale de lo que manda TikTok:' % yt_dlp.version.__version__, g4.sonido_de(inf)['id'], '| vídeo sin sonido no rompe:', 'cortex_sonido' not in inf2, '| yt-dlp arranca con el añadido:', ver.stdout.strip())
+except ImportError:
+    print('  (yt-dlp no está instalado aquí: la prueba con el yt-dlp de verdad no se pasa)')
+# leer una cuenta entera con un yt-dlp de mentira: cada vídeo sale con su sonido en «mu»; los de YouTube, sin él
+falso = os.path.join(G, 'ytdlp_falso.py')
+open(falso, 'w', encoding='utf-8').write("""import json, sys
+u = sys.argv[-1]
+if 'youtube' in u:
+    print(json.dumps({'id': 'y1', 'webpage_url': 'https://www.youtube.com/shorts/y1', 'view_count': 9, 'track': 'No cuenta', 'channel': 'canal'}))
+else:
+    print(json.dumps({'id': '1', 'webpage_url': 'https://www.tiktok.com/@clipero/video/1', 'view_count': 5000, 'timestamp': 1700000000, 'track': 'La Morocha', 'cortex_sonido': {'id': '7111', 'title': 'La Morocha', 'artist': 'Luck Ra', 'audio': 'https://sf16.tiktokcdn.com/m.mp3', 'cover': 'https://p16.tiktokcdn.com/m.jpeg', 'dur': 58}}))
+    print(json.dumps({'id': '2', 'webpage_url': 'https://www.tiktok.com/@clipero/video/2', 'view_count': 70, 'track': 'sonido original - clipero', 'artists': ['clipero']}))
+    print(json.dumps({'id': '3', 'webpage_url': 'https://www.tiktok.com/@clipero/video/3', 'view_count': 1}))
+""")
+g4.ytdlp_cmd = lambda: [sys.executable, falso]
+g4.perfil_one('pf1', {'kind': 'perfil', 'accounts': ['clipero', 'https://www.youtube.com/@canal/shorts'], 'max': 30})
+pf = json.load(open(os.path.join(g4.DL, 'out', 'pf1.json'), encoding='utf-8'))
+pfi = {x['id']: x for x in (json.loads(l) for l in open(os.path.join(g4.BASE, pf['file']), encoding='utf-8'))}
+ok.append(pf['status'] == 'done' and pf['n'] == 4 and pfi['1']['mu']['id'] == '7111' and pfi['1']['mu']['audio'].endswith('m.mp3') and pfi['1']['views'] == 5000 and pfi['2']['mu'] == {'id': '', 'title': 'sonido original - clipero', 'artist': 'clipero', 'cover': '', 'audio': '', 'orig': True, 'dur': 0} and 'mu' not in pfi['3'] and 'mu' not in pfi['y1'])
+print('  leer una cuenta:', pf['status'], pf['n'], 'vídeos | sonido del 1:', pfi['1'].get('mu', {}).get('id'), '| del 2 (solo nombre):', pfi['2'].get('mu', {}).get('title'), '| sin sonido:', 'mu' not in pfi['3'], '| YouTube sin sonido:', 'mu' not in pfi['y1'])
 
 g4.write_json = lambda *a, **k: None
 shutil.rmtree(G, ignore_errors=True)

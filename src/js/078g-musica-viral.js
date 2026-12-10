@@ -1,5 +1,8 @@
-/* ---------- Música viral: las canciones en tendencia en TikTok, buscador de sonidos y «Usar en mi clip» ----------
-   La lista sale del Centro Creativo de TikTok (su lista pública de canciones en tendencia), por país y periodo. Se guarda en este
+/* ---------- Música viral: las canciones de tu Catálogo, las que están en tendencia en TikTok, buscador de sonidos y «Usar en mi clip» ----------
+   «De tu Catálogo» (lo primero que se ve): el sonido de cada vídeo que lee el Catálogo, sea viral o no. Se actualiza sola cada vez
+   que el Catálogo revisa tus cuentas (el grabador saca el sonido de cada vídeo: su número, título, autor, portada y audio).
+   «En tendencia» sale del Centro Creativo de TikTok, por país y periodo. TikTok cambió su web (dic. 2026) y ya no la enseña sin
+   cuenta: la app de Cortex te abre su ventana para que inicies sesión tú y, con la sesión, busca la lista. Se guarda en este
    ordenador y se refresca sola. Se lee por dos caminos y, si uno falla, se prueba el otro:
      1) la app de Cortex, con una ventana escondida (su propia sesión, nunca la de tu navegador);
      2) el grabador de Cortex.
@@ -8,8 +11,9 @@
 const MV_PAISES = [['ES', 'España'], ['MX', 'México'], ['CO', 'Colombia'], ['AR', 'Argentina'], ['CL', 'Chile'], ['PE', 'Perú'], ['US', 'EE. UU.']];
 const MV_PER = [[7, '7 días'], [30, '30 días']];
 const MV_GRAB = 44;   // versión del grabador que sabe leer la música
+const MC_GRAB = 45;   // versión del grabador que saca el sonido de cada vídeo del Catálogo
 const MV_MIME = { mp3: 'audio/mpeg', m4a: 'audio/mp4', ogg: 'audio/ogg', opus: 'audio/ogg', wav: 'audio/wav', aac: 'audio/aac', webm: 'audio/webm' };
-const MV = { loaded: false, lists: {}, busy: false, st: { txt: '', k: '' }, tab: 'top', res: null, need: '', mas: false, blobs: new Map(), jobs: new Map(), errs: new Map(), hosts: new Set(), playing: '', loadingPlay: '' };
+const MV = { loaded: false, lists: {}, busy: false, st: { txt: '', k: '' }, tab: 'cat', catQ: '', topWhy: '', res: null, need: '', mas: false, blobs: new Map(), jobs: new Map(), errs: new Map(), hosts: new Set(), playing: '', loadingPlay: '' };
 const mvPais = () => { const v = ezPref('mvPais'); return MV_PAISES.some(x => x[0] === v) ? v : 'ES'; };
 const mvPer = () => { const v = +ezPref('mvPer'); return MV_PER.some(x => x[0] === v) ? v : 7; };
 const mvKey = (c, p) => (c || mvPais()) + '|' + (p || mvPer());
@@ -28,6 +32,66 @@ async function mvLoad() { if (MV.loaded) return; MV.loaded = true; try { const o
 async function mvStore() { try { const ks = Object.keys(MV.lists).sort((a, b) => (MV.lists[b].at || 0) - (MV.lists[a].at || 0)); for (const k of ks.slice(14)) delete MV.lists[k]; await kv.set('musica', { lists: MV.lists }); } catch {} }
 function mvSay(txt, k) { MV.st = { txt: txt || '', k: k || '' }; for (const h of MV.hosts) { const s = h.querySelector('.mv-st'); if (s) { s.textContent = MV.st.txt; s.dataset.k = MV.st.k; } } }
 const mvWhen = at => { const d = new Date(at), hoy = new Date().toDateString() === d.toDateString(); return (hoy ? 'hoy a las ' : 'el ' + d.toLocaleDateString('es-ES', { day: 'numeric', month: 'short' }) + ' a las ') + d.toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' }); };
+
+/* ---- De tu Catálogo: el sonido de cada vídeo que lee el Catálogo ----
+   Cada canción: { id, title, artist, cover, audio, audioAt, dur, orig, first, last, v: { idDelVídeo: [visitas, cuenta, enlace, subido] } }
+   De «v» salen cuántos vídeos la usan, las visitas sumadas, en qué cuentas y un vídeo que la usa. */
+const MC = { loaded: false, songs: {}, t0: 0, at: 0, viejo: false };
+const MC_ORIG = /^\s*(original sound|sonido original|son original|som original|suono originale|originalton)(\s|$|-|–|:)/i;
+const mcFlat = s => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
+// cómo se llama una canción aquí: su número de TikTok; si no viene (grabador antiguo), su título y autor (un «sonido original» sin autor es de su cuenta)
+function mcKey(m, acc) {
+  const id = String(m.id || '').replace(/\D/g, ''); if (id.length >= 4) return id;
+  const t = mcFlat(m.title); if (!t) return '';
+  return 'n:' + (t + '|' + (mcFlat(m.artist) || (m.orig || MC_ORIG.test(m.title || '') ? mcFlat(acc) : ''))).slice(0, 140);
+}
+// mete los vídeos leídos (cada uno con su sonido en «mu») en el almacén S. Devuelve las canciones vistas por primera vez.
+function mcMerge(S, items, now = Date.now()) {
+  if (!S.songs || typeof S.songs !== 'object') S.songs = {};
+  const nuevas = []; let n = 0;
+  for (const x of items || []) {
+    const m = x && x.mu; if (!m || typeof m !== 'object' || !x.url) continue;
+    const acc = ctAccOf(x), k = mcKey(m, acc); if (!k) continue;
+    let s = S.songs[k];
+    if (!s) { s = S.songs[k] = { id: k, title: '', artist: '', cover: '', audio: '', audioAt: 0, dur: 0, orig: false, first: now, last: now, v: {} }; nuevas.push(k); }
+    if (m.title && !s.title) s.title = String(m.title).slice(0, 160);
+    if (m.artist && !s.artist) s.artist = String(m.artist).slice(0, 120);
+    if (m.cover && /^https:\/\//.test(m.cover)) s.cover = String(m.cover);
+    if (m.audio && /^https:\/\//.test(m.audio)) { s.audio = String(m.audio); s.audioAt = now; }   // la dirección del audio caduca: se guarda la más reciente
+    if (+m.dur > 0) s.dur = +m.dur;
+    s.orig = !!m.orig || MC_ORIG.test(s.title); s.last = now;
+    s.v[String(x.id || x.url)] = [+x.views || 0, acc, String(x.url), +x.ts || 0]; n++;
+  }
+  // tope: de cada canción, sus 300 vídeos más vistos; en total, las 4.000 canciones vistas más recientemente
+  for (const k of nuevas.length || n ? Object.keys(S.songs) : []) { const e = Object.entries(S.songs[k].v); if (e.length > 300) S.songs[k].v = Object.fromEntries(e.sort((a, b) => b[1][0] - a[1][0]).slice(0, 300)); }
+  const ks = Object.keys(S.songs); if (ks.length > 4000) for (const k of ks.sort((a, b) => S.songs[b].last - S.songs[a].last).slice(4000)) delete S.songs[k];
+  if (n) { if (!S.t0) S.t0 = now; S.at = now; }
+  return nuevas;
+}
+// la lista para pintar: más vídeos que la usan primero, luego más visitas; a igualdad de vídeos, las canciones antes que los «sonido original»
+function mcList(S, q, now = Date.now()) {
+  const f = mcFlat(q), out = [];
+  for (const s of Object.values((S && S.songs) || {})) {
+    const vs = Object.values(s.v || {}); if (!vs.length) continue;
+    const accs = [...new Set(vs.map(v => v[1]))], top = vs.slice().sort((a, b) => b[0] - a[0]);
+    if (f && !mcFlat(s.title + ' ' + s.artist + ' ' + accs.join(' ') + (s.orig ? ' sonido original' : '')).includes(f)) continue;
+    const num = /^\d+$/.test(s.id);
+    out.push({ id: s.id, title: s.title || (s.orig ? 'Sonido original' : '(sin título)'), artist: s.artist || '', cover: s.cover || '', audio: s.audio && now - (s.audioAt || 0) < 12 * 3600e3 ? s.audio : '', dur: s.dur || 0, original: !!s.orig,
+      cat: true, n: vs.length, views: vs.reduce((a, v) => a + v[0], 0), accs, first: s.first, last: s.last, nueva: !!S.t0 && s.first > S.t0 && now - s.first < 48 * 3600e3,
+      link: num ? 'https://www.tiktok.com/music/x-' + s.id : top[0][2], vid: top[0][2], vids: top.slice(0, 3).map(v => v[2]), src: 'tiktok' });
+  }
+  return out.sort((a, b) => b.n - a.n || a.original - b.original || b.views - a.views || b.last - a.last);
+}
+async function mcLoad() { if (MC.loaded) return; MC.loaded = true; try { const o = await kv.get('musicaCat'); if (o && o.songs && typeof o.songs === 'object') { MC.songs = o.songs; MC.t0 = o.t0 || 0; MC.at = o.at || 0; } } catch {} }
+// lo llama el Catálogo cada vez que revisa tus cuentas
+async function mcFeed(items) {
+  await mcLoad();
+  const nuevas = mcMerge(MC, items);
+  MC.viejo = (items || []).length > 0 && !(items || []).some(x => x.mu && x.mu.id);   // grabador antiguo: solo da el nombre del sonido
+  try { await kv.set('musicaCat', { t0: MC.t0, at: MC.at, songs: MC.songs }); } catch (e) { console.warn('música: no se pudo guardar las canciones del catálogo', e); }
+  try { mvPaint(); } catch {}
+  return nuevas;
+}
 
 /* ---- el grabador: se le deja la petición en descargas/req y se lee lo que contesta ---- */
 async function mvGrab() {
@@ -54,30 +118,36 @@ async function mvAsk(dir, body, ms = 120000, onMsg) {
 /* ---- la lista en tendencia ---- */
 // → { items, via, country, login } o { err: 'por qué' }
 async function mvFetchTop(c, p, auto) {
-  const app = mvApp(); let why = '';
+  const app = mvApp(); let why = '', login = null;
   if (app) {
-    const r = await app.musica({ kind: 'top', country: c, period: p, max: 60, auto: !!auto }).catch(e => ({ ok: false, error: e.message }));
+    const r = await app.musica({ kind: 'top', country: c, period: p, max: 60, auto: !!auto, show: !auto }).catch(e => ({ ok: false, error: e.message }));
     if (r && r.ok && (r.items || []).length) return { items: r.items, via: 'app', country: r.country || c, login: !!r.login };
     if (r && r.espera) return { err: 'Tienes abierta la ventana del Centro Creativo: ciérrala y se lee sola', espera: true };
     if (r && r.captcha) { MV.need = 'cc'; why = 'TikTok pide una verificación'; }
+    else if (r && r.ok && r.login) login = { shown: !!r.shown };   // TikTok ya no enseña la lista sin cuenta: la sesión la inicias tú en su ventana
+    else if (r && r.ok && r.movida) why = 'TikTok ha cambiado su web y, con la sesión iniciada, aún no encuentro dónde tiene la lista de canciones (queda apuntado en el registro de la app para arreglarlo)';
+    else if (r && r.ok && !r.gen) why = 'TikTok ha cambiado su web: hace falta la app de Cortex 1.0.14 o más nueva';
     else why = r && r.ok ? 'TikTok no ha dado la lista' : 'la app no ha podido (' + ((r && r.error) || '?') + ')';
-    console.warn('música: la app no trae la lista:', why, r && r.vacio);
+    console.warn('música: la app no trae la lista:', login ? 'TikTok pide iniciar sesión' : why, r && r.vacio);
   }
+  const fin = e => login ? { pide: login } : { err: e };
   const g = await mvGrab();
-  if (g.err) return { err: why ? why + '. ' + mvGrabWhy(g.err) + ' para probar por el otro camino' : mvGrabWhy(g.err) + ' para leer las canciones' };
+  if (g.err) return fin(why ? why + '. ' + mvGrabWhy(g.err) + ' para probar por el otro camino' : mvGrabWhy(g.err) + ' para leer las canciones');
   const o = await mvAsk(g.dir, { kind: 'musica', modo: 'top', country: c, period: p }, 90000);
-  if (o.status !== 'done') return { err: (why ? why + '; ' : '') + 'el grabador: ' + mvGrabWhy(o.error) };
+  if (o.status !== 'done') return fin((why ? why + '; ' : '') + 'el grabador: ' + mvGrabWhy(o.error));
   const items = rjsonl((await rtext(g.dir, o.file)) || '');
-  if (!items.length) return { err: (why ? why + '; ' : '') + 'el grabador tampoco ha podido leerla' + (o.vacio ? ' (TikTok dice: ' + String(o.vacio).slice(0, 80) + ')' : '') };
+  if (!items.length) return fin((why ? why + '; ' : '') + 'el grabador tampoco ha podido leerla' + (app ? '' : ': TikTok ha cambiado su web y ya no enseña la lista sin cuenta (con la app de Cortex puedes iniciar sesión)') + (o.vacio ? ' (TikTok dice: ' + String(o.vacio).slice(0, 80) + ')' : ''));
   return { items, via: 'grabador', country: o.country || c, login: !!o.login };
 }
 async function mvRun(auto) {
   if (MV.busy) return; await mvLoad();
-  const c = mvPais(), p = mvPer(); MV.busy = true; MV.need = MV.need === 'cc' ? '' : MV.need; mvPaint();
+  const c = mvPais(), p = mvPer(); MV.busy = true; MV.need = /^cc/.test(MV.need) ? '' : MV.need; MV.topWhy = ''; mvPaint();
   mvSay(`Leyendo las canciones en tendencia de ${mvPaisName(c)}…`, 'busy');
   try {
     const r = await mvFetchTop(c, p, auto);
-    if (r.err) { if (auto) MV.failAt = Date.now(); if (!(auto && r.espera)) mvSay((MV.lists[mvKey(c, p)] ? 'No he podido actualizar la lista: ' : 'No he podido leer la lista: ') + r.err + '.', 'off'); return; }
+    if (r.pide) {   // TikTok pide iniciar sesión: se dice en el aviso (con su botón), no como un fallo
+      if (auto) MV.failAt = Date.now(); MV.need = 'cc-login'; MV.ccShown = !!r.pide.shown; MV.topWhy = 'TikTok ya no enseña esta lista sin iniciar sesión.'; mvSay('', ''); return; }
+    if (r.err) { if (auto) MV.failAt = Date.now(); if (!(auto && r.espera)) { MV.topWhy = r.err; mvSay((MV.lists[mvKey(c, p)] ? 'No he podido actualizar la lista: ' : 'No he podido leer la lista: ') + r.err + '.', 'off'); } return; }
     const prev = MV.lists[mvKey(r.country, p)], old = new Map(((prev && prev.items) || []).map(x => [x.id, x]));
     const items = r.items.map((x, i) => ({ id: String(x.id), title: x.title || '(sin título)', artist: x.artist || '', cover: x.cover || '', audio: x.audio || '', dur: +x.dur || 0, rank: +x.rank || i + 1, diff: +x.diff || 0, mov: x.mov || '',
       link: x.link || '', vids: (x.vids || []).slice(0, 4), usos: +x.usos || (old.get(String(x.id)) || {}).usos || 0, trend: (x.trend || []).slice(-30), src: 'tiktok' }));
@@ -245,7 +315,13 @@ function mvRow(x, o) {
   r.querySelector('.mv-tx b').textContent = x.title || '(sin título)'; r.querySelector('.mv-tx b').title = x.title || '';
   r.querySelector('.mv-tx em').textContent = (x.artist || (x.original ? 'Sonido original' : '')) + (x.src === 'youtube' ? (x.artist ? ' · ' : '') + 'YouTube' : '');
   const us = [];
-  if (x.usos) us.push(ctFmt(x.usos) + ' vídeos');
+  if (x.cat) {   // de tu Catálogo: en cuántos vídeos de tus cuentas suena, sus visitas sumadas y en qué cuentas
+    r.querySelector('.mv-tx em').textContent = [x.original ? 'Sonido original' : '', x.artist, x.accs.slice(0, 3).join(', ') + (x.accs.length > 3 ? ' y ' + (x.accs.length - 3) + ' más' : '')].filter(Boolean).join(' · ');
+    r.querySelector('.mv-tx em').title = 'Cuentas de tu Catálogo que la usan: ' + x.accs.join(', ');
+    us.push(x.n === 1 ? 'en 1 vídeo' : `en ${x.n} vídeos`, ctFmt(x.views) + ' visitas');
+    if (x.nueva) { const nv = document.createElement('span'); nv.className = 'mv-mv nuevo'; nv.textContent = 'Nueva'; nv.title = 'Vista por primera vez ' + mvWhen(x.first); r.querySelector('.mv-us').before(nv); r.classList.add('nv'); }
+  }
+  else if (x.usos) us.push(ctFmt(x.usos) + ' vídeos');
   else if (x.n) us.push(x.n === 1 ? 'en 1 vídeo de la búsqueda' : `en ${x.n} vídeos de la búsqueda`);
   if (x.dur && (o.dur || x.src === 'youtube')) us.push(mmss(x.dur));
   r.querySelector('.mv-us').textContent = us.join(' · ');
@@ -257,6 +333,7 @@ function mvRow(x, o) {
     else if (next && !o.pick) btn('mv-use on', 'En tu próximo clip', () => { ezPref('mvNext', ''); mvPaint(); }, 'Se pondrá sola en el próximo clip que abras. Pulsa para quitarla.');
     else btn('primary mv-use', err ? 'Reintentar' : o.pick ? 'Usar' : 'Usar en mi clip', () => mvUse(x, o.pick), inLib ? 'Ya la tienes en Tu música' : 'Baja la canción, la guarda en Tu música y la pone en el clip');
     if (o.lib) { const d = btn('mv-del', '', async () => { if (!(await askOk(`¿Quitar «${x.title || x.name}» de Tu música?`, { ok: 'Quitar' }))) return; music.lib = music.lib.filter(m => m.id !== k); try { await db.del(k); } catch {} if (music.cur && music.cur.id === k) removeMusic(); if (mvNextId() === k) ezPref('mvNext', ''); renderLib(); }, 'Quitar de Tu música'); d.innerHTML = TRASH; d.setAttribute('aria-label', 'Quitar de Tu música'); }
+    else if (x.cat) { if (/^\d+$/.test(x.id) && !o.pick) btn('mv-see', 'Ver en TikTok', () => window.open(x.link, '_blank', 'noopener'), 'La ficha de este sonido en TikTok'); btn('mv-see', 'Ver un vídeo', () => window.open(x.vid, '_blank', 'noopener'), 'Abre en TikTok el vídeo más visto de tu Catálogo que usa este sonido'); }
     else if (x.link) btn('mv-see', x.src === 'youtube' ? 'Ver' : 'Ver en TikTok', () => window.open(x.link, '_blank', 'noopener'));
   }
   return r;
@@ -264,16 +341,20 @@ function mvRow(x, o) {
 function mvPaintHost(h) {
   const o = h._mv, c = mvPais(), p = mvPer(), L = MV.lists[mvKey(c, p)];
   const tabs = h.querySelector('.mv-tabs');
-  tabs.innerHTML = [['top', 'En tendencia'], ...(MV.res ? [['buscar', 'Búsqueda']] : []), ['lib', 'Tu música' + (music.lib.length ? ' · ' + music.lib.length : '')]].map(([v, l]) => `<button type="button" data-v="${v}" aria-pressed="${MV.tab === v}" class="${MV.tab === v ? 'on' : ''}">${l}</button>`).join('');
+  const nCat = Object.keys(MC.songs).length;
+  tabs.innerHTML = [['cat', 'De tu Catálogo' + (nCat ? ' · ' + nCat : '')], ['top', 'En tendencia'], ...(MV.res ? [['buscar', 'Búsqueda']] : []), ['lib', 'Tu música' + (music.lib.length ? ' · ' + music.lib.length : '')]].map(([v, l]) => `<button type="button" data-v="${v}" aria-pressed="${MV.tab === v}" class="${MV.tab === v ? 'on' : ''}">${l}</button>`).join('');
   for (const [cls, list, cur] of [['.mv-pais', MV_PAISES, c], ['.mv-per', MV_PER, p]]) { const g = h.querySelector(cls); g.innerHTML = list.map(([v, l]) => `<button type="button" data-v="${v}" aria-pressed="${v === cur}" class="${v === cur ? 'on' : ''}">${l}</button>`).join(''); }
   h.querySelector('.mv-f').hidden = MV.tab !== 'top'; h.querySelector('.mv-go').disabled = MV.busy; h.querySelector('.mv-go').textContent = MV.busy ? 'Actualizando…' : 'Actualizar';
-  const st = h.querySelector('.mv-st'); st.textContent = MV.st.txt; st.dataset.k = MV.st.k;
+  const st = h.querySelector('.mv-st'); st.textContent = MV.st.txt; st.dataset.k = MV.st.k; st.hidden = MV.tab !== 'top';   // lo que pasa con la lista de TikTok se dice solo en su pestaña
+  const cf = h.querySelector('.mv-cf'), cq = h.querySelector('.mv-cq'); cf.hidden = MV.tab !== 'cat'; if (document.activeElement !== cq && cq.value !== MV.catQ) cq.value = MV.catQ;
+  h.querySelector('.mv-cgo').disabled = CT.busy; h.querySelector('.mv-cgo').textContent = CT.busy ? 'Revisando…' : 'Revisar el Catálogo';
   // lo que TikTok pide que hagas tú (verificación o iniciar sesión), con su botón
   const nd = h.querySelector('.mv-need'); nd.innerHTML = ''; nd.classList.remove('soft');
   const need = (txt, label, fn) => { const s = document.createElement('span'); s.textContent = txt; const b = document.createElement('button'); b.type = 'button'; b.className = 'primary'; b.textContent = label; b.onclick = fn; nd.append(s, b); };
   const app = mvApp();
   if (app && app.musicaShow) {
-    if (MV.need === 'cc' && MV.tab === 'top') need('TikTok pide una verificación para enseñar la lista. Se abre su ventana: pásala tú, ciérrala y pulsa «Actualizar».', 'Abrir la ventana de TikTok', () => app.musicaShow('cc'));
+    if (MV.need === 'cc-login' && MV.tab === 'top') need(MV.ccShown ? 'TikTok ya no enseña la lista sin cuenta. Inicia sesión en la ventana que se ha abierto (cuenta de empresa de TikTok, gratis) y vuelve a pulsar Actualizar.' : 'TikTok ya no enseña la lista sin cuenta. Abre su ventana, inicia sesión (cuenta de empresa de TikTok, gratis) y vuelve a pulsar Actualizar. Cortex no ve tu contraseña.', 'Abrir la ventana de TikTok', () => { MV.ccShown = true; app.musicaShow('cc'); mvPaint(); });
+    else if (MV.need === 'cc' && MV.tab === 'top') need('TikTok pide una verificación para enseñar la lista. Se abre su ventana: pásala tú, ciérrala y pulsa «Actualizar».', 'Abrir la ventana de TikTok', () => app.musicaShow('cc'));
     else if (MV.need === 'tt-captcha' && MV.tab !== 'lib') need('TikTok pide una verificación. Se abre su ventana: pásala tú, ciérrala y prueba otra vez.', 'Resolver la verificación de TikTok', () => app.musicaShow('tiktok'));
     else if (MV.need === 'tt-login' && MV.tab !== 'lib') need('Para buscar sonidos, TikTok pide iniciar sesión. Hazlo tú en su ventana (mejor con una cuenta secundaria) y ciérrala: Cortex no ve tu contraseña.', 'Iniciar sesión en TikTok', () => window.cortexApp.radarShow('https://www.tiktok.com/login'));
     else if (MV.mas && MV.tab === 'top' && L && L.items.length <= 25) nd.classList.add('soft'), need('TikTok solo enseña las primeras canciones sin iniciar sesión en su Centro Creativo.', 'Abrir el Centro Creativo', () => app.musicaShow('cc'));
@@ -281,9 +362,15 @@ function mvPaintHost(h) {
   nd.hidden = !nd.childElementCount;
   const info = h.querySelector('.mv-info'), box = h.querySelector('.mv-list'); box.innerHTML = '';
   const empty = t => { const e = document.createElement('p'); e.className = 'hint ct-empty'; e.textContent = t; box.append(e); };
-  if (MV.tab === 'top') {
+  if (MV.tab === 'cat') {
+    const all = mcList(MC, ''), list = MV.catQ ? mcList(MC, MV.catQ) : all, nn = all.filter(x => x.nueva).length, accs = new Set(all.flatMap(x => x.accs)).size;
+    info.textContent = all.length ? `${MV.catQ ? list.length + ' de ' : ''}${all.length} ${all.length === 1 ? 'canción' : 'canciones'} en los vídeos de ${accs} ${accs === 1 ? 'cuenta' : 'cuentas'} de tu Catálogo${nn ? ' · ' + nn + (nn === 1 ? ' nueva' : ' nuevas') : ''} · actualizado ${mvWhen(MC.at)}${MC.viejo ? ' · ' + mvGrabWhy('viejo') + ' (el nuevo trae el audio de cada sonido)' : ''}` : '';
+    if (!all.length) empty(CT.busy ? 'El Catálogo está leyendo tus cuentas…' : ctAccs().length ? 'Aún no hay canciones. Pulsa «Revisar el Catálogo»: saldrán aquí todas las canciones y sonidos que usen los vídeos de tus cuentas, sean virales o no.' : 'Aún no hay canciones. Añade tus cuentas en el Catálogo y revísalo: saldrán aquí todas las canciones y sonidos que usen sus vídeos.');
+    else if (!list.length) empty(`Ninguna canción de tu Catálogo con «${MV.catQ}».`);
+    else for (const x of list.slice(0, 400)) box.append(mvRow(x, { pick: o.pick, cat: true }));
+  } else if (MV.tab === 'top') {
     info.textContent = L ? `${L.items.length} canciones · ${mvPaisName(c)} · últimos ${p} días · actualizado ${mvWhen(L.at)}` : '';
-    if (!L || !L.items.length) empty(MV.busy ? 'Leyendo las canciones…' : 'Aún no tengo la lista de ' + mvPaisName(c) + '. Pulsa «Actualizar».');
+    if (!L || !L.items.length) empty(MV.busy ? 'Leyendo las canciones…' : MV.topWhy ? (MV.need === 'cc-login' ? MV.topWhy : 'No tengo la lista de TikTok: ' + MV.topWhy + '.') + ' Mientras tanto tienes «De tu Catálogo», el buscador y «Tu música».' : 'Aún no tengo la lista de ' + mvPaisName(c) + '. Pulsa «Actualizar».');
     else for (const x of L.items) box.append(mvRow(x, { rank: true, pick: o.pick }));
   } else if (MV.tab === 'buscar') {
     const R = MV.res || { items: [] };
@@ -303,12 +390,15 @@ function mvPaint() { for (const h of [...MV.hosts]) { if (!h.isConnected) { MV.h
 function mvMount(host, o) {
   host._mv = o || {}; host.classList.add('mv');
   host.innerHTML = `<div class="mv-top"><div class="ct-add mv-find"><input type="text" class="mv-q" placeholder="Busca una canción, un artista o un sonido de TikTok" aria-label="Buscar música" autocomplete="off" spellcheck="false"><button type="button" class="primary mv-qgo">Buscar</button></div>
-    <div class="ct-ctl"><span class="xfmt mv-tabs" role="group" aria-label="Qué ver"></span><span class="mv-f"><span class="ct-g"><span class="ct-lb">País</span><span class="xfmt mv-pais" role="group" aria-label="País"></span></span><span class="ct-g"><span class="ct-lb">Últimos</span><span class="xfmt mv-per" role="group" aria-label="Periodo"></span></span><button type="button" class="primary mv-go">Actualizar</button></span></div></div>
+    <div class="ct-ctl"><span class="xfmt mv-tabs" role="group" aria-label="Qué ver"></span><span class="mv-cf"><span class="ct-add mv-cfind"><input type="text" class="mv-cq" placeholder="Filtrar esta lista" aria-label="Filtrar las canciones de tu Catálogo" autocomplete="off" spellcheck="false"></span><button type="button" class="primary mv-cgo" title="Lee lo último de las cuentas de tu Catálogo y actualiza esta lista">Revisar el Catálogo</button></span><span class="mv-f"><span class="ct-g"><span class="ct-lb">País</span><span class="xfmt mv-pais" role="group" aria-label="País"></span></span><span class="ct-g"><span class="ct-lb">Últimos</span><span class="xfmt mv-per" role="group" aria-label="Periodo"></span></span><button type="button" class="primary mv-go">Actualizar</button></span></div></div>
     <div class="ct-st mv-st" role="status" aria-live="polite"></div><div class="mv-need" hidden></div><p class="hint mv-info"></p><div class="mv-list" role="list"></div>`;
   const q = host.querySelector('.mv-q'); if (MV.res) q.value = MV.res.q;
   q.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter') mvSearch(q.value); });
   host.querySelector('.mv-qgo').onclick = () => mvSearch(q.value);
-  host.querySelector('.mv-tabs').onclick = e => { const b = e.target.closest('button'); if (!b) return; MV.tab = b.dataset.v; mvStop(); mvPaint(); };
+  host.querySelector('.mv-tabs').onclick = e => { const b = e.target.closest('button'); if (!b) return; MV.tab = b.dataset.v; mvStop(); mvPaint(); if (MV.tab === 'top') mvAuto(true); };
+  const cq = host.querySelector('.mv-cq'); cq.value = MV.catQ;
+  cq.addEventListener('keydown', e => e.stopPropagation()); cq.addEventListener('input', () => { MV.catQ = cq.value.trim().slice(0, 60); mvPaint(); });
+  host.querySelector('.mv-cgo').onclick = async () => { if (CT.busy) return; if (!ctAccs().length) { toast('Añade primero tus cuentas en el Catálogo'); setHomeSec('catalogo'); return; } const pr = ctRun(false); mvPaint(); await pr; mvPaint(); const t = ($('ctSt') || {}).textContent || ''; if (($('ctSt') || { dataset: {} }).dataset.k === 'off' && t) toastLong('Catálogo: ' + t, 7000); };
   host.querySelector('.mv-pais').onclick = e => { const b = e.target.closest('button'); if (!b || MV.busy) return; ezPref('mvPais', b.dataset.v); mvSay('', ''); mvPaint(); mvAuto(true); };
   host.querySelector('.mv-per').onclick = e => { const b = e.target.closest('button'); if (!b || MV.busy) return; ezPref('mvPer', b.dataset.v); mvSay('', ''); mvPaint(); mvAuto(true); };
   host.querySelector('.mv-go').onclick = () => mvRun(false);
@@ -317,6 +407,7 @@ function mvMount(host, o) {
 // se refresca sola: al entrar si la lista tiene más de 6 h (o no hay), y cada día con Cortex abierto
 async function mvAuto(entering) {
   await mvLoad(); if (MV.busy || exporting) return;
+  if (entering && MV.tab !== 'top') return;   // al entrar se ve «De tu Catálogo»: la de TikTok se lee al abrir su pestaña
   const L = MV.lists[mvKey()], age = L ? Date.now() - L.at : Infinity;
   if (!entering && !L) return;   // sola, en segundo plano, solo la lista que ya usas
   if (Date.now() - (MV.failAt || 0) < (entering ? 10 * 60e3 : 3 * 3600e3)) return;   // si acaba de fallar sola, no se insiste a cada rato
@@ -324,7 +415,7 @@ async function mvAuto(entering) {
 }
 async function mvRender() {
   const host = $('mvHost'); if (!host) return;
-  await mvLoad(); if (!host._mv) mvMount(host, {}); else mvPaintHost(host);
+  await mvLoad(); await mcLoad(); if (!host._mv) mvMount(host, {}); else mvPaintHost(host);
   mvAuto(true);
 }
 // ventana para elegir la música del clip abierto (desde el panel del clip)
@@ -338,8 +429,8 @@ function mvPick() {
   bk.querySelector('.mv-x').onclick = close; bk.addEventListener('pointerdown', e => { if (e.target === bk) close(); });
   bk.querySelector('.mv-card').addEventListener('keydown', e => { if (e.key !== 'Escape') e.stopPropagation(); });
   document.addEventListener('keydown', key, true); document.body.append(bk);
-  MV.tab = !(MV.lists[mvKey()] || {}).items && music.lib.length ? 'lib' : 'top';
-  mvLoad().then(() => { mvMount(host, { pick: close }); host.querySelector('.mv-q').focus(); mvAuto(true); });
+  // se abre en «De tu Catálogo» si ya hay canciones; si no, en la lista de TikTok que tengas guardada, o en Tu música
+  Promise.all([mvLoad(), mcLoad()]).then(() => { MV.tab = Object.keys(MC.songs).length ? 'cat' : (MV.lists[mvKey()] || {}).items ? 'top' : music.lib.length ? 'lib' : 'cat'; mvMount(host, { pick: close }); host.querySelector('.mv-q').focus(); mvAuto(true); });
 }
 
 /* ---- la música en el panel del clip: canción, desde qué segundo y volumen ---- */

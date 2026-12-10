@@ -12,7 +12,7 @@ No hace falta tocar nada aquí: Cortex escribe config.json y tú solo abres
 """
 import os, sys, json, time, threading, subprocess, shutil, re, glob, wave, traceback, datetime, uuid
 
-GRABADOR_VERSION = 44   # Cortex solo lo sobrescribe con una versión más nueva
+GRABADOR_VERSION = 45   # Cortex solo lo sobrescribe con una versión más nueva
 BASE = os.path.dirname(os.path.abspath(__file__))
 CFG = os.path.join(BASE, 'config.json')
 DIRS = os.path.join(BASE, 'directos')
@@ -1470,8 +1470,108 @@ def hms(v):
     return t
 
 
+# El sonido de cada vídeo de TikTok (lo que sale abajo a la derecha del vídeo): yt-dlp solo da el título y el autor, pero TikTok
+# le manda el sonido entero (su número, portada y audio). Este programita arranca yt-dlp igual que siempre y le añade ese dato
+# («cortex_sonido») a cada vídeo. Si yt-dlp cambia por dentro y no se puede añadir, sigue funcionando como antes.
+YTDLP_SONIDO = r'''import sys
+try:
+    from yt_dlp.extractor import tiktok as _t
+
+    def _u(v):
+        if isinstance(v, dict):
+            v = v.get('url_list') or v.get('urlList') or v.get('uri') or ''
+        if isinstance(v, (list, tuple)):
+            v = next((x for x in v if isinstance(x, str) and x), '')
+        return v if isinstance(v, str) else ''
+
+    def _sonido(d):
+        m = d.get('music') if isinstance(d, dict) else None
+        if not isinstance(m, dict):
+            return None
+        sid = m.get('id_str') or m.get('id') or m.get('mid') or ''
+        a = m.get('authorName') or m.get('author') or m.get('owner_nickname') or ''
+        s = {'id': str(sid or ''), 'title': str(m.get('title') or ''), 'artist': a if isinstance(a, str) else '',
+             'cover': _u(m.get('coverMedium') or m.get('cover_medium') or m.get('coverLarge') or m.get('cover_large') or m.get('coverThumb') or m.get('cover_thumb')),
+             'audio': _u(m.get('playUrl') or m.get('play_url')), 'orig': bool(m.get('original') or m.get('is_original_sound') or m.get('is_original')),
+             'dur': m.get('duration') or 0}
+        return s if (s['id'] or s['title']) else None
+
+    def _con(fn):
+        def f(self, aweme_detail, *a, **k):
+            r = fn(self, aweme_detail, *a, **k)
+            try:
+                s = _sonido(aweme_detail)
+                if s and isinstance(r, dict):
+                    r['cortex_sonido'] = s
+            except Exception:
+                pass
+            return r
+        return f
+
+    for _n in ('_parse_aweme_video_web', '_parse_aweme_video_app'):
+        if hasattr(_t.TikTokBaseIE, _n):
+            setattr(_t.TikTokBaseIE, _n, _con(getattr(_t.TikTokBaseIE, _n)))
+except Exception:
+    pass
+if __name__ == '__main__':
+    import yt_dlp
+    sys.argv[0] = 'yt-dlp'
+    yt_dlp.main()
+'''
+
+
+def ytdlp_cmd():
+    """Cómo se arranca yt-dlp para leer cuentas: con el añadido del sonido si se puede dejar escrito; si no, yt-dlp a secas."""
+    try:
+        d = os.path.join(DL, 'ytdlp')
+        os.makedirs(d, exist_ok=True)
+        f = os.path.join(d, 'ytdlp_sonido.py')
+        try:
+            igual = open(f, encoding='utf-8').read() == YTDLP_SONIDO
+        except Exception:
+            igual = False
+        if not igual:
+            with open(f, 'w', encoding='utf-8') as h:
+                h.write(YTDLP_SONIDO)
+        return [PY, f]
+    except Exception:
+        return [PY, '-m', 'yt_dlp']
+
+
+SONIDO_ORIG = re.compile(r'^\s*(original sound|sonido original|son original|som original|suono originale|originalton|orijinal ses|оригинальный звук)\b', re.I)
+
+
+def sonido_de(j):
+    """El sonido de un vídeo tal como lo deja yt-dlp: {id, title, artist, cover, audio, orig, dur}. None si el vídeo no trae sonido.
+    Con el añadido viene entero; sin él, solo el título y el autor (sin número: Cortex lo junta por el nombre)."""
+    s = j.get('cortex_sonido') if isinstance(j.get('cortex_sonido'), dict) else None
+    if s:
+        sid = re.sub(r'\D', '', str(s.get('id') or ''))[:25]
+        audio = str(s.get('audio') or '')
+        if audio.startswith('//'):
+            audio = 'https:' + audio
+        cover = str(s.get('cover') or '')
+        if cover.startswith('//'):
+            cover = 'https:' + cover
+        title = str(s.get('title') or '')[:160]
+        try:
+            dur = int(float(s.get('dur') or 0))
+        except Exception:
+            dur = 0
+        m = {'id': sid, 'title': title, 'artist': str(s.get('artist') or '')[:120], 'cover': cover if cover.startswith('https://') else '',
+             'audio': audio if audio.startswith('https://') else '', 'orig': bool(s.get('orig')) or bool(SONIDO_ORIG.search(title)), 'dur': dur}
+        return m if (m['id'] or m['title']) else None
+    t = str(j.get('track') or '')[:160]
+    if not t:
+        return None
+    ar = j.get('artists') or j.get('artist') or ''
+    if isinstance(ar, (list, tuple)):
+        ar = ', '.join(str(x) for x in ar if x)
+    return {'id': '', 'title': t, 'artist': str(ar)[:120], 'cover': '', 'audio': '', 'orig': bool(SONIDO_ORIG.search(t)), 'dur': 0}
+
+
 def perfil_one(rid, q):
-    """Lista de vídeos de cuentas de TikTok (o canales de YouTube) con sus visitas, likes, etc. No descarga vídeos."""
+    """Lista de vídeos de cuentas de TikTok (o canales de YouTube) con sus visitas, likes, etc. y el sonido que usa cada uno. No descarga vídeos."""
     outj = os.path.join(DL, 'out', rid + '.json')
     accs = [a.strip() for a in (q.get('accounts') or []) if a and a.strip()]
     maxn = int(q.get('max') or 100)
@@ -1509,6 +1609,10 @@ def perfil_one(rid, q):
                        'shares': j.get('repost_count'), 'saves': j.get('save_count'), 'dur': j.get('duration'),
                        'desc': (j.get('description') or j.get('title') or '')[:600], 'ts': j.get('timestamp'),
                        'track': j.get('track') or '', 'followers': j.get('channel_follower_count'), 'thumb': j.get('thumbnail') or ''}
+                if 'tiktok.com' in str(rec['url']):   # el sonido del vídeo (solo TikTok): va a «Música viral → De tu Catálogo»
+                    mu = sonido_de(j)
+                    if mu:
+                        rec['mu'] = mu
                 f.write(json.dumps(rec, ensure_ascii=False) + '\n')
                 n += 1
                 if n % 5 == 0:
@@ -1527,7 +1631,7 @@ def perfil_one(rid, q):
         log('📊 Leyendo %d enlaces de vídeos…' % len(vids))
         write_json(outj, {'status': 'downloading', 'p': 0, 'msg': 'Leyendo %d enlaces de vídeos…' % len(vids)})
         done = set()
-        base = [PY, '-m', 'yt_dlp', '-j', '--skip-download', '--ignore-errors', '--no-warnings', '--sleep-requests', '0.7']
+        base = ytdlp_cmd() + ['-j', '--skip-download', '--ignore-errors', '--no-warnings', '--sleep-requests', '0.7']
         k, err = run(base + ['--impersonate', 'chrome', '-a', bf], None, done)
         if k < len(vids) * 0.5:
             k2, err = run(base + ['-a', bf], None, done); k += k2
@@ -1541,7 +1645,7 @@ def perfil_one(rid, q):
         acc = a.lstrip('@').split('/')[-1] if not a.startswith('http') else a
         write_json(outj, {'status': 'downloading', 'p': i / max(1, len(accs)), 'msg': 'Leyendo %s (%d de %d)…' % (a, i + 1, len(accs))})
         log('📊 Leyendo los vídeos de %s…' % a)
-        base = [PY, '-m', 'yt_dlp', '-j', '--skip-download', '--ignore-errors', '--no-warnings', '--playlist-end', str(maxn), '--sleep-requests', '0.7']
+        base = ytdlp_cmd() + ['-j', '--skip-download', '--ignore-errors', '--no-warnings', '--playlist-end', str(maxn), '--sleep-requests', '0.7']
         done = set()
         n, err = 0, ''
         # nunca con la sesión de tu navegador (podría ser tu cuenta principal): solo sin sesión o con un cookies.txt que pongas tú a propósito
