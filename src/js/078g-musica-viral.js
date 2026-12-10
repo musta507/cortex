@@ -45,12 +45,22 @@ function mcKey(m, acc) {
   const t = mcFlat(m.title); if (!t) return '';
   return 'n:' + (t + '|' + (mcFlat(m.artist) || (m.orig || MC_ORIG.test(m.title || '') ? mcFlat(acc) : ''))).slice(0, 140);
 }
+// sin música: un «sonido original» o un sonido con el nombre del propio clipper (su @ o su nombre) es su voz, no va a la lista
+function mcOwn(m, x) {
+  const acc = mcFlat(ctAccOf(x)), nick = mcFlat(x && x.nick), txt = mcFlat((m.title || '') + ' ' + (m.artist || ''));
+  if (!txt) return true;
+  const has = n => n && n.length >= 3 && (' ' + txt + ' ').includes(' ' + n + ' ');
+  if (has(acc) || has(nick) || has(acc.replace(/ /g, '')) ) return true;
+  const sq = txt.replace(/ /g, ''); if (acc.replace(/ /g, '').length >= 4 && sq.includes(acc.replace(/ /g, ''))) return true;
+  return !!m.orig || MC_ORIG.test(m.title || '') || /\b(original sound|sonido original|son original|audio original|som original)\b/i.test(m.title || '');
+}
 // mete los vídeos leídos (cada uno con su sonido en «mu») en el almacén S. Devuelve las canciones vistas por primera vez.
 function mcMerge(S, items, now = Date.now()) {
   if (!S.songs || typeof S.songs !== 'object') S.songs = {};
   const nuevas = []; let n = 0;
   for (const x of items || []) {
     const m = x && x.mu; if (!m || typeof m !== 'object' || !x.url) continue;
+    if (mcOwn(m, x)) continue;
     const acc = ctAccOf(x), k = mcKey(m, acc); if (!k) continue;
     let s = S.songs[k];
     if (!s) { s = S.songs[k] = { id: k, title: '', artist: '', cover: '', audio: '', audioAt: 0, dur: 0, orig: false, first: now, last: now, v: {} }; nuevas.push(k); }
@@ -60,7 +70,7 @@ function mcMerge(S, items, now = Date.now()) {
     if (m.audio && /^https:\/\//.test(m.audio)) { s.audio = String(m.audio); s.audioAt = now; }   // la dirección del audio caduca: se guarda la más reciente
     if (+m.dur > 0) s.dur = +m.dur;
     s.orig = !!m.orig || MC_ORIG.test(s.title); s.last = now;
-    s.v[String(x.id || x.url)] = [+x.views || 0, acc, String(x.url), +x.ts || 0]; n++;
+    s.v[String(x.id || x.url)] = [+x.views || 0, acc, String(x.url), +x.ts || 0, x.nick ? String(x.nick).slice(0, 80) : '']; n++;
   }
   // tope: de cada canción, sus 300 vídeos más vistos; en total, las 4.000 canciones vistas más recientemente
   for (const k of nuevas.length || n ? Object.keys(S.songs) : []) { const e = Object.entries(S.songs[k].v); if (e.length > 300) S.songs[k].v = Object.fromEntries(e.sort((a, b) => b[1][0] - a[1][0]).slice(0, 300)); }
@@ -72,7 +82,7 @@ function mcMerge(S, items, now = Date.now()) {
 function mcList(S, q, now = Date.now()) {
   const f = mcFlat(q), out = [];
   for (const s of Object.values((S && S.songs) || {})) {
-    const vs = Object.values(s.v || {}); if (!vs.length) continue;
+    const vs = Object.values(s.v || {}).filter(v => !mcOwn(s, { url: 'https://www.tiktok.com/' + v[1] + '/video/0', nick: v[4] })); if (!vs.length) continue;
     const accs = [...new Set(vs.map(v => v[1]))], top = vs.slice().sort((a, b) => b[0] - a[0]);
     if (f && !mcFlat(s.title + ' ' + s.artist + ' ' + accs.join(' ') + (s.orig ? ' sonido original' : '')).includes(f)) continue;
     const num = /^\d+$/.test(s.id);

@@ -1608,7 +1608,7 @@ def perfil_one(rid, q):
                        'views': j.get('view_count'), 'likes': j.get('like_count'), 'comments': j.get('comment_count'),
                        'shares': j.get('repost_count'), 'saves': j.get('save_count'), 'dur': j.get('duration'),
                        'desc': (j.get('description') or j.get('title') or '')[:600], 'ts': j.get('timestamp'),
-                       'track': j.get('track') or '', 'followers': j.get('channel_follower_count'), 'thumb': j.get('thumbnail') or ''}
+                       'track': j.get('track') or '', 'nick': str(j.get('channel') or j.get('uploader') or '')[:80], 'followers': j.get('channel_follower_count'), 'thumb': j.get('thumbnail') or ''}
                 if 'tiktok.com' in str(rec['url']):   # el sonido del vídeo (solo TikTok): va a «Música viral → De tu Catálogo»
                     mu = sonido_de(j)
                     if mu:
