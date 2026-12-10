@@ -43,8 +43,11 @@ const TPL_WHY = {
   llamada: 'Para llamadas con varias cámaras, como en Discord.',
   varias: 'Para directos con varias cámaras a la vez.',
 };
+// con el modo desarrollador se ven tus claves de la IA en Ajustes (para el clipper siguen escondidas)
+setTimeout(() => document.body.classList.toggle('cx-dev', cxDev()), 0);
 document.addEventListener('keydown', e => {
   if (!(e.ctrlKey && e.altKey && e.shiftKey && (e.key === 'D' || e.key === 'd'))) return;
   e.preventDefault(); const on = !cxDev(); try { localStorage.setItem('cortex-dev', on ? '1' : '0'); } catch {}
-  toast(on ? 'Modo desarrollador encendido' : 'Modo desarrollador apagado'); try { tplRender(); } catch {}
+  document.body.classList.toggle('cx-dev', on);
+  toast(on ? 'Modo desarrollador encendido: en Ajustes ya ves tus claves de la IA' : 'Modo desarrollador apagado'); try { tplRender(); } catch {}
 });

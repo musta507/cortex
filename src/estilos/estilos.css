@@ -2423,4 +2423,6 @@ body.cx-beta #setKeys,body.cx-beta #lvClippers,body.cx-beta .field:has(> #lvClip
 .mv-r.sin.nv{grid-template-columns:52px minmax(0,1fr) auto auto auto}
 .mv-card .mv-r.sin.nv{grid-template-columns:46px minmax(0,1fr) auto auto auto}
 @media (max-width:900px){.mv-r.sin.nv{grid-template-columns:46px minmax(0,1fr) auto auto}}
+
+body.cx-beta.cx-dev #setKeys{display:block!important}
 </style>
