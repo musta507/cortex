@@ -374,6 +374,7 @@ const HSECS = [
   ['directo', 'En directo', '<circle cx="12" cy="12" r="3"/><path d="M5 5a10 10 0 0 0 0 14M19 5a10 10 0 0 1 0 14"/>'],
   ['radar', 'Radar de clips', '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><path d="M12 12l6-6"/>'],
   ['musica', 'Música viral', '<path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/>'],
+  ['estadisticas', 'Estadísticas', '<path d="M3 3v18h18"/><path d="M8 17v-5M13 17V8M18 17v-9"/>'],
 @@fin
 @@solo-web
   ['viral', 'Qué hace viral un clip', '<path d="M3 17l6-6 4 4 8-8"/><path d="M14 7h7v7"/>'],
@@ -404,6 +405,7 @@ function setHomeSec(k) {
 @@solo-pc
   $('hSecName').hidden = k === 'agente';   // el agente ya lleva su título en el cuadro de arriba
   if (k === 'radar') { $('hSecName').textContent = '¿Qué está petando?'; try { rdRender(); } catch (e) { console.warn(e); } }
+  if (k === 'estadisticas') try { sbRender(); } catch (e) { console.warn(e); }
 @@fin
   if (k === 'catalogo') try { ctRender(); } catch (e) { console.warn(e); }
   try { if (k === 'musica') mvRender(); else mvStop(); } catch (e) { console.warn(e); }
@@ -428,7 +430,7 @@ function renderHnav(c) {
   // lo que más se hace, siempre a un clic
   const nw = document.createElement('button'); nw.className = 'hnew primary'; nw.title = 'Nuevo clip'; nw.innerHTML = hIcon('<path d="M12 5v14M5 12h14"/>') + '<span>Nuevo clip</span>'; nw.onclick = () => newClip(); n.append(nw);
   // secciones agrupadas por lo que se hace con ellas
-  const GROUPS = [['Crear', ['inicio', 'directo', 'catalogo', 'agente']], ['Biblioteca', ['plantillas', 'marca', 'musica']]];
+  const GROUPS = [['Crear', ['inicio', 'directo', 'catalogo', 'estadisticas', 'agente']], ['Biblioteca', ['plantillas', 'marca', 'musica']]];
   for (const [g, ks] of GROUPS) {
     const secs = ks.map(k => HSECS.find(x => x[0] === k)).filter(Boolean); if (!secs.length) continue;
     lbl(g);

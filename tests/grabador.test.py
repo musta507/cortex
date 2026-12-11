@@ -449,8 +449,88 @@ queda2 = g6.auto_clean(24, 0.0021)                            # tope de 2,1 MB: 
 ok.append(por_horas and seg(a2) == ['r1_00002.mp4', 'r1_00003.mp4'] and len(seg(mia)) == 3 and abs(queda2 - 2e6) < 10)
 print('  borrado por horas (24 h):', por_horas, '| por tope de GB: quedan', seg(a2), '| tu grabación normal, intacta:', len(seg(mia)) == 3)
 c6 = g6.auto_cfg()
-ok.append(c6['slugs'] == ['uno', 'tw.ibai'] and c6['horas'] == 24 and c6['gb'] == 40 and c6['normal'] == {'ibai2'} and g6.GRABADOR_VERSION >= 46)
+ok.append(c6['slugs'] == ['uno', 'tw.ibai'] and c6['horas'] == 24 and c6['gb'] == 40 and c6['normal'] == {'ibai2'} and g6.GRABADOR_VERSION >= 47)
 for r in list(g6.AUTOS.values()): r.stop()
+
+# 12) Estadísticas de una cuenta de TikTok (como Social Blade): se lee con un yt-dlp de mentira
+ok.append(g4.stats_cuenta('@Clipero.TV') == 'clipero.tv' and g4.stats_cuenta('https://www.tiktok.com/@Clipero_1?lang=es') == 'clipero_1' and g4.stats_cuenta('clipero') == 'clipero'
+          and g4.stats_cuenta('https://www.youtube.com/@canal') is None and g4.stats_cuenta('dos palabras') is None and g4.stats_cuenta('') is None)
+falso2 = os.path.join(G, 'ytdlp_stats.py')
+open(falso2, 'w', encoding='utf-8').write("""import json, sys, os, time
+u = sys.argv[-1]; acc = u.rsplit('@', 1)[-1]; now = int(time.time())
+open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'args_' + acc + '.txt'), 'a').write(' '.join(sys.argv[1:]) + chr(10))
+def cuenta(**k):
+    f = os.environ.get('CORTEX_CUENTA')
+    if f: json.dump(k, open(f, 'w'))
+if acc == 'privada':
+    cuenta(statusCode=10222); sys.stderr.write("ERROR: [tiktok:user] privada: This user's account is private. Log into an account that has access" + chr(10)); sys.exit(1)
+if acc == 'fantasma':
+    cuenta(statusCode=10221); sys.stderr.write('ERROR: [tiktok:user] fantasma: Unable to extract secondary user ID' + chr(10)); sys.exit(1)
+if acc == 'bloqueada':
+    sys.stderr.write('ERROR: [tiktok:user] bloqueada: Unable to extract secondary user ID' + chr(10)); sys.exit(1)
+if acc == 'vacia':
+    cuenta(user='vacia', nick='Vacía', followers=12, videos=0, hearts=0, statusCode=0); sys.stderr.write('ERROR: [tiktok:user] vacia: This account does not have any videos posted' + chr(10)); sys.exit(1)
+if acc == 'lenta':
+    time.sleep(60)
+if acc == 'pocos':
+    for i in range(3):
+        print(json.dumps({'id': 'p%d' % i, 'url': 'https://www.tiktok.com/@pocos/video/90%d' % i, 'timestamp': now - i * 86400, 'view_count': 100, 'channel': 'Pocos',
+                          'cortex_autor': {'user': 'pocos', 'nick': 'Pocos', 'followers': 77, 'hearts': 900, 'videos': 3, 'avatar': 'http://sin-https/x.jpg'}}), flush=True)
+    sys.exit(0)
+if acc == 'clipero':
+    cuenta(user='clipero', nick='El Clipero', avatar='//p16.tiktokcdn.com/a.jpeg', verified=True, followers='48213', following=10, hearts='1903442', videos=412, bio='clips', statusCode=0)
+    # un fijado de hace un año primero (no debe cortar la lectura) y luego uno cada 12 horas hacia atrás, hasta 100 días
+    print(json.dumps({'id': '9000', 'url': 'https://www.tiktok.com/@clipero/video/9000', 'timestamp': now - 365 * 86400, 'view_count': 5000000, 'like_count': 1, 'duration': 30}), flush=True)
+    for i in range(200):
+        print(json.dumps({'id': str(1000 + i), 'url': 'https://www.tiktok.com/@clipero/video/%d' % (1000 + i), 'timestamp': now - 3600 - i * 43200, 'view_count': 1000 + i, 'like_count': 100, 'comment_count': 5,
+                          'repost_count': 7, 'save_count': 3, 'duration': 21, 'description': 'vídeo %d' % i, 'thumbnails': [{'id': 'dynamicCover', 'url': 'https://p16.tiktokcdn.com/d%d.webp' % i}, {'id': 'cover', 'url': '//p16.tiktokcdn.com/c%d.jpeg' % i}],
+                          'track': 'La Morocha', 'cortex_sonido': {'id': '7111', 'title': 'La Morocha', 'artist': 'Luck Ra', 'audio': 'https://sf16.tiktokcdn.com/m.mp3'}}), flush=True)
+        time.sleep(0.005)
+""")
+g4.ytdlp_cmd = lambda: [sys.executable, falso2]
+def stats(rid, q):
+    g4.stats_one(rid, dict(q, kind='stats'))
+    o = json.load(open(os.path.join(g4.DL, 'out', rid + '.json'), encoding='utf-8'))
+    o['vids'] = [json.loads(l) for l in open(os.path.join(g4.BASE, o['file']), encoding='utf-8')] if o.get('file') else []
+    return o
+s1 = stats('st1', {'account': 'https://www.tiktok.com/@Clipero', 'dias': 30})
+v1 = s1['vids']; args1 = open(os.path.join(G, 'args_clipero.txt')).read().splitlines()
+ok.append(s1['status'] == 'done' and s1['completo'] is True and s1['dias'] == 30 and 121 <= s1['n'] <= 135 and v1[0]['id'] == '1000' and v1[-1]['id'] == '9000'
+          and s1['cuenta'] == {'user': 'clipero', 'nick': 'El Clipero', 'avatar': 'https://p16.tiktokcdn.com/a.jpeg', 'verified': True, 'bio': 'clips', 'followers': 48213, 'following': 10, 'hearts': 1903442, 'videos': 412})
+ok.append(v1[0] == {'id': '1000', 'url': 'https://www.tiktok.com/@clipero/video/1000', 'ts': v1[0]['ts'], 'views': 1000, 'likes': 100, 'comments': 5, 'shares': 7, 'saves': 3, 'dur': 21, 'desc': 'vídeo 0',
+                    'thumb': 'https://p16.tiktokcdn.com/c0.jpeg', 'mu': {'id': '7111', 'title': 'La Morocha', 'artist': 'Luck Ra', 'orig': False}})
+ok.append(len(args1) == 1 and '--flat-playlist' in args1[0] and '--lazy-playlist' in args1[0] and '--impersonate chrome' in args1[0] and 'cookies' not in args1[0] and args1[0].endswith('https://www.tiktok.com/@clipero'))
+print('12 estadísticas de una cuenta:', s1['status'], s1['n'], 'vídeos (60 días y unos pocos más; el fijado viejo no corta la lectura) | cuenta:', s1['cuenta']['nick'], s1['cuenta']['followers'], 'seguidores, verificada:', s1['cuenta']['verified'], '| solo la lista, sin cookies:', '--flat-playlist' in args1[0])
+s2 = stats('st2', {'account': '@privada'}); s3 = stats('st3', {'account': 'fantasma'}); s4 = stats('st4', {'account': 'vacia'}); s5 = stats('st5', {'account': 'https://www.youtube.com/@canal'})
+t0 = time.time(); s6 = stats('st6', {'account': 'lenta', 'segundos': 5}); t6 = time.time() - t0
+s7 = stats('st7', {'account': 'bloqueada'}); s8 = stats('st8', {'account': 'pocos'}); s9 = stats('st9', {'account': 'clipero', 'max': 40})
+ok.append((s2['error'], s3['error'], s5['error'], s6['error'], s7['error']) == ('privada', 'noexiste', 'cuenta', 'tarde', 'noleo') and all(s['status'] == 'error' and len(s['txt']) > 20 for s in (s2, s3, s5, s6, s7)) and t6 < 20)
+ok.append(len(open(os.path.join(G, 'args_privada.txt')).read().splitlines()) == 1 and len(open(os.path.join(G, 'args_bloqueada.txt')).read().splitlines()) == 2)
+ok.append(s4['status'] == 'done' and s4['n'] == 0 and s4['cuenta']['followers'] == 12 and s4['cuenta']['nick'] == 'Vacía')
+ok.append(s8['status'] == 'done' and s8['n'] == 3 and s8['completo'] is True and s8['cuenta']['followers'] == 77 and s8['cuenta']['hearts'] == 900 and s8['cuenta']['avatar'] == '' and s8['vids'][0]['views'] == 100 and s8['vids'][0]['likes'] is None)
+ok.append(s9['status'] == 'done' and s9['completo'] is True and not [f for f in os.listdir(os.path.join(g4.DL, 'perfiles')) if f.endswith(('.cuenta.json', '.err.txt'))])
+print('  errores claros: privada →', s2['error'], '| no existe →', s3['error'], '| no es de TikTok →', s5['error'], '| TikTok tarda (límite 5 s, cortado en %.0f s) →' % t6, s6['error'], '| bloqueada →', s7['error'], '(se prueba 2 veces)')
+print('  cuenta sin vídeos:', s4['status'], s4['n'], '| datos de la cuenta desde los vídeos si no hay perfil:', s8['cuenta']['followers'], '| lo que no viene se queda vacío:', s8['vids'][0]['likes'])
+# con el yt-dlp de verdad: el añadido saca los datos de la cuenta de lo que manda TikTok (del vídeo y de la página del perfil)
+try:
+    import yt_dlp
+    from yt_dlp.extractor import tiktok as _tk2
+    exec(compile(g4.YTDLP_SONIDO, 'ytdlp_sonido.py', 'exec'), {'__name__': 'prueba'})
+    ie2 = _tk2.TikTokIE(yt_dlp.YoutubeDL({'quiet': True}))
+    aw = {'id': '1', 'desc': 'hola', 'createTime': 1700000000, 'author': {'uniqueId': 'clipero', 'nickname': 'El Clipero', 'verified': True, 'avatarMedium': 'https://p16.tiktokcdn.com/a.jpeg', 'signature': 'clips'},
+          'authorStats': {'followerCount': 48213, 'heartCount': 1903442, 'videoCount': 412, 'followingCount': 10}, 'stats': {'playCount': 5, 'diggCount': 2, 'shareCount': 1, 'commentCount': 4, 'collectCount': 3}, 'video': {'duration': 10, 'cover': 'https://p16.tiktokcdn.com/c.jpeg'}}
+    inf3 = ie2._parse_aweme_video_web(aw, 'https://www.tiktok.com/@clipero/video/1', '1', extract_flat=True)
+    cfile = os.path.join(G, 'cuenta_real.json'); os.environ['CORTEX_CUENTA'] = cfile
+    pag = '<script id="__UNIVERSAL_DATA_FOR_REHYDRATION__" type="application/json">%s</script>' % json.dumps({'__DEFAULT_SCOPE__': {'webapp.user-detail': {'statusCode': 0, 'userInfo': {
+        'user': {'uniqueId': 'clipero', 'nickname': 'El Clipero', 'verified': True, 'avatarLarger': 'https://p16.tiktokcdn.com/g.jpeg', 'secUid': 'x'}, 'stats': {'followerCount': 48213, 'heartCount': 1903442, 'videoCount': 412, 'heart': 1903442}, 'statsV2': {'followerCount': '48213', 'heartCount': '3000000000', 'videoCount': '412'}}}}})
+    ud = ie2._get_universal_data(pag, 'clipero'); del os.environ['CORTEX_CUENTA']
+    cr = json.load(open(cfile)); rv = g4.stats_video(inf3, 'clipero'); dc = g4.stats_datos_cuenta('clipero', cr, inf3.get('cortex_autor'), inf3)
+    ok.append(inf3['cortex_autor']['followers'] == 48213 and inf3['cortex_autor']['verified'] is True and 'webapp.user-detail' in ud and cr['statusCode'] == 0 and cr['hearts'] == 3000000000
+              and rv['views'] == 5 and rv['likes'] == 2 and rv['shares'] == 1 and rv['comments'] == 4 and rv['saves'] == 3 and rv['thumb'].endswith('c.jpeg') and rv['ts'] == 1700000000
+              and dc == {'user': 'clipero', 'nick': 'El Clipero', 'avatar': 'https://p16.tiktokcdn.com/g.jpeg', 'verified': True, 'bio': 'clips', 'followers': 48213, 'following': 10, 'hearts': 3000000000, 'videos': 412})
+    print('  con yt-dlp de verdad: seguidores y verificado salen de lo que manda TikTok:', inf3['cortex_autor']['followers'], inf3['cortex_autor']['verified'], '| me gusta totales de la página del perfil:', cr['hearts'], '| vistas, me gusta, compartidos, comentarios, guardados:', rv['views'], rv['likes'], rv['shares'], rv['comments'], rv['saves'])
+except ImportError:
+    print('  (yt-dlp no está instalado aquí: la prueba con el yt-dlp de verdad no se pasa)')
 
 g4.write_json = lambda *a, **k: None
 shutil.rmtree(G, ignore_errors=True)

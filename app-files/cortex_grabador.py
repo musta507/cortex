@@ -12,7 +12,7 @@ No hace falta tocar nada aquí: Cortex escribe config.json y tú solo abres
 """
 import os, sys, json, time, threading, subprocess, shutil, re, glob, wave, traceback, datetime, uuid
 
-GRABADOR_VERSION = 46   # Cortex solo lo sobrescribe con una versión más nueva
+GRABADOR_VERSION = 47   # Cortex solo lo sobrescribe con una versión más nueva
 BASE = os.path.dirname(os.path.abspath(__file__))
 CFG = os.path.join(BASE, 'config.json')
 DIRS = os.path.join(BASE, 'directos')
@@ -1528,6 +1528,75 @@ try:
             setattr(_t.TikTokBaseIE, _n, _con(getattr(_t.TikTokBaseIE, _n)))
 except Exception:
     pass
+# Los datos de la cuenta (nombre, foto, seguidores, me gusta y vídeos totales, verificada): yt-dlp los recibe de TikTok pero no los
+# entrega. Van en «cortex_autor» en cada vídeo y, lo que trae la página del perfil, en el archivo que diga CORTEX_CUENTA.
+try:
+    import os as _os, json as _json
+    from yt_dlp.extractor import tiktok as _t2
+
+    def _ent(v):
+        try:
+            return int(v)
+        except Exception:
+            return None
+
+    def _foto(u):
+        for k in ('avatarMedium', 'avatarLarger', 'avatarThumb', 'avatar_medium', 'avatar_thumb'):
+            v = u.get(k)
+            if isinstance(v, dict):
+                v = v.get('url_list') or v.get('urlList') or ''
+            if isinstance(v, (list, tuple)):
+                v = next((x for x in v if isinstance(x, str) and x), '')
+            if isinstance(v, str) and v:
+                return v
+        return ''
+
+    def _cuenta(u, st):
+        u = u if isinstance(u, dict) else {}
+        st = st if isinstance(st, dict) else {}
+        c = {'user': str(u.get('uniqueId') or u.get('unique_id') or ''), 'nick': str(u.get('nickname') or ''), 'avatar': _foto(u),
+             'verified': bool(u.get('verified')), 'bio': str(u.get('signature') or '')[:300], 'private': bool(u.get('privateAccount') or u.get('secret')),
+             'followers': _ent(st.get('followerCount')), 'following': _ent(st.get('followingCount')),
+             'hearts': _ent(st.get('heartCount') if st.get('heartCount') is not None else st.get('heart')), 'videos': _ent(st.get('videoCount'))}
+        return c if (c['user'] or c['nick'] or c['followers'] is not None) else None
+
+    def _con_autor(fn):
+        def f(self, aweme_detail, *a, **k):
+            r = fn(self, aweme_detail, *a, **k)
+            try:
+                d = aweme_detail if isinstance(aweme_detail, dict) else {}
+                u = d.get('author') if isinstance(d.get('author'), dict) else d.get('authorInfo')
+                c = _cuenta(u, d.get('authorStatsV2') or d.get('authorStats'))
+                if c and isinstance(r, dict):
+                    r['cortex_autor'] = c
+            except Exception:
+                pass
+            return r
+        return f
+
+    def _con_perfil(fn):
+        def f(self, *a, **k):
+            r = fn(self, *a, **k)
+            try:
+                dest = _os.environ.get('CORTEX_CUENTA')
+                det = r.get('webapp.user-detail') if isinstance(r, dict) else None
+                if dest and isinstance(det, dict):
+                    ui = det.get('userInfo') if isinstance(det.get('userInfo'), dict) else {}
+                    c = _cuenta(ui.get('user'), ui.get('statsV2') or ui.get('stats')) or {}
+                    c['statusCode'] = _ent(det.get('statusCode'))
+                    with open(dest, 'w', encoding='utf-8') as h:
+                        _json.dump(c, h)
+            except Exception:
+                pass
+            return r
+        return f
+
+    if hasattr(_t2.TikTokBaseIE, '_parse_aweme_video_web'):
+        _t2.TikTokBaseIE._parse_aweme_video_web = _con_autor(_t2.TikTokBaseIE._parse_aweme_video_web)
+    if hasattr(_t2.TikTokBaseIE, '_get_universal_data'):
+        _t2.TikTokBaseIE._get_universal_data = _con_perfil(_t2.TikTokBaseIE._get_universal_data)
+except Exception:
+    pass
 if __name__ == '__main__':
     import yt_dlp
     sys.argv[0] = 'yt-dlp'
@@ -1676,6 +1745,217 @@ def perfil_one(rid, q):
         else:
             log('   %s: %d vídeos' % (a, n))
     write_json(outj, {'status': 'done', 'p': 1, 'file': 'descargas/perfiles/' + rid + '.jsonl', 'n': total, 'errors': errs})
+
+
+
+# ---------------------------------------------------------------- Estadísticas de una cuenta de TikTok (como Social Blade)
+# Cortex deja en descargas/req:  {"kind": "stats", "account": "@usuario", "dias": 30}
+# Se leen con yt-dlp (gratis, sin sesión ni cookies) los vídeos de los últimos «dias» y los del periodo anterior, para comparar.
+# Solo se pide la lista de la cuenta (no se entra en cada vídeo): es rápido y TikTok bloquea menos.
+STATS_ERR = {'cuenta': 'Esa cuenta no parece de TikTok. Escribe @usuario o pega el enlace del perfil.',
+             'privada': 'Esa cuenta es privada: TikTok no deja ver sus vídeos.',
+             'noexiste': 'TikTok dice que esa cuenta no existe (o la han cerrado). Revisa el nombre.',
+             'noleo': 'TikTok no me deja leer esa cuenta: o no existe, o es privada, o TikTok está bloqueando las consultas. Prueba otra vez en unos minutos.',
+             'bloqueo': 'TikTok no ha contestado bien (a veces bloquea un rato las consultas). Prueba otra vez en unos minutos.',
+             'tarde': 'TikTok ha tardado demasiado en contestar. Prueba otra vez en unos minutos.'}
+
+
+def stats_cuenta(v):
+    """«@usuario», «usuario» o el enlace del perfil → «usuario». None si no es una cuenta de TikTok."""
+    v = str(v or '').strip()
+    m = re.search(r'tiktok\.com/@([\w.]{2,40})', v, re.I)
+    if m:
+        return m.group(1).lower().rstrip('.')
+    if re.match(r'^https?://', v, re.I):
+        return None
+    m = re.match(r'^@?([\w.]{2,40})$', v)
+    return m.group(1).lower().rstrip('.') if m else None
+
+
+def _ent0(v):
+    try:
+        return max(0, int(v))
+    except Exception:
+        return None
+
+
+def _https(u):
+    u = str(u or '')
+    if u.startswith('//'):
+        u = 'https:' + u
+    return u if u.startswith('https://') else ''
+
+
+def stats_video(j, acc):
+    """Un vídeo tal como lo deja yt-dlp → lo que guarda Cortex. None si no vale."""
+    vid = str(j.get('id') or '')
+    if not vid:
+        return None
+    th = _https(j.get('thumbnail'))
+    if not th:
+        ths = [t for t in (j.get('thumbnails') or []) if isinstance(t, dict) and _https(t.get('url'))]
+        for pref in ('cover', 'originCover', 'thumbnail', 'dynamicCover'):
+            th = th or next((_https(t['url']) for t in ths if t.get('id') == pref), '')
+        th = th or (_https(ths[0]['url']) if ths else '')
+    url = str(j.get('webpage_url') or j.get('url') or j.get('original_url') or '')
+    if not re.match(r'^https://www\.tiktok\.com/@[\w.-]*/(video|photo)/\d+', url):
+        url = 'https://www.tiktok.com/@%s/video/%s' % (acc, vid)
+    rec = {'id': vid, 'url': url, 'ts': _ent0(j.get('timestamp')) or 0, 'views': _ent0(j.get('view_count')), 'likes': _ent0(j.get('like_count')),
+           'comments': _ent0(j.get('comment_count')), 'shares': _ent0(j.get('repost_count')), 'saves': _ent0(j.get('save_count')),
+           'dur': _ent0(j.get('duration')) or 0, 'desc': str(j.get('description') or j.get('title') or '')[:600], 'thumb': th}
+    mu = sonido_de(j)
+    if mu:
+        rec['mu'] = {'id': mu['id'], 'title': mu['title'], 'artist': mu['artist'], 'orig': mu['orig']}
+    return rec
+
+
+def stats_datos_cuenta(acc, perfil, autor, j0):
+    """Los datos de la cuenta: lo que trae la página del perfil y, si no, lo que viene con cada vídeo."""
+    c = {'user': acc, 'nick': '', 'avatar': '', 'verified': False, 'bio': '', 'followers': None, 'following': None, 'hearts': None, 'videos': None}
+    for src in (autor, perfil):   # el perfil manda (es lo más al día)
+        if not isinstance(src, dict):
+            continue
+        for k in ('nick', 'bio'):
+            if src.get(k):
+                c[k] = str(src[k])[:300 if k == 'bio' else 80]
+        if _https(src.get('avatar')):
+            c['avatar'] = _https(src.get('avatar'))
+        if src.get('verified'):
+            c['verified'] = True
+        for k in ('followers', 'following', 'hearts', 'videos'):
+            if _ent0(src.get(k)) is not None:
+                c[k] = _ent0(src.get(k))
+    if not c['nick'] and isinstance(j0, dict):
+        c['nick'] = str(j0.get('channel') or j0.get('uploader') or '')[:80]
+    if c['followers'] is None and isinstance(j0, dict) and _ent0(j0.get('channel_follower_count')) is not None:
+        c['followers'] = _ent0(j0.get('channel_follower_count'))
+    return c
+
+
+def stats_one(rid, q):
+    outj = os.path.join(DL, 'out', rid + '.json')
+
+    def falla(code, detalle=''):
+        log('   Estadísticas: %s %s' % (STATS_ERR.get(code, code), ('(' + detalle + ')') if detalle else ''))
+        write_json(outj, {'status': 'error', 'error': code, 'txt': STATS_ERR.get(code, code), 'detalle': detalle[-300:]})
+
+    acc = stats_cuenta(q.get('account'))
+    if not acc:
+        return falla('cuenta')
+    try:
+        dias = min(90, max(7, int(q.get('dias') or 30)))
+    except Exception:
+        dias = 30
+    try:
+        maxn = min(1500, max(30, int(q.get('max') or 600)))
+    except Exception:
+        maxn = 600
+    try:
+        limite = min(900, max(5, float(q.get('segundos') or 300)))
+    except Exception:
+        limite = 300
+    now = time.time()
+    corte = now - 2 * dias * 86400   # el periodo y el anterior (para comparar)
+    pdir = os.path.join(DL, 'perfiles'); os.makedirs(pdir, exist_ok=True)
+    outf = os.path.join(pdir, rid + '.jsonl')
+    cf = os.path.join(pdir, rid + '.cuenta.json')
+    ef = os.path.join(pdir, rid + '.err.txt')
+    stopf = os.path.join(DL, 'req', rid + '.stop')
+    fin = now + limite
+    log('📈 Estadísticas de @%s (últimos %d días)…' % (acc, dias))
+    write_json(outj, {'status': 'working', 'msg': 'Leyendo @%s en TikTok…' % acc})
+    recs, st = {}, {'tarde': False, 'corte': False, 'autor': None, 'j0': None}
+
+    def una(extra):
+        env = dict(os.environ, CORTEX_CUENTA=cf)
+        cmd = ytdlp_cmd() + ['-j', '--flat-playlist', '--lazy-playlist', '--ignore-errors', '--playlist-end', str(maxn), '--sleep-requests', '0.5'] + extra + ['https://www.tiktok.com/@' + acc]
+        with open(ef, 'wb') as eh:
+            p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=eh, stdin=subprocess.DEVNULL, creationflags=NOWIN, env=env)
+            job_add(p)
+
+            def reloj():
+                st['tarde'] = True
+                try: p.kill()
+                except Exception: pass
+            tm = threading.Timer(max(1, fin - time.time()), reloj); tm.daemon = True; tm.start()
+            viejos = k = 0
+            try:
+                for raw in iter(p.stdout.readline, b''):
+                    if os.path.exists(stopf):
+                        break
+                    try:
+                        j = json.loads(raw.decode('utf-8', 'ignore'))
+                    except Exception:
+                        continue
+                    if not isinstance(j, dict):
+                        continue
+                    r = stats_video(j, acc)
+                    if not r:
+                        continue
+                    st['j0'] = st['j0'] or j
+                    if isinstance(j.get('cortex_autor'), dict) and not st['autor']:
+                        st['autor'] = j['cortex_autor']
+                    if r['id'] not in recs:
+                        k += 1
+                    recs[r['id']] = r
+                    # los fijados salen primero aunque sean viejos: solo se para tras varios seguidos de antes del corte
+                    viejos = viejos + 1 if (r['ts'] and r['ts'] < corte) else 0
+                    if viejos >= 8:
+                        st['corte'] = True
+                        break
+                    if len(recs) % 15 == 0:
+                        write_json(outj, {'status': 'working', 'msg': '@%s: %d vídeos leídos…' % (acc, len(recs))})
+            finally:
+                tm.cancel()
+                try: p.kill()
+                except Exception: pass
+                try: p.wait(timeout=10)
+                except Exception: pass
+        try:
+            err = open(ef, 'rb').read().decode('utf-8', 'ignore')
+        except Exception:
+            err = ''
+        return k, err
+
+    err = ''
+    for extra in (['--impersonate', 'chrome'], []):   # nunca con tu sesión ni con cookies
+        k, err = una(extra)
+        if recs or st['tarde'] or os.path.exists(stopf) or re.search(r'account is private|does not have any videos', err, re.I):
+            break
+    perfil = None
+    try:
+        perfil = json.load(open(cf, encoding='utf-8'))
+    except Exception:
+        pass
+    for f in (cf, ef):
+        try: os.remove(f)
+        except Exception: pass
+    code = perfil.get('statusCode') if isinstance(perfil, dict) else None
+    cuenta = stats_datos_cuenta(acc, perfil, st['autor'], st['j0'])
+    if not recs:
+        low = err.lower()
+        if code == 10222 or 'account is private' in low or (isinstance(perfil, dict) and perfil.get('private')):
+            return falla('privada')
+        if code in (10202, 10221) or 'http error 404' in low:
+            return falla('noexiste')
+        if 'does not have any videos' in low or (cuenta['videos'] == 0 and cuenta['followers'] is not None):
+            pass   # la cuenta existe y no ha subido nada: se entrega vacía, con sus datos
+        elif st['tarde']:
+            return falla('tarde')
+        elif 'secondary user id' in low:
+            return falla('noleo', (err.strip().splitlines() or [''])[-1])
+        else:
+            return falla('bloqueo', (err.strip().splitlines() or ['no devuelve vídeos'])[-1])
+    vids = sorted(recs.values(), key=lambda r: -r['ts'])
+    with open(outf, 'w', encoding='utf-8') as f:
+        for r in vids:
+            f.write(json.dumps(r, ensure_ascii=False) + '\n')
+    conts = [r['ts'] for r in vids if r['ts']]
+    # completo: se ha llegado hasta antes del corte, o la cuenta no tiene más vídeos (yt-dlp acabó solo sin llegar al tope)
+    completo = st['corte'] or (not st['tarde'] and len(vids) < maxn)
+    log('   @%s: %d vídeos leídos%s' % (acc, len(vids), '' if completo else ' (sin llegar al final: %s)' % ('se acabó el tiempo' if st['tarde'] else 'tope de vídeos')))
+    write_json(outj, {'status': 'done', 'p': 1, 'file': 'descargas/perfiles/' + rid + '.jsonl', 'n': len(vids), 'cuenta': cuenta, 'dias': dias, 't': int(now),
+                      'completo': bool(completo), 'tarde': bool(st['tarde']), 'hasta': min(conts) if conts else 0})
 
 
 def kick_clip_download(url, base, outj, st):
@@ -2878,7 +3158,7 @@ def downloads_loop():
 
             def run_dl(r=rid, qq=q):
                 try:
-                    {'perfil': perfil_one, 'original': orig_one, 'musica': musica_one, 'musica_audio': musica_audio_one}.get(qq.get('kind'), download_one)(r, qq)
+                    {'perfil': perfil_one, 'stats': stats_one, 'original': orig_one, 'musica': musica_one, 'musica_audio': musica_audio_one}.get(qq.get('kind'), download_one)(r, qq)
                 except Exception as e:
                     write_json(os.path.join(DL, 'out', r + '.json'), {'status': 'error', 'error': str(e)})
             threading.Thread(target=run_dl, daemon=True).start()

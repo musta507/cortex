@@ -1291,6 +1291,123 @@ const exportBlob = p => p.evaluate(async () => {
       check('sin errores en «De tu Catálogo»', !errs.length, errs[0]);
       await ctx.close();
     }
+    // Estadísticas: una cuenta de TikTok por dentro (como Social Blade), con un grabador de mentira
+    {
+      const ctx = await b.newContext({ viewport: { width: 1440, height: 900 } }); const p = await ctx.newPage(); const errs = []; p.on('pageerror', e => errs.push(e.message));
+      await ctx.route(/^https?:/, r => r.abort());
+      await p.goto(PC); await p.waitForTimeout(1200);
+      const web = fs.readFileSync(path.join(__dirname, '..', 'public', 'index.html'), 'utf8');
+      const menu = await p.evaluate(() => { const b = document.querySelector('#hnav .hi[data-sec=estadisticas]'); return { hay: !!b, txt: b && b.textContent.trim(), ico: !!(b && b.querySelector('svg')), tras: b && b.previousElementSibling && b.previousElementSibling.dataset.sec, beta: document.body.classList.contains('cx-beta') }; });
+      check('Estadísticas: está en el menú del PC (también en la versión para clippers), detrás del Catálogo; en la web de clientes no', menu.hay && menu.txt === 'Estadísticas' && menu.ico && menu.tras === 'catalogo' && menu.beta && !/sbRender|data-sec="estadisticas"/.test(web), menu);
+      // cálculos
+      const c = await p.evaluate(() => {
+        const now = new Date(2026, 11, 11, 18, 0, 0).getTime(), t = now / 1000, D = 86400;
+        const v = (id, dias, views, likes = 0, comments = 0, shares = 0) => ({ id: String(id), url: 'https://www.tiktok.com/@a/video/' + id, ts: Math.round(t - dias * D), views, likes, comments, shares, saves: null });
+        const vids = [v(1, 0.1, 100, 10, 2, 3), v(2, 1.2, 1000, 50, 5, 5), v(3, 5, 400, 40, 0, 0), v(4, 5.01, 600, 60, 0, 0), v(5, 29.5, 10000, 900, 50, 50), v(6, 31, 500, 5), v(7, 45, 1500, 5), v(8, 59, 1000, 5), v(9, 61, 99999)];
+        const k = sbCalc(vids, now, 30, { completo: true }), k2 = sbCalc(vids.slice(0, 5), now, 30, { completo: false, hasta: t - 29.5 * D }), k3 = sbCalc([], now, 30, { completo: true });
+        const d5 = k.days.find(x => x.d === sbDay(now - 5 * D * 1000));
+        return { n: k.n, views: k.views, mean: k.mean, median: k.median, likes: k.likes, inter: +k.inter.toFixed(3), perDay: +k.perDay.toFixed(4), best: k.best.id, days: k.days.length, d0: k.days[29].d, hoy: sbDay(now), d5, sum: k.days.reduce((s, x) => s + x.views, 0),
+          serie: k.serie.map(x => x.id).join(), x5: +k.vids.find(x => x.id === '5').x.toFixed(2), prev: k.prev && [k.prev.n, k.prev.views, k.prev.mean], dv: +sbDelta(k.views, k.prev.views).toFixed(1), dn: +sbDelta(k.n, k.prev.n).toFixed(1), sinPrev: k2.prev, vacio: [k3.n, k3.views, k3.mean, k3.median, k3.inter, k3.best], d00: sbDelta(5, 0),
+          norm: ['@Clipero.TV', 'clipero', 'https://www.tiktok.com/@Clip_1?lang=es', 'https://www.youtube.com/@canal', 'dos palabras', ''].map(sbNorm), num: [sbNum(1234), sbNum(48642), sbNum(8123456), sbFull(1903442), sbPct(10.66)] };
+      });
+      check('Estadísticas · cálculos de 30 días: vídeos, vistas, media, mediana, me gusta, % de interacción, vídeos al día y mejor vídeo', c.n === 5 && c.views === 12100 && c.mean === 2420 && c.median === 600 && c.likes === 1060 && c.inter === 9.711 && c.perDay === 0.1667 && c.best === '5', c);
+      check('Estadísticas · vistas por día de publicación (30 días, hoy el último) y la serie de vídeos en orden, con su ×media', c.days === 30 && c.d0 === c.hoy && c.d5.views === 1000 && c.d5.n === 2 && c.sum === 12100 && c.serie === '5,4,3,2,1' && c.x5 === 0.67, c);
+      check('Estadísticas · se compara con los 30 días de antes solo si la lectura llegó hasta allí; sin vídeos no rompe', c.prev.join() === '3,3000,1000' && c.dv === 303.3 && c.dn === 66.7 && c.sinPrev === null && c.vacio.join() === '0,0,0,0,0,' && c.d00 === null, c);
+      check('Estadísticas · la cuenta se escribe como quieras (@usuario, usuario o el enlace) y solo vale TikTok; cifras con puntos y comas', c.norm.join('|') === '@clipero.tv|@clipero|@clip_1|||' && c.num.join('|') === '1.234|48.642|8,1 M|1.903.442|10,7 %', c);
+      const h = await p.evaluate(() => {
+        const d = n => sbDay(new Date(2026, 11, n, 12).getTime());
+        let H = []; H = sbHistAdd(H, { d: d(8), seg: 1000, likesTot: 50000, videosTot: 10, vistas30: 9000 }); H = sbHistAdd(H, { d: d(10), seg: 1100, likesTot: 50500, videosTot: 12, vistas30: 8000 });
+        H = sbHistAdd(H, { d: d(9), seg: 990, likesTot: null, videosTot: 10, vistas30: 9500 }); H = sbHistAdd(H, { d: d(10), seg: 1150, likesTot: 50600, videosTot: 12, vistas30: 8000 });
+        const R = sbHistRows(H), now = new Date(2026, 11, 10, 18).getTime();
+        const vids = []; for (let i = 0; i < 28; i++) vids.push({ id: 'v' + i, ts: now / 1000 - i * 43200 - 600, views: 1000, likes: 1 });
+        const rec = { acc: '@a', cuenta: { followers: 1150, hearts: 50600, videos: 12 }, vids, hist: H, completo: true }, k = sbCalc(vids, now, 30, rec), f = sbForecast(rec, k, now), f0 = sbForecast({ hist: H.slice(0, 1) }, sbCalc([], now), now);
+        const snap = sbSnap(rec, now), m = sbMerge({ acc: '@a', vids: [{ id: 'v0', ts: vids[0].ts, views: 5 }, { id: 'viejo', ts: now / 1000 - 200 * 86400, views: 9 }, { id: 'otro', ts: now / 1000 - 50 * 86400, views: 7 }], cuenta: { nick: 'A', followers: 1 }, hist: H }, { acc: '@a', vids: vids.slice(0, 2), cuenta: { followers: 1200, nick: '' }, completo: true }, now + 86400000);
+        return { n: H.length, dias: R.map(r => r.d.slice(-2)).join(), seg: R.map(r => r.seg).join(), dif: R.map(r => r.dif.seg).join(), likes: R.map(r => r.dif.likesTot).join(), salto: R.map(r => r.salto).join(), v30: R.map(r => r.dif.vistas30).join(),
+          fseg: f.seg, fv: f.vistas, f0, snap, m: { ids: m.vids.map(x => x.id).join(), v0: m.vids.find(x => x.id === 'v0').views, nick: m.cuenta.nick, seg: m.cuenta.followers, hist: m.hist.length, ult: m.hist[m.hist.length - 1].seg },
+          fresco: [sbFresh({ at: now - 5 * 3600000 }, now), sbFresh({ at: now - 7 * 3600000 }, now), sbFresh(null, now), sbFresh({ at: now - 7 * 3600000 }, now, 20)] };
+      });
+      check('Estadísticas · historial: una foto por día (la última del día manda) y la diferencia con el día anterior, con su signo', h.n === 3 && h.dias === '10,09,08' && h.seg === '1150,990,1000' && h.dif === '160,-10,' && h.likes === ',,' && h.salto === '1,1,0' && h.v30 === '-1500,500,', h);
+      check('Estadísticas · la foto del día guarda seguidores, me gusta y vídeos totales y las vistas de 30 días; al releer se juntan los vídeos y manda lo nuevo', h.snap.seg === 1150 && h.snap.likesTot === 50600 && h.snap.videosTot === 12 && h.snap.n30 === 28 && h.snap.vistas30 === 28000 && h.m.ids === 'v0,v1,otro' && h.m.v0 === 1000 && h.m.nick === 'A' && h.m.seg === 1200 && h.m.hist === 4 && h.m.ult === 1200, h);
+      check('Estadísticas · previsión a 30 días según la tendencia (con un solo día no hay) y caché de 6 horas', h.fseg.val === 3400 && h.fseg.porDia === 75 && h.fv.vids === 60 && h.fv.val === 60000 && h.f0.seg === null && h.f0.vistas === null && h.fresco.join() === 'true,false,false,true', h);
+      // de principio a fin, con un grabador de mentira que contesta a lo que Cortex deja en descargas/req
+      await p.evaluate(async () => {
+        const G = window.__sb = { reqs: [], modo: 'ok', seg: 48213, v: 47 };
+        const mkDir = () => { const files = new Map(), dirs = new Map(); return { kind: 'directory', _f: files, _d: dirs,
+          getDirectoryHandle: async (n, o) => { if (!dirs.has(n)) { if (!(o && o.create)) throw new DOMException('no está', 'NotFoundError'); dirs.set(n, mkDir()); } return dirs.get(n); },
+          getFileHandle: async (n, o) => { if (!files.has(n)) { if (!(o && o.create)) throw new DOMException('no está', 'NotFoundError'); files.set(n, new Blob([])); }
+            return { kind: 'file', getFile: async () => new File([files.get(n)], n), createWritable: async () => ({ write: async v => { files.set(n, v instanceof Blob ? v : new Blob([v])); }, close: async () => {} }) }; } }; };
+        const root = mkDir(), dl = await root.getDirectoryHandle('descargas', { create: true }), rq = await dl.getDirectoryHandle('req', { create: true }), out = await dl.getDirectoryHandle('out', { create: true }), pf = await dl.getDirectoryHandle('perfiles', { create: true });
+        const put = (d, n, v) => d._f.set(n, v instanceof Blob ? v : new Blob([typeof v === 'string' ? v : JSON.stringify(v)]));
+        const vivo = () => put(dl, 'vivo.json', { t: Date.now() / 1000 + 1e6, v: G.v }); vivo(); G.vivo = vivo; G.escritos = 0;
+        getLiveDir = async () => root; writeGrabadorFiles = async () => { G.escritos++; };
+        window.open = u => { G.abierto = u; return null; };
+        const done = new Set();
+        setInterval(async () => { for (const [n, blob] of rq._f) { if (done.has(n)) continue; done.add(n); const q = JSON.parse(await blob.text()), id = n.replace('.json', ''); if (q.kind !== 'stats') continue; G.reqs.push(q);
+          if (G.modo !== 'ok') { put(out, n, { status: 'error', error: G.modo, txt: 'x' }); continue; }
+          const t = Math.floor(Date.now() / 1000), L = []; const user = q.account.replace('@', '');
+          for (let i = 0; i < 70; i++) L.push({ id: String(100 + i), url: 'https://www.tiktok.com/@' + user + '/video/' + (100 + i), ts: t - 3600 - i * 80000, views: i === 4 ? 90000 : 1000 + i * 10, likes: 100, comments: 10, shares: 5, saves: 3, dur: 20, desc: i === 4 ? 'EL PELOTAZO' : 'vídeo ' + i, thumb: '' });
+          put(pf, id + '.jsonl', L.map(x => JSON.stringify(x)).join('\n'));
+          put(out, n, { status: 'done', file: 'descargas/perfiles/' + id + '.jsonl', n: L.length, completo: true, hasta: L[L.length - 1].ts, dias: 30, cuenta: { user, nick: 'El Clipero', avatar: '', verified: true, followers: G.seg, hearts: 1903442, videos: 412 } }); } }, 150);
+        setHomeSec('estadisticas');
+      });
+      await p.waitForFunction(() => $('sbQuick').textContent);
+      const vacio = await p.evaluate(() => ({ sec: !document.querySelector('.hsec[data-sec=estadisticas]').hidden, tit: $('hSecName').textContent, btn: $('sbGo').textContent, ayuda: $('sbQuick').textContent, panel: $('sbPanel').children.length }));
+      await p.fill('#sbIn', 'dos palabras'); await p.click('#sbGo'); const mal = await p.evaluate(() => [$('sbSt').textContent, $('sbSt').dataset.k, window.__sb.reqs.length]);
+      await p.fill('#sbIn', 'https://www.tiktok.com/@Clipero?lang=es'); await p.click('#sbGo'); await p.waitForSelector('#sbPanel .sb-kpis', { timeout: 15000 }); await p.waitForFunction(() => !SB.busy);
+      const s1 = await p.evaluate(async () => { const q = s => document.querySelector('#sbPanel ' + s), all = s => [...document.querySelectorAll('#sbPanel ' + s)], r = await kv.get('stats:@clipero'), i = await kv.get('stats');
+        return { req: window.__sb.reqs.map(x => [x.kind, x.account, x.dias].join()).join('|'), nick: q('.sb-nick').textContent, ver: !!q('.sb-ver'), user: q('.sb-user').textContent, tot: all('.sb-tot b').map(x => x.textContent).join('|'),
+          kl: all('.sb-kl').map(x => x.textContent).join('|'), kv: all('.sb-kv').map(x => x.textContent), d0: q('.sb-k .sb-ks').textContent, best: q('.sb-best .sb-lnk').textContent, bars: all('[data-ch=dias] .sb-b').length, vbars: all('[data-ch=vids] .sb-b').length, hot: all('[data-ch=vids] .sb-b.hot').length, mean: !!q('.sb-mean'),
+          rows: all('.sb-rows .sb-tr').length, r0: q('.sb-rows .sb-tr .sb-vd b').textContent, bt: all('.sb-rows .sb-tr:first-child .sb-bt button').map(x => x.textContent).join('|'), more: q('.sb-more').textContent, sorts: all('.sb-vids .xfmt button').map(x => x.textContent).join('|'),
+          hist: all('.sb-ht .sb-tr').length - 1, nota: q('.sb-hist .sb-sub').textContent, segCh: !!q('[data-ch=seg]'), guardado: r && [r.vids.length, r.hist.length, r.hist[0].seg, r.cuenta.nick].join(), idx: i && [i.rec.join(), i.seg.join()].join('|'), mayus: all('*').filter(e => getComputedStyle(e).textTransform === 'uppercase').length,
+          fuente: getComputedStyle(q('.sb-kv')).fontFamily.includes('Inter') && getComputedStyle(q('.sb-kv')).fontVariantNumeric.includes('tabular-nums') && getComputedStyle(q('.sb-kv')).fontWeight === '600', ancho: document.documentElement.scrollWidth <= innerWidth && $('sb').scrollWidth <= $('sb').clientWidth }; });
+      check('Estadísticas · buscador: al entrar explica qué hacer; algo que no es una cuenta de TikTok se dice sin llamar al grabador', vacio.sec && vacio.tit === 'Estadísticas' && vacio.btn === 'Ver estadísticas' && /estrella/.test(vacio.ayuda) && vacio.panel === 0 && /no parece de TikTok/.test(mal[0]) && mal[1] === 'off' && mal[2] === 0, { vacio, mal });
+      check('Estadísticas · «Ver estadísticas» pide al grabador los últimos 30 días y sale la cabecera: nombre, verificado, @, seguidores, me gusta y vídeos totales', s1.req === 'stats,@clipero,30' && s1.nick === 'El Clipero' && s1.ver && /^@clipero · leída ahora mismo/.test(s1.user) && s1.tot === '48.213|1,9 M|412', s1);
+      check('Estadísticas · las ocho cifras de 30 días con su comparación y el mejor vídeo', s1.kl === 'Vídeos en 30 días|Vistas de esos vídeos|Media por vídeo|Mediana por vídeo|Me gusta|Interacción|Vídeos al día|Mejor vídeo' && s1.kv[0] === '33' && s1.kv[7] === '90.000' && /%$/.test(s1.kv[5]) && /frente a los 30 días de antes/.test(s1.d0) && s1.best === 'EL PELOTAZO', s1);
+      check('Estadísticas · gráficas propias: barras por día y una barra por vídeo (el pelotazo destacado) con la línea de la media', s1.bars >= 28 && s1.bars <= 30 && s1.vbars === 33 && s1.hot === 1 && s1.mean, s1);
+      check('Estadísticas · lista de vídeos: 25 de entrada y «Ver más», con «Editar» y «Abrir», y cuatro formas de ordenarla', s1.rows === 25 && s1.r0 === 'vídeo 0' && s1.bt === 'Editar|Abrir' && /^Ver 8 más/.test(s1.more) && s1.sorts === 'Recientes|Más vistas|Más interacción|×media', s1);
+      check('Estadísticas · se guarda en este ordenador con la foto del día; el historial dice desde cuándo cuenta', s1.guardado === '70,1,48213,El Clipero' && s1.idx === '@clipero|' && s1.hist === 1 && !s1.segCh && /empieza el día que la sigues/.test(s1.nota), s1);
+      check('Estadísticas · diseño: Inter seminegrita con números de ancho fijo, sin rótulos en mayúsculas y sin desplazamiento de lado', s1.fuente && s1.mayus === 0 && s1.ancho, s1);
+      // ordenar, tooltip, abrir
+      await p.locator('#sbPanel .sb-vids .xfmt button', { hasText: 'Más vistas' }).click(); const o1 = await p.evaluate(() => document.querySelector('#sbPanel .sb-rows .sb-vd b').textContent);
+      await p.locator('#sbPanel .sb-vids .xfmt button', { hasText: '×media' }).click(); const o2 = await p.evaluate(() => [document.querySelector('#sbPanel .sb-rows .sb-vd b').textContent, document.querySelector('#sbPanel .sb-rows .sb-x').textContent, document.querySelector('#sbPanel .sb-rows .sb-x').classList.contains('hot')]);
+      await p.click('#sbPanel .sb-more'); const o3 = await p.evaluate(() => [document.querySelectorAll('#sbPanel .sb-rows .sb-tr').length, document.querySelector('#sbPanel .sb-more').hidden]);
+      await p.click('#sbPanel .sb-rows .sb-tr:first-child .sb-op'); const ab1 = await p.evaluate(() => window.__sb.abierto); await p.click('#sbPanel .sb-tt'); const ab2 = await p.evaluate(() => window.__sb.abierto);
+      const bx = await p.locator('#sbPanel [data-ch=dias] svg').boundingBox(); await p.locator('#sbPanel [data-ch=dias]').scrollIntoViewIfNeeded(); const bx2 = await p.locator('#sbPanel [data-ch=dias] svg').boundingBox();
+      await p.mouse.move(bx2.x + bx2.width - 14, bx2.y + 100); await p.waitForTimeout(150);
+      const tp = await p.evaluate(() => { const t = document.querySelector('#sbPanel [data-ch=dias] .sb-tip'); return t && !t.hidden ? t.textContent : ''; });
+      check('Estadísticas · ordenar por más vistas y por ×media, «Ver más», «Abrir» el vídeo y «Abrir en TikTok»', o1 === 'EL PELOTAZO' && o2[0] === 'EL PELOTAZO' && /^×\d/.test(o2[1]) && o2[2] && o3[0] === 33 && o3[1] && /video\/104$/.test(ab1) && ab2 === 'https://www.tiktok.com/@clipero', { o1, o2, o3, ab1, ab2 });
+      check('Estadísticas · al pasar el ratón por la gráfica sale el día con sus vistas y sus vídeos', /vistas · \d+ vídeos?$/.test(tp) || /No subió nada$/.test(tp), tp);
+      // caché, «Actualizar», seguir e historial con diferencias
+      await p.evaluate(() => sbOpen('@clipero')); const n1 = await p.evaluate(() => window.__sb.reqs.length);
+      await p.click('#sbPanel .sb-star'); await p.waitForFunction(() => document.querySelector('#sbPanel .sb-star.on'));
+      const st = await p.evaluate(async () => ({ seg: SB.seg.join(), txt: document.querySelector('#sbPanel .sb-star').textContent, chip: [...document.querySelectorAll('#sbQuick .sb-qg')].map(g => g.textContent).join('|'), guard: (await kv.get('stats')).seg.join(), nota: document.querySelector('#sbPanel .sb-hist .sb-sub').textContent }));
+      // ayer tenía menos seguidores: se cambia la foto guardada a ayer y se vuelve a leer con «Actualizar»
+      await p.evaluate(async () => { const r = await kv.get('stats:@clipero'); r.hist = [{ ...r.hist[0], d: sbDay(Date.now() - 86400000), seg: 48000, likesTot: 1903000, videosTot: 415 }]; await kv.set('stats:@clipero', r); SB.data = r; window.__sb.seg = 48213; });
+      await p.click('#sbPanel .sb-upd'); await p.waitForFunction(() => window.__sb.reqs.length === 2 && !SB.busy && document.querySelectorAll('#sbPanel .sb-ht .sb-tr').length === 3);
+      const h2 = await p.evaluate(() => { const R = [...document.querySelectorAll('#sbPanel .sb-ht .sb-tr')].slice(1).map(r => [...r.children].map(c => c.textContent)), df = [...document.querySelectorAll('#sbPanel .sb-ht .sb-tr:nth-child(2) .sb-df')];
+        return { R, cls: df.map(e => e.className.replace('sb-df', '').trim()).join(), verde: getComputedStyle(df[0]).color, rojo: getComputedStyle(df[2]).color, ch: document.querySelectorAll('#sbPanel [data-ch=seg] .sb-pt').length, fc: (document.querySelector('#sbPanel .sb-fc') || {}).textContent || '' }; });
+      check('Estadísticas · lo leído vale unas horas (no se vuelve a pedir) y «Actualizar» sí lo vuelve a leer', n1 === 1 && h2.R.length === 2, { n1 });
+      check('Estadísticas · la estrella sigue la cuenta: sale en «Seguidas», se guarda y avisa de que se lee sola cada día', st.seg === '@clipero' && st.txt === 'Siguiendo' && /^Seguidas@clipero/.test(st.chip) && st.guard === '@clipero' && /sola una vez al día/.test(st.nota), st);
+      check('Estadísticas · historial día a día: diferencia con el día anterior en verde si sube y en rojo si baja, gráfica de seguidores con 2 días y previsión', /^48\.213\+213$/.test(h2.R[0][1]) && /\+442$/.test(h2.R[0][2]) && /^412−3$/.test(h2.R[0][3]) && h2.R[1][1] === '48.000' && h2.cls === 'up,up,dn,' && h2.verde === 'rgb(52, 211, 153)' && h2.rojo === 'rgb(248, 113, 113)' && h2.ch === 2 && /54\.603seguidores/.test(h2.fc.replace(/\s+/g, '')), h2);
+      // las seguidas se leen solas cuando su lectura tiene más de 20 h; si es reciente, no
+      const au = await p.evaluate(async () => { const a = await sbAuto(), n0 = window.__sb.reqs.length; const r = await kv.get('stats:@clipero'); r.at = Date.now() - 21 * 3600000; await kv.set('stats:@clipero', r); const b = await sbAuto(); const r2 = await kv.get('stats:@clipero'); return { a, n0, b, n1: window.__sb.reqs.length, fresca: Date.now() - r2.at < 60000 }; });
+      check('Estadísticas · las cuentas seguidas se leen solas una vez al día (y no antes)', au.a === false && au.n0 === 2 && au.b === true && au.n1 === 3 && au.fresca, au);
+      // errores: privada (se sigue viendo lo guardado), cuenta nueva que no existe, grabador antiguo y grabador cerrado
+      await p.evaluate(() => { window.__sb.modo = 'privada'; }); await p.click('#sbPanel .sb-upd'); await p.waitForFunction(() => !SB.busy && $('sbSt').dataset.k === 'off');
+      const e1 = await p.evaluate(() => [$('sbSt').textContent, !!document.querySelector('#sbPanel .sb-kpis')]);
+      await p.evaluate(() => { window.__sb.modo = 'noexiste'; }); await p.fill('#sbIn', '@fantasma'); await p.click('#sbGo'); await p.waitForFunction(() => !SB.busy && /no existe/.test($('sbSt').textContent));
+      const e2 = await p.evaluate(async () => [$('sbSt').textContent, $('sbPanel').children.length, (await kv.get('stats')).rec.join(), $('sbGo').disabled]);
+      await p.evaluate(() => { window.__sb.modo = 'ok'; window.__sb.v = 46; window.__sb.vivo(); }); await p.fill('#sbIn', '@otra'); await p.click('#sbGo'); await p.waitForFunction(() => !SB.busy && /grabador nuevo/.test($('sbSt').textContent));
+      const e3 = await p.evaluate(() => [$('sbSt').textContent, window.__sb.escritos, window.__sb.reqs.length]);
+      await p.evaluate(() => { getLiveDir = async () => null; }); await p.fill('#sbIn', '@otra'); await p.click('#sbGo'); await p.waitForFunction(() => !SB.busy && /carpeta del grabador/.test($('sbSt').textContent));
+      check('Estadísticas · errores claros: cuenta privada (se sigue viendo lo guardado), cuenta que no existe, grabador antiguo (se actualiza solo) y sin carpeta', /privada/.test(e1[0]) && /lo último que tenía guardado/.test(e1[0]) && e1[1] && /no existe/.test(e2[0]) && e2[1] === 0 && e2[2] === '@clipero' && !e2[3] && e3[1] === 1 && e3[2] === 5, { e1, e2, e3 });
+      // estrecho: nada se sale de lado
+      await p.evaluate(() => sbOpen('@clipero')); await p.waitForSelector('#sbPanel .sb-kpis'); await p.setViewportSize({ width: 390, height: 844 }); await p.waitForTimeout(500);
+      const mv = await p.evaluate(() => ({ sb: $('sb').scrollWidth <= $('sb').clientWidth, fuera: [...document.querySelectorAll('#sb *')].filter(e => e.getBoundingClientRect().width && e.getBoundingClientRect().right > $('sb').getBoundingClientRect().right + 1).length, svg: document.querySelector('#sbPanel [data-ch=dias] svg').getBoundingClientRect().width <= $('sb').clientWidth }));
+      check('Estadísticas · en una pantalla estrecha (390 px) nada se sale de lado y las gráficas se ajustan', mv.sb && mv.fuera === 0 && mv.svg, mv);
+      check('sin errores en Estadísticas', !errs.length, errs[0]);
+      await ctx.close();
+    }
   } finally { await b.close(); }
   const r = result(); console.log(`  ${r.oks} bien, ${r.fails} mal`); process.exit(r.fails ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });
