@@ -665,7 +665,9 @@ async function writeLiveConfig() {
   if (!anyAI && !apagados.includes('ia')) apagados.push('ia');   // la IA que escucha no está puesta en ningún cliente
   let trOn = true; try { trOn = lvTrOn(); } catch {}
   if (!trOn) apagados.push('voz');   // transcripción en directo en pausa
-  try { await wfile(d, 'config.json', JSON.stringify({ canales, apagados, actualizado: new Date().toISOString() }, null, 2)); } catch (e) { console.warn(e); }
+  // la grabación automática de los streamers del Catálogo (Ajustes → Catálogo)
+  let catalogo; try { catalogo = await ctAutoCfg(); } catch {}
+  try { await wfile(d, 'config.json', JSON.stringify({ canales, apagados, catalogo, actualizado: new Date().toISOString() }, null, 2)); } catch (e) { console.warn(e); }
 }
 // el grabador tiene que saber siempre qué está encendido: se revisa cada 10 s y se le escribe si ha cambiado o si aún no se le ha dicho
 let liveCfgSeen = null, liveCfgBusy = false;
@@ -674,7 +676,8 @@ setInterval(async () => {
   try {
     const d = await getLiveDir(false); if (!d) return;
     let trOn = true; try { trOn = lvTrOn(); } catch {}
-    const cur = JSON.stringify([[...critOff()], trOn]);
+    let cat = null; try { cat = await ctAutoCfg(); } catch {}
+    const cur = JSON.stringify([[...critOff()], trOn, cat]);
     if (cur !== liveCfgSeen) { await writeLiveConfig(); liveCfgSeen = cur; }
   } catch {} finally { liveCfgBusy = false; }
 }, 10000);

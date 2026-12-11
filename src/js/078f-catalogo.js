@@ -3,7 +3,7 @@
    y compara cada vídeo con lo normal de ESA cuenta: si tiene muchas más visitas de las que suele, sale aquí con su «×N».
    Desde cada clip: «Editar del directo» busca ese momento en el directo original del streamer y abre ESE trozo (sin la edición del clipper);
    «Editar este clip» abre el vídeo del clipper tal cual. Se guarda en este ordenador; se puede revisar sola cada hora. */
-const CT = { busy: false, items: [], at: 0, loaded: false, seen: [], nuevos: [], mine: [], job: null, errs: new Map(), clips: new Map(), ready: new Map() };   // seen: los que ya salieron alguna vez · nuevos: los que salieron por primera vez en la última revisión
+const CT = { busy: false, items: [], at: 0, loaded: false, seen: [], nuevos: [], mine: [], job: null, errs: new Map(), clips: new Map(), ready: new Map(), wait: new Map() };   // seen: los que ya salieron alguna vez · nuevos: los que salieron por primera vez en la última revisión
 const CT_T = [['6', '6 h'], ['12', '12 h'], ['24', '24 h'], ['72', '3 días'], ['168', '7 días'], ['all', 'Todo'], ['c', 'Personalizado']];
 const ctWin = () => { const v = ezPref('ctWin'); return CT_T.some(x => x[0] === v) ? v : 'all'; };
 const ctHrs = () => Math.min(24 * 21, Math.max(1, Math.round(+ezPref('ctHrs') || 48)));   // «Personalizado»: las últimas N horas
@@ -87,7 +87,7 @@ async function ctEdit(x) { if (!x || !x.url) return; await newClip(); $('ezLinkU
    1) de qué streamer es (por el nombre de la cuenta o el texto; si no se sabe, se pregunta y se recuerda para esa cuenta);
    2) el grabador busca ese momento en lo que grabó este ordenador o, si no, en el directo guardado de Kick/Twitch/YouTube (por el sonido);
    3) se abre ese trozo del directo, ya recortado donde lo cortó el clipper y con margen para ajustar. */
-const CT_GRAB = 43;   // versión del grabador que sabe buscar el directo original
+const CT_GRAB = 46;   // versión del grabador que sabe buscar el directo original y decir «sigue en directo»
 const ctWhoMap = () => { try { const o = JSON.parse(ezPref('ctWho') || '{}'); return o && typeof o === 'object' ? o : {}; } catch { return {}; } };
 function ctWhoSet(acc, slug) { const m = ctWhoMap(); if (slug) m[acc] = slug; else delete m[acc]; ezPref('ctWho', JSON.stringify(m)); }
 const ctFlat = s => String(s || '').toLowerCase().normalize('NFD').replace(/[^a-z0-9]/g, '');
@@ -127,6 +127,14 @@ function ctFoot(c, x) {
     pg.innerHTML = '<span class="ct-pm"></span><div class="ct-pb"><i></i></div>'; pg.firstChild.textContent = J.msg || 'Preparando…';
     const bar = pg.querySelector('.ct-pb'); if (J.p > 0) bar.firstChild.style.width = Math.round(Math.min(1, J.p) * 100) + '%'; else bar.classList.add('run');
     pg.append(btn('ct-stop', 'Cancelar', () => ctStop())); ft.append(pg); return;
+  }
+  const W = J ? null : CT.wait.get(x.url);
+  if (W) {   // el directo sigue en marcha y ese trozo aún no se puede bajar: se dice tal cual y se reintenta solo
+    const wt = document.createElement('div'); wt.className = 'ct-er ct-wt'; wt.setAttribute('role', 'status');
+    const m = document.createElement('span'); m.textContent = W.msg; wt.append(m);
+    const bt = document.createElement('div'); bt.className = 'ct-bt col';
+    bt.append(btn('ct-re', 'Reintentar ahora', () => ctEditLive(x)), btn('ct-pick', 'Elegir el vídeo del directo', () => ctPickRaw(x)), btn('ct-cls', 'Dejar de esperar', () => { ctWaitDel(x.url); ctFootPaint(x.url); }));
+    wt.append(bt); ft.append(wt); return;
   }
   if (E) {
     const er = document.createElement('div'); er.className = 'ct-er'; er.setAttribute('role', 'alert');
@@ -174,6 +182,7 @@ async function ctAskOrig(body, J, say) {
   for (let i = 0; ; i++) {
     const v = await viv(), on = v && Date.now() / 1000 - v.t < 20;
     if (on && (v.v || 0) >= CT_GRAB) break;
+    if (J.auto) throw ctErr('luego');   // reintento solo: si el grabador no está, se prueba en la siguiente vuelta
     say(on ? 'Hay una versión nueva del Grabador Cortex: cierra su ventana negra y vuelve a abrir «Grabador Cortex.bat». Yo espero…' : 'Abre el Grabador Cortex y deja su ventana abierta. Yo espero…');
     if (i >= 300) throw ctErr('grab', 'El grabador no se ha abierto. Ábrelo y prueba otra vez.');
     await ctWait(J, 2000);
@@ -217,25 +226,112 @@ const CT_WHY = {
   nodirecto: (n, e) => `No encuentro el directo de ${n} de ese día: ni grabado en este ordenador ni guardado en su canal. Si lo tienes en un archivo, elígelo.`,
   nomomento: (n, e) => `El clip no está en lo que he escuchado de ${n}${e && e.visto && e.visto.length ? ' (' + e.visto.slice(0, 3).join(', ') + ')' : ''}. Puede ser de otro streamer, de un directo más antiguo o llevar la voz cambiada o acelerada.`,
 };
+/* ---------- el directo sigue en marcha ----------
+   Kick no deja bajar lo ya emitido hasta que el directo termina. Si el trozo no está grabado en este ordenador, la tarjeta lo dice
+   y Cortex vuelve a probar él solo cada pocos minutos (también si cierras y vuelves a abrir), hasta que la plataforma publique el directo. */
+const CT_RETRY = 4 * 60 * 1000, CT_WAIT_MAX = 36 * 3600 * 1000;
+const ctRecOn = () => ezPref('ctRec') !== '0';
+const ctRecH = () => Math.min(72, Math.max(1, Math.round(+ezPref('ctRecH') || 24)));
+const ctRecGb = () => Math.min(2000, Math.max(2, Math.round(+ezPref('ctRecGb') || 40)));
+function ctWaitMsg(slug, extra) {
+  const pl = LV_PLAT[(extra && extra.plat) || lvPlat(slug)] || 'La plataforma';
+  return `Ese trozo pasó antes de que Cortex empezara a grabar a ${lvNick(slug)}. ${pl} no deja bajarlo hasta que termine el directo; cuando termine, Cortex lo reintentará solo.`
+    + (ctRecOn() ? '' : ' Para tenerlo al momento la próxima vez, enciende en Ajustes «Grabar solos los directos de los streamers del Catálogo».');
+}
+function ctWaitSave() { ezPref('ctWait', JSON.stringify([...CT.wait].slice(-6).map(([url, W]) => ({ url, slug: W.slug, t0: W.t0, plat: W.plat })))); }
+function ctWaitSet(x, slug, extra) {
+  const old = CT.wait.get(x.url), plat = (extra && extra.plat) || (old && old.plat) || lvPlat(slug);
+  CT.wait.set(x.url, { slug, plat, t0: old ? old.t0 : Date.now(), next: Date.now() + CT_RETRY, n: old ? old.n : 0, msg: ctWaitMsg(slug, { plat }) });
+  ctWaitSave();
+}
+function ctWaitDel(url) { if (CT.wait.delete(url)) ctWaitSave(); }
+function ctWaitLoad() {
+  let L = []; try { L = JSON.parse(ezPref('ctWait') || '[]'); } catch {}
+  for (const w of Array.isArray(L) ? L : []) if (w && w.url && w.slug && Date.now() - w.t0 < CT_WAIT_MAX && CT.items.some(x => x.url === w.url))
+    CT.wait.set(w.url, { slug: w.slug, plat: w.plat || lvPlat(w.slug), t0: w.t0, next: Date.now() + 60000, n: 0, msg: ctWaitMsg(w.slug, { plat: w.plat }) });
+}
+// cada poco: si a algún clip en espera le toca, se vuelve a buscar (de uno en uno y sin quitarte lo que estés haciendo)
+async function ctWaitTick() {
+  if (CT.job || exporting || !CT.wait.size) return;
+  const now = Date.now();
+  for (const [url, W] of [...CT.wait]) {
+    const x = ctScore(CT.items.filter(i => i.url === url))[0];
+    if (!x || now - W.t0 > CT_WAIT_MAX) { ctWaitDel(url); ctFootPaint(url); continue; }
+    if (now < W.next) continue;
+    W.next = now + CT_RETRY; W.n++;
+    return ctEditLive(x, true);
+  }
+}
+// a quién graba solo el grabador: los streamers de los clips de tu Catálogo (el que elegiste para cada cuenta o el que Cortex reconoce), los de más clips primero
+let ctStrMemo = ['', []];
+function ctStreamers() {
+  const key = [CT.at, CT.items.length, ezPref('ctWho'), ezPref('ctAccs'), CT.mine.join()].join('|');
+  if (ctStrMemo[0] === key) return ctStrMemo[1];
+  const accs = new Set(ctAccs().map(a => ctName(a).toLowerCase())), who = ctWhoMap(), n = new Map();
+  for (const a of accs) if (who[a]) n.set(who[a], 0);
+  for (const x of CT.items) { const acc = ctAccOf(x); if (!accs.has(String(acc).toLowerCase())) continue; const s = ctWhoOf({ acc, desc: x.desc }); if (s) n.set(s, (n.get(s) || 0) + 1); }
+  ctStrMemo = [key, [...n].sort((a, b) => b[1] - a[1]).map(e => e[0]).filter(s => lvSlugOk(s)).slice(0, 12)];
+  return ctStrMemo[1];
+}
+// lo que se le dice al grabador (en su config.json): si graba solo, a quién, cuántas horas guarda y cuánto disco como mucho
+async function ctAutoCfg() {
+  await ctLoad(); if (!CT.mine.length) { try { CT.mine = await lsMineSlugs(); } catch {} }
+  return { grabar: ctRecOn(), canales: ctStreamers(), horas: ctRecH(), gb: ctRecGb() };
+}
+// Ajustes → Catálogo: el interruptor, las horas y el tope de disco (y qué se está grabando ahora)
+function ctSetRender() {
+  const host = $('setLiveHost'); if (!host) return;
+  let c = $('setCat');
+  if (!c) {
+    c = document.createElement('div'); c.className = 'agent set-card'; c.id = 'setCat';
+    c.innerHTML = '<div class="agent-h"><strong>Catálogo</strong><span class="hint">Para que «Editar del directo» tenga el trozo al momento, aunque el directo siga en marcha.</span></div>'
+      + '<label class="toggle"><input type="checkbox" id="ctRec"><span></span>Grabar solos los directos de los streamers del Catálogo</label>'
+      + '<div class="ct-rec"><label class="f">Horas que se guardan de cada streamer<input type="number" id="ctRecH" min="1" max="72" step="1"></label><label class="f">Tope en el disco (GB)<input type="number" id="ctRecGb" min="2" max="2000" step="1"></label></div>'
+      + '<p class="hint" id="ctRecSt"></p>';
+    host.after(c);
+    $('ctRec').onchange = () => { ezPref('ctRec', $('ctRec').checked ? '1' : '0'); ctSetRender(); };
+    for (const [id, k] of [['ctRecH', 'ctRecH'], ['ctRecGb', 'ctRecGb']]) { $(id).onkeydown = e => e.stopPropagation(); $(id).onchange = () => { const v = Math.round(+$(id).value); if (v >= 1) ezPref(k, String(v)); ctSetRender(); }; }
+  }
+  $('ctRec').checked = ctRecOn(); c.querySelector('.ct-rec').classList.toggle('off', !ctRecOn());
+  if (document.activeElement !== $('ctRecH')) $('ctRecH').value = ctRecH();
+  if (document.activeElement !== $('ctRecGb')) $('ctRecGb').value = ctRecGb();
+  ctSetState();
+}
+async function ctSetState() {
+  const st = $('ctRecSt'); if (!st) return;
+  const base = 'Se graba a 720p como mucho (más o menos 1–1,5 GB por hora y streamer) mientras Cortex o el grabador estén abiertos, tres directos a la vez como mucho. Lo más viejo se borra solo; tus grabaciones de «En directo» no se tocan.';
+  let a = null; try { const d = await getLiveDir(false); if (d) a = JSON.parse((await rtext(d, 'descargas/auto.json')) || 'null'); } catch {}
+  let now = '';
+  if (ctRecOn() && a && Date.now() / 1000 - a.t < 90) {
+    const rec = (a.rec || []).map(r => lvNick(r.slug)), n = (a.canales || []).length;
+    now = (rec.length ? 'Grabando ahora: ' + rec.join(', ') + '. ' : n ? `Vigilando ${n} ${n === 1 ? 'streamer' : 'streamers'}; ahora ninguno está en directo. ` : 'Aún no hay streamers: salen de los clips de tu Catálogo («Directo de…» en cada tarjeta). ')
+      + (a.gb ? `Ocupa ${String(a.gb).replace('.', ',')} GB. ` : '');
+  }
+  st.textContent = now + base;
+}
+
 // un trabajo de «Editar del directo» sobre una tarjeta: progreso, cancelar y, si falla, el motivo en la tarjeta
-async function ctJob(x, slug, work) {
+async function ctJob(x, slug, work, auto) {
   if (CT.job) { toast('Ya estoy buscando otro clip en su directo: espera a que acabe o cancélalo'); return; }
   CT.errs.delete(x.url);
-  const J = CT.job = { url: x.url, msg: '', p: null, stop: false };
+  const J = CT.job = { url: x.url, msg: '', p: null, stop: false, auto: !!auto };
   const say = (m, p) => { if (CT.job !== J) return; J.msg = m; J.p = p == null ? null : p; ctFootPaint(x.url); };
   try {
     const r = await work(J, say);
     if (J.stop || CT.job !== J) return;
-    CT.job = null;
+    CT.job = null; ctWaitDel(x.url);
     // si mientras tanto te has ido a otra cosa (editando otro clip, otra sección), no se te quita de las manos: queda listo en la tarjeta
-    const here = !$('home').hidden && homeSec === 'catalogo' && !exporting;
-    if (!here) { CT.ready.set(x.url, r); if (CT.ready.size > 4) CT.ready.delete(CT.ready.keys().next().value); ctFootPaint(x.url); toastLong('El trozo del directo ya está listo: ábrelo desde el Catálogo.', 8000); return; }
+    // (y lo que Cortex ha reintentado él solo nunca te cambia de pantalla)
+    const here = !auto && !$('home').hidden && homeSec === 'catalogo' && !exporting;
+    if (!here) { CT.ready.set(x.url, r); if (CT.ready.size > 4) CT.ready.delete(CT.ready.keys().next().value); ctFootPaint(x.url); toastLong(auto ? `Ya está el trozo del directo de ${lvNick(slug || '')}: ábrelo desde el Catálogo.` : 'El trozo del directo ya está listo: ábrelo desde el Catálogo.', auto ? 15000 : 8000); return; }
     ctFootPaint(x.url);
     await ctOpen(x, r);
   } catch (e) {
     if (CT.job !== J) return;   // se canceló: la tarjeta ya está como antes
     CT.job = null;
-    if (e.code !== 'cancelado') { console.warn('catálogo: directo', e); const f = CT_WHY[e.code]; CT.errs.set(x.url, { code: e.code || 'fallo', msg: f ? f(lvNick(slug || ''), e.extra) : String(e.message || e) }); }
+    if (e.code === 'endirecto') ctWaitSet(x, slug, e.extra);   // sigue en directo: se queda esperando y se reintenta solo
+    else if (auto && !['nodirecto', 'nomomento', 'bajar'].includes(e.code)) { /* reintento solo que no ha podido ni preguntar (grabador cerrado…): se prueba en la siguiente vuelta */ }
+    else if (e.code !== 'cancelado') { ctWaitDel(x.url); console.warn('catálogo: directo', e); const f = CT_WHY[e.code]; CT.errs.set(x.url, { code: e.code || 'fallo', msg: f ? f(lvNick(slug || ''), e.extra) : String(e.message || e) }); }
     ctFootPaint(x.url);
   }
 }
@@ -244,11 +340,12 @@ async function ctOpen(x, r) {
   await ezInsertFile(r.raw, r.rng);
   try { clipMeta.catalogo = { url: x.url, acc: x.acc, ...(r.info || {}) }; } catch {}
 }
-async function ctEditLive(x) {
+async function ctEditLive(x, auto) {
   if (!x || !x.url) return;
-  if (CT.job) { toast('Ya estoy buscando otro clip en su directo: espera a que acabe o cancélalo'); return; }
-  let slug = ctWhoOf(x);
-  if (!slug) { slug = await ctAskWho(x); if (!slug) return; }
+  if (CT.job && CT.job.auto && !auto) ctStop();   // lo que tú pides va antes que un reintento de Cortex
+  if (CT.job) { if (!auto) toast('Ya estoy buscando otro clip en su directo: espera a que acabe o cancélalo'); return; }
+  let slug = (auto && CT.wait.get(x.url) || {}).slug || ctWhoOf(x);
+  if (!slug) { if (auto) return; slug = await ctAskWho(x); if (!slug) return; }
   return ctJob(x, slug, async (J, say) => {
     say('Descargando el clip…');
     const clip = await ctClip(x, say); if (J.stop) throw ctErr('cancelado');
@@ -259,7 +356,7 @@ async function ctEditLive(x) {
     say('Ajustando el principio y el final…', 0.95);
     const rng = await ctRange(raw, clip.file, { off: +o.offset || 0, dur: +o.dur || x.dur || 20 }, say);
     return { raw, rng, info: { slug, donde: o.donde, en: o.en, inicio: o.inicio, vod: o.vod || '' } };
-  });
+  }, auto);
 }
 // «Elegir el vídeo del directo»: si tienes el directo en un archivo, se busca el clip dentro (en este ordenador, sin el grabador)
 function ctPickRaw(x) {
@@ -300,7 +397,7 @@ async function ctRun(auto) {
   finally { CT.busy = false; $('ctGo').disabled = false; }
 }
 async function ctRender() {
-  await ctLoad(); try { CT.mine = await lsMineSlugs(); } catch {} ctAccsRender(); ctListRender();
+  await ctLoad(); try { CT.mine = await lsMineSlugs(); } catch {} ctAccsRender(); ctListRender(); ctSetRender();
   const t = $('ctThr'); if (t && !t.childElementCount) {
     t.innerHTML = CT_X.map(v => `<button type="button" data-v="${v}">${v ? '×' + String(v).replace('.', ',') : 'Todos'}</button>`).join('');
     t.onclick = e => { const b = e.target.closest('button'); if (!b) return; ezPref('ctThr', b.dataset.v); ctRender(); };
@@ -325,4 +422,7 @@ setTimeout(() => {
   $('ctAuto').onchange = () => ezPref('ctAuto', $('ctAuto').checked ? '1' : '0');
   // revisión sola: cada hora, si está encendida (aunque no estés en el Catálogo)
   setInterval(async () => { if (ezPref('ctAuto') !== '1' || CT.busy || exporting) return; await ctLoad(); if (Date.now() - CT.at > 55 * 60 * 1000) ctRun(true); }, 5 * 60 * 1000);
+  // los clips que esperan a que termine el directo: se recuperan al abrir y se reintentan solos
+  ctLoad().then(() => { ctWaitLoad(); ctSetRender(); }).catch(() => {});
+  setInterval(() => { ctWaitTick().catch(e => console.warn('catálogo: reintento', e)); if ($('setCat') && !$('home').hidden && homeSec === 'ajustes') ctSetState(); }, 20000);
 }, 0);

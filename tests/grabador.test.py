@@ -166,6 +166,7 @@ def dur_of(path):
     r = subprocess.run([FFX, '-i', path], capture_output=True).stderr.decode('utf-8', 'ignore'); m = __import__('re').search(r'Duration: (\d+):(\d+):([\d.]+)', r)
     return int(m.group(1)) * 3600 + int(m.group(2)) * 60 + float(m.group(3)) if m else 0
 g2.orig_vods = lambda slug, ts: []
+g2.orig_live = lambda slug, ts: None      # nadie está en directo (las pruebas no salen a internet)
 o1 = orig('o1', {'clip': 'descargas/clipper.mp4', 'slug': 'westcol', 'ts': T0 + 600})
 f1 = os.path.join(g2.BASE, o1.get('file', 'x'))
 ok.append(o1.get('status') == 'done' and o1['donde'] == 'pc' and abs(o1['en'] - 130) < 1.5 and abs(o1['dur'] - 22) < 3 and os.path.exists(f1) and abs(o1['offset'] - 30) < 1.5 and 70 < dur_of(f1) <= 121)
@@ -330,6 +331,126 @@ pf = json.load(open(os.path.join(g4.DL, 'out', 'pf1.json'), encoding='utf-8'))
 pfi = {x['id']: x for x in (json.loads(l) for l in open(os.path.join(g4.BASE, pf['file']), encoding='utf-8'))}
 ok.append(pf['status'] == 'done' and pf['n'] == 4 and pfi['1']['mu']['id'] == '7111' and pfi['1']['mu']['audio'].endswith('m.mp3') and pfi['1']['views'] == 5000 and pfi['2']['mu'] == {'id': '', 'title': 'sonido original - clipero', 'artist': 'clipero', 'cover': '', 'audio': '', 'orig': True, 'dur': 0} and 'mu' not in pfi['3'] and 'mu' not in pfi['y1'])
 print('  leer una cuenta:', pf['status'], pf['n'], 'vídeos | sonido del 1:', pfi['1'].get('mu', {}).get('id'), '| del 2 (solo nombre):', pfi['2'].get('mu', {}).get('title'), '| sin sonido:', 'mu' not in pfi['3'], '| YouTube sin sonido:', 'mu' not in pfi['y1'])
+
+# 11) El directo sigue en marcha: Kick no deja bajar lo ya emitido → se dice tal cual («endirecto») y, si Kick da la lista del directo en curso, se corta de ahí
+g2.orig_vods = lambda slug, ts: []
+g2.orig_live = lambda slug, ts: {'start': T0 - 600} if slug in ('envivo', 'westcol') else None
+e1 = orig('e1', {'clip': 'descargas/clipper.mp4', 'slug': 'envivo', 'ts': T0 + 200})          # en directo, sin grabar y sin directo guardado
+e2 = orig('e2', {'clip': 'descargas/ajeno.mp4', 'slug': 'westcol', 'ts': T0 + 600})           # en directo y grabado en parte, pero ese trozo no está
+e3 = orig('e3', {'clip': 'descargas/clipper.mp4', 'slug': 'westcol', 'ts': T0 + 600})         # en directo y el trozo SÍ está grabado: se abre al momento
+ok.append((e1.get('code'), e1.get('plat'), e1.get('grabado'), e1.get('grabando')) == ('endirecto', 'kick', 0, False) and e1.get('inicio') == T0 - 600 and
+          e2.get('code') == 'endirecto' and abs(e2.get('grabado') - T0) < 1 and e3.get('status') == 'done' and e3.get('donde') == 'pc')
+print('11 directo en marcha y sin grabar:', e1.get('code'), '|', e1.get('error'), '| grabado solo en parte:', e2.get('code'), '| si el trozo está grabado se abre ya:', e3.get('status'), e3.get('donde'))
+# una lista HLS sin terminar (como la de un directo en curso): ffmpeg no sabe saltar dentro, así que se bajan solo los trozos del tramo
+hd = os.path.join(G, 'hls'); os.makedirs(hd)
+ff('-i', directo, '-c', 'copy', '-f', 'hls', '-hls_time', '4', '-hls_list_size', '0', '-hls_playlist_type', 'event', os.path.join(hd, 'v.m3u8'))
+viva = os.path.join(hd, 'viva.m3u8'); open(viva, 'w').write(''.join(l for l in open(os.path.join(hd, 'v.m3u8')) if 'ENDLIST' not in l))
+sl = g2.hls_slice(viva, 130, 152)
+trozo = os.path.join(g2.DL, 'hls_t.mp4'); okp = g2.hls_piece(viva, 130, 152, ['-c', 'copy'], trozo)
+ok.append(bool(sl) and sl[0] <= 130 < sl[0] + 6 and 5 <= len(sl[2]) <= 8 and okp and 20 < dur_of(trozo) < 25 and g2.hls_slice(viva, 900, 950) is None and not [x for x in os.listdir(g2.DL) if x.startswith('hls_') and os.path.isdir(os.path.join(g2.DL, x))])
+print('  lista sin terminar: trozos del tramo 130–152:', sl and len(sl[2]), '| desde el segundo', sl and sl[0], '| vídeo de', round(dur_of(trozo), 1), 's | más allá del final:', g2.hls_slice(viva, 900, 950))
+VIVO = {'plat': 'kick', 'id': 'vivo1', 'url': 'https://kick.com/envivo/videos/vivo1', 'src': viva, 'start': T0, 'dur': 240.0, 'live': True, 'title': 'EN CURSO'}
+g2.orig_vods = lambda slug, ts: [dict(VIVO)] if slug == 'envivo' else []
+e4 = orig('e4', {'clip': 'descargas/clipper.mp4', 'slug': 'envivo', 'ts': T0 + 200})
+e5 = orig('e5', {'clip': 'descargas/ajeno.mp4', 'slug': 'envivo', 'ts': T0 + 200})            # se ha podido escuchar el directo en curso y no está: no se queda esperando
+f4 = os.path.join(g2.BASE, e4.get('file', 'x'))
+ok.append(e4.get('status') == 'done' and e4['donde'] == 'vod' and abs(e4['en'] - 130) < 1.5 and abs(e4['offset'] - 30) < 1.5 and 75 < dur_of(f4) < 95 and e5.get('code') == 'nomomento')
+print('  si Kick da la lista del directo en curso: se corta de ahí sin esperar:', e4.get('status'), e4.get('donde'), '| segundo:', e4.get('en'), '| trozo de', round(dur_of(f4)) if os.path.exists(f4) else None, 's | clip ajeno:', e5.get('code'))
+# Kick ya no da la dirección en el listado: se prueba por otras vías y se recuerda la que funciona
+g5 = importlib.util.module_from_spec(spec3); spec3.loader.exec_module(g5)
+LISTA = [{'id': 1, 'start_time': '2026-12-09 20:00:00', 'duration': 3600000, 'source': None, 'session_title': 'terminado', 'video': {'uuid': 'u-fin'}},
+         {'id': 2, 'start_time': '2026-12-10 20:00:00', 'duration': 0, 'source': '', 'is_live': True, 'session_title': 'en curso', 'video': {'uuid': 'u-vivo'}}]
+g5.http_json = lambda url, timeout=20: LISTA if url.endswith('/channels/westcol/videos') else None
+posts = []
+def post_fake(url, body, timeout=20):
+    posts.append(url)
+    return (200, {'playback_url': {'vod': 'https://stream.kick.com/fin/master.m3u8'}}) if 'u-fin' in url else (404, {'data': {'type': 'not_found'}})
+g5.http_post_json = post_fake; g5.ytdlp_stop = lambda *a, **k: (1, '', 'ERROR')
+tsy = g5.iso_ts('2026-12-10 22:00:00')
+kv5 = g5.orig_vods('westcol', tsy)
+ok.append([(v['id'], v['src'], v['live']) for v in kv5] == [('u-fin', 'https://stream.kick.com/fin/master.m3u8', False)] and g5._KICK_VIA[0] == 'playback' and posts[0].endswith('/api/v1/stream/u-vivo/playback'))
+print('  Kick sin dirección en el listado:', [(v['id'], v['src'][-22:]) for v in kv5], '| vía que funciona:', g5._KICK_VIA[0], '| el directo en curso sin lista no cuenta como guardado:', all(v['id'] != 'u-vivo' for v in kv5))
+
+# 12) Grabación automática de los streamers del Catálogo: vigilar, grabar solo, no duplicar, borrar por horas y por tope de GB
+g6 = importlib.util.module_from_spec(spec3); spec3.loader.exec_module(g6)
+os.makedirs(g6.DL, exist_ok=True)
+def cfg6(**cat): json.dump({'canales': [{'kick': 'ibai2', 'client': 'x'}], 'catalogo': cat}, open(g6.CFG, 'w'))
+mast = '#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=8500000,RESOLUTION=1920x1080,VIDEO="1080p60"\na/1080.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=3300000,RESOLUTION=1280x720,VIDEO="720p60"\na/720.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=1400000,RESOLUTION=852x480\na/480.m3u8\n'
+al = g6.m3u8_alturas('https://ivs.test/m.m3u8', mast)
+ok.append(g6.pick_height(al)[2] == 'https://ivs.test/a/720.m3u8' and g6.pick_height(al, 480)[0] == 480 and g6.pick_height([(1080, 60, 'x'), (936, 60, 'y')])[2] == 'y' and g6.pick_height([(720, 60, 'a'), (720, 30, 'b')])[2] == 'b' and g6.pick_height([]) is None)
+print('12 calidad: de 1080/720/480 se graba a', g6.pick_height(al)[0], '| si solo hay más altas, la más baja:', g6.pick_height([(1080, 60, 'x'), (936, 60, 'y')])[0])
+corto = os.path.join(G, 'corto.mp4')
+ff('-f', 'lavfi', '-i', 'testsrc2=s=160x90:r=10:d=7', '-f', 'lavfi', '-i', 'sine=f=300:d=7', '-c:v', 'libx264', '-preset', 'ultrafast', '-g', '10', '-c:a', 'aac', '-shortest', corto)
+g6.SEGLEN, g6.AUTO_POLL = '2', 0.3
+vivos, miradas, dados = {'kickero', 'tw.ibai', 'ibai2', 'uno', 'dos', 'tres'}, [], []
+g6.live_now = lambda slug: (miradas.append(slug), slug in vivos)[1]
+def url_falsa(slug, bad=()):
+    dados.append(slug)
+    return (corto, 'prueba') if dados.count(slug) == 1 else (None, '')
+g6.auto_stream_url = url_falsa
+st6 = {}
+cfg6(grabar=False, canales=['kickero']); g6.auto_tick(st6)
+apagado = not g6.AUTOS and not miradas
+cfg6(grabar=True, canales=['kickero', 'https://kick.com/Kickero', 'ibai2', 'dormido'], horas=24, gb=40); g6.auto_tick(st6)
+for _ in range(60):
+    _real_sleep(0.1)
+    if 'kickero' in g6.AUTOS and len(g6.AUTOS['kickero'].segs) >= 3: break
+r6 = g6.AUTOS.get('kickero'); d6 = r6.dir if r6 else ''
+loc6 = g6.orig_locals('kickero', time.time())
+ok.append(apagado and list(g6.AUTOS) == ['kickero'] and miradas == ['kickero', 'dormido'] and len(r6.segs) >= 3 and os.path.exists(os.path.join(d6, 'auto.json')) and not os.path.exists(os.path.join(d6, 'status.json')) and
+          len(loc6) == 1 and loc6[0][0] == d6 and len(loc6[0][1]) >= 3 and all(1.5 < s['t1'] - s['t0'] < 3 for s in loc6[0][1][:2]))
+print('  apagado no vigila:', apagado, '| encendido: mira a', miradas, '(el que ya grabas tú, «ibai2», ni se mira) | graba solo a', list(g6.AUTOS), '| trozos:', r6 and len(r6.segs), '| «Editar del directo» los encuentra:', len(loc6) == 1)
+n_mir = len(miradas); g6.auto_tick(st6)
+est6 = json.load(open(os.path.join(g6.DL, 'auto.json')))
+ok.append(len(miradas) == n_mir and len(g6.AUTOS) == 1 and est6['on'] and [x['slug'] for x in est6['rec']] == ['kickero'])
+print('  otra pasada enseguida: no vuelve a preguntar ni duplica:', len(miradas) == n_mir, '| lo que ve Cortex:', [x['slug'] for x in est6['rec']])
+# el grabador se reinicia a mitad del directo: sigue en la misma carpeta (y la grabación normal nunca se mete en ella)
+r6.stop(); g6.AUTOS.clear(); dados.clear()
+r6b = g6.AutoRec('kickero'); _real_sleep(0.2)
+class S6(g6.Session):
+    def __init__(self): pass
+ok.append(r6b.dir == d6 and len(r6b.segs) >= 3 and r6b.run_base >= 1 and S6.recent_dir(type('F', (S6,), {'slug': 'kickero'})()) is None)
+print('  reinicio: misma carpeta:', r6b.dir == d6, '| la grabación normal no la toma como suya:', S6.recent_dir(type('F', (S6,), {'slug': 'kickero'})()) is None)
+r6b.stop()
+# no duplicar: si empiezas a grabarlo tú desde «En directo», la automática se para; y como mucho 3 a la vez
+g6.AUTOS['kickero'] = r6b; r6b.alive = True
+g6.SESSIONS['kickero'] = type('Ses', (), {'alive': True, 'dir': os.path.join(g6.DIRS, 'kickero_20261211_1000')})()
+g6.auto_tick(st6)
+dup = 'kickero' not in g6.AUTOS and not r6b.alive
+g6.SESSIONS.clear(); dados.clear(); st6.clear()
+class Quieta(g6.AutoRec):
+    def __init__(self, slug): self.slug, self.alive, self.t0, self.segs, self.via, self.proc, self.dir = slug, True, time.time(), [], '', None, os.path.join(g6.DIRS, slug + '_20261211_1200')
+    def stop(self): self.alive = False
+real_rec = g6.AutoRec; g6.AutoRec = Quieta
+cfg6(grabar=True, canales=['uno', 'dos', 'tres', 'tw.ibai']); g6.auto_tick(st6)
+tres = sorted(g6.AUTOS) == ['dos', 'tres', 'uno']
+cfg6(grabar=True, canales=['uno', 'tw.ibai']); st6['next'] = {}; g6.auto_tick(st6)       # «dos» y «tres» ya no salen en el Catálogo: se dejan y entra el siguiente
+fuera = sorted(g6.AUTOS) == ['tw.ibai', 'uno']
+cfg6(grabar=False, canales=['uno', 'tw.ibai']); g6.auto_tick(st6)
+ok.append(dup and tres and fuera and not g6.AUTOS)
+print('  si lo grabas tú, la automática se para:', dup, '| tres a la vez como mucho:', tres, '| el que sale del Catálogo se deja:', fuera, '| al apagarlo se paran todas:', not g6.AUTOS)
+g6.AutoRec = real_rec
+# borrado: lo de hace más de N horas y, si pasa del tope, lo más viejo; las grabaciones normales no se tocan nunca
+def carpeta(name, auto, edades_h, mb=1):
+    d = os.path.join(g6.DIRS, name); os.makedirs(os.path.join(d, 'seg'), exist_ok=True)
+    if auto: json.dump({'auto': True, 'slug': name[:-14], 'updated': 0}, open(os.path.join(d, 'auto.json'), 'w'))
+    else: json.dump({'slug': name[:-14], 'updated': 0}, open(os.path.join(d, 'status.json'), 'w'))
+    for i, h in enumerate(edades_h):
+        p = os.path.join(d, 'seg', 'r1_%05d.mp4' % i); open(p, 'wb').write(b'x' * int(mb * 1e6)); os.utime(p, (time.time() - h * 3600, time.time() - h * 3600))
+    return d
+shutil.rmtree(d6, ignore_errors=True)
+a1 = carpeta('zeta_20261209_1000', True, [50, 49])            # entera de hace dos días
+a2 = carpeta('zeta_20261210_2000', True, [30, 20, 10, 1])     # a caballo de las 24 h
+mia = carpeta('zeta_20261208_0900', False, [80, 70, 60])      # una grabación tuya, más vieja que todas
+queda = g6.auto_clean(24, 40)
+seg = lambda d: sorted(os.listdir(os.path.join(d, 'seg'))) if os.path.isdir(os.path.join(d, 'seg')) else None
+por_horas = seg(a1) is None and not os.path.exists(a1) and seg(a2) == ['r1_00001.mp4', 'r1_00002.mp4', 'r1_00003.mp4'] and len(seg(mia)) == 3 and abs(queda - 3e6) < 10
+queda2 = g6.auto_clean(24, 0.0021)                            # tope de 2,1 MB: sobra uno, se va el más viejo
+ok.append(por_horas and seg(a2) == ['r1_00002.mp4', 'r1_00003.mp4'] and len(seg(mia)) == 3 and abs(queda2 - 2e6) < 10)
+print('  borrado por horas (24 h):', por_horas, '| por tope de GB: quedan', seg(a2), '| tu grabación normal, intacta:', len(seg(mia)) == 3)
+c6 = g6.auto_cfg()
+ok.append(c6['slugs'] == ['uno', 'tw.ibai'] and c6['horas'] == 24 and c6['gb'] == 40 and c6['normal'] == {'ibai2'} and g6.GRABADOR_VERSION >= 46)
+for r in list(g6.AUTOS.values()): r.stop()
 
 g4.write_json = lambda *a, **k: None
 shutil.rmtree(G, ignore_errors=True)

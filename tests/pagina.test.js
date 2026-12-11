@@ -933,7 +933,7 @@ const exportBlob = p => p.evaluate(async () => {
             return { kind: 'file', getFile: async () => new File([files.get(n)], n), createWritable: async () => ({ write: async v => { files.set(n, v instanceof Blob ? v : new Blob([v])); }, close: async () => {} }) }; } }; };
         const root = mkDir(), dl = await root.getDirectoryHandle('descargas', { create: true }), rq = await dl.getDirectoryHandle('req', { create: true }), out = await dl.getDirectoryHandle('out', { create: true });
         const put = (d, n, v) => d._f.set(n, v instanceof Blob ? v : new Blob([JSON.stringify(v)]));
-        put(dl, 'vivo.json', { t: Date.now() / 1000 + 1e6, v: 43 }); put(dl, 'orig_x.mp4', trozo);
+        put(dl, 'vivo.json', { t: Date.now() / 1000 + 1e6, v: 46 }); put(dl, 'orig_x.mp4', trozo); G.root = root;
         getLiveDir = async () => root; writeGrabadorFiles = async () => {};
         grabFetch = async (url, a, b2, say) => { G.bajadas++; say('Descargando el vídeo…', 0.5); await sleep(50); return { file: clip, handle: null, title: 'clip', out: { file: 'descargas/clip.mp4' } }; };
         const done = new Set();
@@ -943,6 +943,7 @@ const exportBlob = p => p.evaluate(async () => {
           const q = JSON.parse(await blob.text()); G.reqs.push(q);
           put(out, n, { status: 'working', msg: 'Buscando el momento en el directo del 08/12 20:00… (minuto 50)' });
           if (G.mode === 'ok') setTimeout(() => put(out, n, { status: 'done', file: 'descargas/orig_x.mp4', offset: 16.5, dur: 12, donde: 'vod', plat: 'kick', en: 3016.5, inicio: 1, slug: q.slug }), 1500);   // el grabador acierta «más o menos»: la página afina
+          if (G.mode === 'endirecto') setTimeout(() => put(out, n, { status: 'error', code: 'endirecto', error: 'westcol sigue en directo y Kick no deja bajar ese trozo hasta que termine', plat: 'kick', inicio: 1, grabado: 0, grabando: false, visto: [] }), 300);
           if (G.mode === 'nodirecto') setTimeout(() => put(out, n, { status: 'error', code: 'nodirecto', error: 'No encuentro ningún directo', visto: [] }), 300);
         } }, 100);
         // tres clips que petan: uno nombra al streamer en el texto, otro es de una cuenta que lleva su nombre y otro no dice nada
@@ -1014,6 +1015,34 @@ const exportBlob = p => p.evaluate(async () => {
       const este = await p.evaluate(async () => { await stEdClose(); setHomeSec('catalogo'); await ctRender(); let opened = null; const n0 = newClip, g0 = $('ezLinkGo').onclick; newClip = async () => {}; $('ezLinkGo').onclick = () => { opened = $('ezLinkUrl').value; };
         [...document.querySelectorAll('#ctList .ct-c')].find(c => c.dataset.url.includes('clipero')).querySelector('.ct-ed').click(); await sleep(60); newClip = n0; $('ezLinkGo').onclick = g0; return opened; });
       check('«Editar este clip» sigue abriendo el vídeo del clipper', /@clipero\/video\/103$/.test(este || ''), este);
+      // 6) el directo sigue en marcha y ese trozo no está grabado: se dice la verdad, se queda esperando y se reintenta solo hasta que aparece
+      await p.evaluate(async () => { setHomeSec('catalogo'); await ctRender(); window.__g.mode = 'endirecto'; window.__g.reqs.length = 0; });
+      await card('@clipero').locator('.ct-dir').click();
+      await p.waitForSelector('#ctList .ct-wt', { timeout: 10000 }); await p.screenshot({ path: path.join(TMP, 'ct-6-espera.png') });
+      const w1 = await p.evaluate(() => ({ msg: document.querySelector('#ctList .ct-wt > span').textContent, bt: [...document.querySelectorAll('#ctList .ct-wt button')].map(b => b.textContent), wait: CT.wait.size, saved: JSON.parse(ezPref('ctWait')).map(w => w.slug), errs: CT.errs.size, job: CT.job }));
+      check('directo en marcha y sin grabar: lo dice tal cual (Kick no deja bajarlo hasta que termine) y se queda esperando, sin pedirte nada',
+        w1.msg === 'Ese trozo pasó antes de que Cortex empezara a grabar a westcol. Kick no deja bajarlo hasta que termine el directo; cuando termine, Cortex lo reintentará solo.' && w1.bt.join('|') === 'Reintentar ahora|Elegir el vídeo del directo|Dejar de esperar' && w1.wait === 1 && w1.saved.join() === 'westcol' && !w1.errs && !w1.job, w1);
+      const w2 = await p.evaluate(async () => { const G = window.__g; await ctWaitTick(); const pronto = G.reqs.length; [...CT.wait.values()][0].next = 0; await ctWaitTick(); const sigue = { n: G.reqs.length, wait: CT.wait.size, wt: !!document.querySelector('#ctList .ct-wt'), err: CT.errs.size };
+        // se recupera al volver a abrir Cortex; y si el grabador está cerrado, el reintento espera a la siguiente vuelta sin dar error
+        CT.wait.clear(); ctWaitLoad(); const vuelve = CT.wait.size; const v0 = G.root._d.get('descargas')._f.get('vivo.json'); G.root._d.get('descargas')._f.set('vivo.json', new Blob(['{"t":1,"v":46}']));
+        [...CT.wait.values()][0].next = 0; await ctWaitTick(); const cerrado = { n: G.reqs.length, wait: CT.wait.size, err: CT.errs.size }; G.root._d.get('descargas')._f.set('vivo.json', v0);
+        // el directo termina: el siguiente reintento lo encuentra, avisa y lo deja listo en la tarjeta (sin cambiarte de pantalla)
+        G.mode = 'ok'; [...CT.wait.values()][0].next = 0; await ctWaitTick();
+        const c = [...document.querySelectorAll('#ctList .ct-c')].find(c => c.dataset.url.includes('clipero'));
+        return { pronto, sigue, vuelve, cerrado, n: G.reqs.length, wait: CT.wait.size, saved: ezPref('ctWait'), ready: CT.ready.size, toast: $('toast').textContent, open: !!c.querySelector('.ct-open'), enCat: !$('home').hidden && homeSec === 'catalogo' && $('stEd').hidden }; });
+      await p.screenshot({ path: path.join(TMP, 'ct-7-listo.png') });
+      check('se reintenta solo cada pocos minutos (no antes de tiempo), sigue esperando mientras dure el directo y se recupera al reabrir Cortex',
+        w2.pronto === 1 && w2.sigue.n === 2 && w2.sigue.wait === 1 && w2.sigue.wt && !w2.sigue.err && w2.vuelve === 1 && w2.cerrado.n === 2 && w2.cerrado.wait === 1 && !w2.cerrado.err, w2);
+      check('cuando el directo guardado aparece, lo encuentra él solo: avisa y lo deja listo en la tarjeta sin cambiarte de pantalla',
+        w2.n === 3 && w2.wait === 0 && w2.saved === '[]' && w2.ready === 1 && /Ya está el trozo del directo de westcol/.test(w2.toast) && w2.open && w2.enCat, w2);
+      // Ajustes → Catálogo: el interruptor, las horas y el tope; y lo que se le dice al grabador (a qué streamers graba solo)
+      const aj = await p.evaluate(async () => { const G = window.__g, cfg = async () => { await writeLiveConfig(); return JSON.parse(await G.root._f.get('config.json').text()).catalogo; };
+        setHomeSec('ajustes'); await sleep(50); const card = $('setCat'), o = { card: !!card, lab: card && card.querySelector('.toggle').textContent, on: $('ctRec').checked, h: $('ctRecH').value, gb: $('ctRecGb').value, hint: $('ctRecSt').textContent };
+        o.c1 = await cfg(); $('ctRecH').value = '12'; $('ctRecH').onchange(); $('ctRecGb').value = '25'; $('ctRecGb').onchange(); $('ctRec').click(); o.c2 = await cfg(); o.msgOff = ctWaitMsg('westcol', { plat: 'kick' }); $('ctRec').click(); o.c3 = await cfg(); return o; });
+      await p.screenshot({ path: path.join(TMP, 'ct-8-ajustes.png') });
+      check('Ajustes → Catálogo: «Grabar solos los directos de los streamers del Catálogo» (encendido), 24 h y 40 GB de serie, y se pueden cambiar',
+        aj.card && aj.lab === 'Grabar solos los directos de los streamers del Catálogo' && aj.on && aj.h === '24' && aj.gb === '40' && /720p/.test(aj.hint) && aj.c2.grabar === false && aj.c2.horas === 12 && aj.c2.gb === 25 && aj.c3.grabar === true && /enciende en Ajustes/.test(aj.msgOff), aj);
+      check('al grabador se le dice a quién grabar solo: los streamers de los clips del Catálogo (los de más clips primero)', aj.c1 && aj.c1.grabar === true && aj.c1.canales.join() === 'tw.ibai,westcol' && aj.c1.horas === 24 && aj.c1.gb === 40, aj.c1);
       check('sin errores en «Editar del directo»', !errs.length, errs[0]);
       await ctx.close();
     }

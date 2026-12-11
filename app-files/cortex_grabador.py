@@ -12,7 +12,7 @@ No hace falta tocar nada aquí: Cortex escribe config.json y tú solo abres
 """
 import os, sys, json, time, threading, subprocess, shutil, re, glob, wave, traceback, datetime, uuid
 
-GRABADOR_VERSION = 45   # Cortex solo lo sobrescribe con una versión más nueva
+GRABADOR_VERSION = 46   # Cortex solo lo sobrescribe con una versión más nueva
 BASE = os.path.dirname(os.path.abspath(__file__))
 CFG = os.path.join(BASE, 'config.json')
 DIRS = os.path.join(BASE, 'directos')
@@ -78,6 +78,8 @@ def forever(fn, name=None, alive=lambda: True):
 # Solo se borran las carpetas «seg» y «aud» (la grabación en bruto); los momentos, el chat y los clips que sacaste se quedan.
 GB_MINIMO, GB_LIMPIAR, GB_AVISO = 3.0, 15.0, 10.0
 SESSIONS = {}
+AUTOS = {}              # lo que se está grabando solo (streamers del Catálogo): canal → AutoRec
+AUTO_F = 'auto.json'    # la marca de las carpetas hechas por la grabación automática (solo esas se borran por horas y por tope de GB)
 
 
 def disk_free_gb():
@@ -104,7 +106,7 @@ def clean_old_lives(force=False):
     except Exception:
         days = 3.0
     now = time.time()
-    active = set(os.path.normcase(os.path.abspath(s.dir)) for s in SESSIONS.values() if s.alive)
+    active = set(os.path.normcase(os.path.abspath(s.dir)) for s in list(SESSIONS.values()) + list(AUTOS.values()) if s.alive)
     cands = []
     for d in glob.glob(os.path.join(DIRS, '*')):
         if not os.path.isdir(d) or os.path.normcase(os.path.abspath(d)) in active:
@@ -665,6 +667,17 @@ def live_now(slug):
     return bool(info.get('livestream')) if info else None
 
 
+def new_live_dir(slug):
+    """Una carpeta nueva para grabar a ese canal (canal_AAAAMMDD_HHMM) que no exista ya."""
+    t = datetime.datetime.now()
+    for _ in range(600):
+        d = os.path.join(DIRS, '%s_%s' % (slug, t.strftime('%Y%m%d_%H%M')))
+        if not os.path.exists(d):
+            return d
+        t += datetime.timedelta(minutes=1)
+    return d
+
+
 # ---------------------------------------------------------------- una sesión = un directo que se está grabando
 class Session:
     plat = 'kick'
@@ -677,6 +690,8 @@ class Session:
         self.test = test_file
         stamp = datetime.datetime.now().strftime('%Y%m%d_%H%M')
         self.dir = os.path.join(DIRS, '%s_%s' % (self.slug, stamp))
+        if os.path.exists(os.path.join(self.dir, AUTO_F)):      # esa carpeta es de la grabación automática (se borra sola): la normal va en la suya
+            self.dir = new_live_dir(self.slug)
         self.t0 = time.time()
         self.alive = True
         self.segs = []          # [{f, wav, t0, t1}]
@@ -1836,9 +1851,10 @@ class OrigStop(Exception):
 
 
 class OrigError(Exception):
-    def __init__(self, code, msg):
+    def __init__(self, code, msg, **extra):
         Exception.__init__(self, msg)
         self.code = code
+        self.extra = extra
 
 
 def run_stop(cmd, timeout=600, stop=None):
@@ -1913,7 +1929,7 @@ def ytdlp_stop(args, url, stop=None, timeout=900):
 
 
 def kick_vods(slug):
-    """Los directos guardados de un canal de Kick, con la dirección de su vídeo."""
+    """Los directos guardados de un canal de Kick (también el que está en marcha), con la dirección de su vídeo si el listado la trae."""
     j = http_json('https://kick.com/api/v2/channels/%s/videos' % slug)
     items = j if isinstance(j, list) else ((j or {}).get('data') or (j or {}).get('videos') or []) if isinstance(j, dict) else []
     out = []
@@ -1921,8 +1937,10 @@ def kick_vods(slug):
         if not isinstance(v, dict):
             continue
         start = iso_ts(v.get('start_time') or v.get('created_at'))
-        src = v.get('source') if isinstance(v.get('source'), str) else ''
-        if not start or not src.startswith('http'):
+        src = v.get('source') if isinstance(v.get('source'), str) and v.get('source').startswith('http') else ''
+        vid = v.get('video') if isinstance(v.get('video'), dict) else {}
+        uid = str(vid.get('uuid') or v.get('id') or '')
+        if not start or not (src or uid):      # sin dirección en el listado (Kick ya no siempre la da): se busca después por otras vías
             continue
         try:
             dur = float(v.get('duration') or 0) / 1000.0     # Kick lo da en milésimas
@@ -1931,11 +1949,52 @@ def kick_vods(slug):
         live = bool(v.get('is_live'))
         if live or dur <= 0:
             dur = max(dur, time.time() - start)
-        vid = v.get('video') if isinstance(v.get('video'), dict) else {}
-        uid = str(vid.get('uuid') or v.get('id') or '')
         out.append({'plat': 'kick', 'id': uid, 'url': 'https://kick.com/%s/videos/%s' % (slug, uid), 'src': src, 'start': start, 'dur': dur,
                     'live': live, 'title': v.get('session_title') or v.get('title') or ''})
     return out
+
+
+_KICK_VIA = ['']
+
+
+def kick_vod_src(slug, uid):
+    """La dirección del vídeo de un directo de Kick cuando el listado no la trae. Se prueban varias vías (sin cuenta ni sesión) y se apunta cuál funciona."""
+    if not uid:
+        return ''
+
+    def playback():      # la que usa la web de Kick ahora (y vale también para el directo que sigue en marcha, si Kick lo deja)
+        code, j = http_post_json('https://web.kick.com/api/v1/stream/%s/playback' % uid,
+                                 {'video_player': {'player': {}}, 'video_session': {}, 'user_session': {'non_personalised_ads': True}})
+        pb = j.get('playback_url') if isinstance(j, dict) else None
+        return (pb.get('vod') if isinstance(pb, dict) else pb) or ''
+
+    def video():         # la de antes
+        j = http_json('https://kick.com/api/v1/video/%s' % uid)
+        if not isinstance(j, dict):
+            return ''
+        return j.get('source') or (j.get('livestream') or {}).get('source') or ''
+
+    def ytdlp():
+        code, out, err = ytdlp_stop(['-J', '--no-playlist', '--skip-download'], 'https://kick.com/%s/videos/%s' % (slug, uid), None, 90)
+        j = json.loads(out or 'null') or {}
+        fs = [f for f in (j.get('formats') or []) if str(f.get('url') or '').startswith('http') and f.get('vcodec') != 'none']
+        man = next((f['manifest_url'] for f in fs if str(f.get('manifest_url') or '').startswith('http')), '')
+        return man or (max(fs, key=lambda f: f.get('tbr') or f.get('height') or 0)['url'] if fs else '')
+
+    vias = [('playback', playback), ('vídeo', video), ('yt-dlp', ytdlp)]
+    vias.sort(key=lambda x: x[0] != _KICK_VIA[0])      # primero, la que funcionó la última vez
+    for name, fn in vias:
+        try:
+            u = fn()
+        except Exception:
+            u = ''
+        if isinstance(u, str) and u.startswith('http'):
+            if _KICK_VIA[0] != name:
+                _KICK_VIA[0] = name
+                log('Kick: la dirección del directo guardado sale por la vía «%s»' % name)
+            return u
+    _once('kick-vod', 'Kick no da la dirección del directo %s de %s por ninguna vía (listado, playback, vídeo, yt-dlp)' % (uid, slug), 600)
+    return ''
 
 
 def twitch_vods(login):
@@ -1988,7 +2047,29 @@ def orig_vods(slug, ts):
         vs = ytdlp_vods(page_url(slug).rsplit('/live', 1)[0] + '/streams', 'yt')
     vs = [v for v in vs if v['start'] < ts + 300 and v['dur'] > 30]
     vs.sort(key=lambda v: -v['start'])
-    return vs[:4]
+    vs = vs[:4]
+    if p == 'kick':
+        bad = 0
+        for v in vs:
+            if not v['src'] and bad < 2:
+                v['src'] = kick_vod_src(n, v['id'])
+                bad += 0 if v['src'] else 1
+        vs = [v for v in vs if v['src']]
+    return vs
+
+
+def orig_live(slug, ts):
+    """Si el canal está en directo ahora y ese directo empezó antes de que se subiera el clip: {'start': cuándo empezó}. Si no, None."""
+    try:
+        it = chan_info(slug)
+    except Exception:
+        it = None
+    if not it or not it.get('live'):
+        return None
+    start = iso_ts(it.get('started')) if it.get('started') else None
+    if start and start > ts + 300:
+        return None
+    return {'start': start or 0}
 
 
 def orig_locals(slug, ts):
@@ -2112,6 +2193,141 @@ def local_piece(d, segs, t0, t1, mp4, stop=None, at=None):
     return acc
 
 
+def hls_slice(url, a, b, start=None):
+    """De una lista HLS (vale una sin terminar: el directo sigue en marcha) saca solo los trozos que cubren del segundo a al b.
+    Devuelve (segundo en el que empieza el primero, cabecera, [(etiquetas, dirección)]) o None si la lista no llega hasta ahí."""
+    from urllib.parse import urljoin
+    local = not str(url).startswith('http')
+    try:
+        if local:
+            with open(url, encoding='utf-8') as f:
+                text = f.read()
+        else:
+            text = http_text(url)
+    except Exception:
+        text = None
+    if not text or '#EXTINF' not in text:
+        return None
+    absu = (lambda u: u if os.path.isabs(u) or u.startswith('http') else os.path.join(os.path.dirname(url), u)) if local else (lambda u: urljoin(url, u))
+    head, items, pend, fijo = ['#EXTM3U'], [], [], {}
+    t, first, dur, seq, pdt, n = 0.0, None, None, 0, None, 0
+    for line in text.splitlines():
+        line = line.strip()
+        if not line or line == '#EXTM3U' or line.startswith(('#EXT-X-ENDLIST', '#EXT-X-PLAYLIST-TYPE')):
+            continue
+        if line.startswith('#EXT-X-MEDIA-SEQUENCE'):
+            try:
+                seq = int(line.split(':', 1)[1])
+            except Exception:
+                seq = 0
+        elif line.startswith(('#EXT-X-VERSION', '#EXT-X-TARGETDURATION', '#EXT-X-INDEPENDENT-SEGMENTS')):
+            head.append(line)
+        elif line.startswith(('#EXT-X-MAP', '#EXT-X-KEY')):
+            fijo[line.split(':', 1)[0]] = line      # valen para todos los trozos que vienen detrás
+            if first is not None:
+                pend.append(line)
+        elif line.startswith('#EXT-X-PROGRAM-DATE-TIME'):
+            if pdt is None and n == 0:
+                pdt = iso_ts(line.split(':', 1)[1])
+        elif line.startswith('#EXTINF'):
+            m = re.match(r'#EXTINF:([\d.]+)', line)
+            dur = float(m.group(1)) if m else None
+            pend.append(line)
+        elif line.startswith('#'):
+            if not line.startswith('#EXT-X-TWITCH') and not line.startswith('#EXT-X-NET') and not line.startswith('#EXT-X-DATERANGE'):
+                pend.append(line)
+        else:
+            if dur is None:
+                pend = []
+                continue
+            if n == 0 and seq > 0:      # a la lista le faltan los primeros trozos: solo se sabe dónde cae si dice la hora
+                if not (pdt and start):
+                    return None
+                t = max(0.0, pdt - start)
+            if t + dur > a and t < b:
+                if first is None:
+                    first = t
+                    pend = list(fijo.values()) + [x for x in pend if not x.startswith(('#EXT-X-MAP', '#EXT-X-KEY'))]
+                items.append((pend, absu(line)))
+            t += dur
+            pend, dur, n = [], None, n + 1
+    return (first, head, items) if items else None
+
+
+def hls_get(u, dst):
+    try:
+        if not str(u).startswith('http'):
+            shutil.copyfile(u, dst)
+            return True
+        try:
+            from curl_cffi import requests as cr
+            r = cr.get(u, impersonate='chrome', timeout=60, headers={'Referer': 'https://kick.com/', 'Origin': 'https://kick.com'})
+            if r.status_code != 200:
+                return False
+            data = r.content
+        except ImportError:
+            import urllib.request
+            req = urllib.request.Request(u, headers={'User-Agent': ORIG_UA, 'Referer': 'https://kick.com/', 'Origin': 'https://kick.com'})
+            with urllib.request.urlopen(req, timeout=60) as r:
+                data = r.read()
+        with open(dst, 'wb') as f:
+            f.write(data)
+        return len(data) > 0
+    except Exception:
+        return False
+
+
+def hls_piece(url, a, b, out_args, dst, stop=None, start=None):
+    """El tramo a–b de una lista HLS que puede estar sin terminar: se bajan solo sus trozos a una carpeta de paso y ffmpeg corta de ahí."""
+    sl = hls_slice(url, a, b, start)
+    if not sl:
+        return False
+    first, head, items = sl
+    tmp = os.path.join(DL, 'hls_%s' % uuid.uuid4().hex[:8])
+    os.makedirs(tmp, exist_ok=True)
+    try:
+        names, jobs = {}, []
+
+        def loc(u):
+            if u not in names:
+                names[u] = 'p%05d%s' % (len(names), (os.path.splitext(u.split('?')[0])[1] or '.ts')[:6])
+                jobs.append(u)
+            return names[u]
+        lines = list(head)
+        for tags, u in items:
+            for tg in tags:
+                lines.append(re.sub(r'URI="([^"]+)"', lambda m: 'URI="%s"' % loc(urljoin_any(url, m.group(1))), tg) if tg.startswith(('#EXT-X-MAP', '#EXT-X-KEY')) else tg)
+            lines.append(loc(u))
+        lines.append('#EXT-X-ENDLIST')
+
+        def get(u):
+            if stop and stop():
+                return False
+            return hls_get(u, os.path.join(tmp, names[u])) or hls_get(u, os.path.join(tmp, names[u]))
+        from concurrent.futures import ThreadPoolExecutor
+        with ThreadPoolExecutor(max_workers=6) as ex:
+            oks = list(ex.map(get, jobs))
+        if stop and stop():
+            raise OrigStop()
+        if not all(oks):
+            return False
+        lst = os.path.join(tmp, 'lista.m3u8')
+        with open(lst, 'w', encoding='utf-8') as f:
+            f.write('\n'.join(lines) + '\n')
+        cmd = [FF, '-hide_banner', '-loglevel', 'error', '-y', '-allowed_extensions', 'ALL', '-ss', '%.3f' % max(0, a - first), '-t', '%.3f' % (b - a), '-i', lst]
+        code, _, err = run_stop(cmd + list(out_args) + [dst], 900, stop)
+        return code == 0 and os.path.exists(dst)
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
+def urljoin_any(base, u):
+    from urllib.parse import urljoin
+    if str(base).startswith('http'):
+        return urljoin(base, u)
+    return u if os.path.isabs(u) or u.startswith('http') else os.path.join(os.path.dirname(base), u)
+
+
 def _ff_in(src, a, dur):
     c = [FF, '-hide_banner', '-loglevel', 'error', '-y']
     if str(src).startswith('http'):
@@ -2130,6 +2346,8 @@ def _kick_srcs(v):
 def vod_audio(v, a, b, wav, stop=None):
     """El sonido (8 kHz) del tramo a–b de un directo guardado, a la calidad más baja que haya."""
     if v['plat'] == 'kick':
+        if v.get('live'):      # la lista aún no está terminada: ffmpeg no sabe saltar dentro; se bajan solo los trozos de ese tramo
+            return hls_piece(_kick_srcs(v)[0], a, b, ['-vn', '-ac', '1', '-ar', '8000', '-f', 'wav'], wav, stop, v.get('start')) and os.path.getsize(wav) > 20000
         code, _, err = run_stop(_ff_in(_kick_srcs(v)[0], a, b - a) + ['-vn', '-ac', '1', '-ar', '8000', '-f', 'wav', wav], 900, stop)
         return code == 0 and os.path.exists(wav) and os.path.getsize(wav) > 20000
     base = wav[:-4] + '_a'
@@ -2174,6 +2392,8 @@ def vod_block(v, k, stop=None):
 def vod_piece(v, a, b, mp4, stop=None):
     """El tramo a–b del directo guardado a calidad original. Devuelve True si salió."""
     if v['plat'] == 'kick':
+        if v.get('live'):
+            return hls_piece(_kick_srcs(v)[1], a, b, ['-c', 'copy', '-avoid_negative_ts', 'make_zero', '-movflags', '+faststart'], mp4, stop, v.get('start')) and os.path.getsize(mp4) > 10000
         code, _, err = run_stop(_ff_in(_kick_srcs(v)[1], a, b - a) + ['-c', 'copy', '-bsf:a', 'aac_adtstoasc', '-avoid_negative_ts', 'make_zero', '-movflags', '+faststart', mp4], 900, stop)
         if code != 0 or not os.path.exists(mp4) or os.path.getsize(mp4) < 10000:
             # por si el sonido no admite ese ajuste (no es AAC): tal cual
@@ -2282,6 +2502,7 @@ def orig_one(rid, q):
                         break
                 else:
                     oidos += 1
+                    v['oido'] = True
                 left[0] -= cost or (0 if R is not None else 60)
                 r = find_in(C, R, T, 16) if R is not None and len(R) else None
                 if r:
@@ -2295,6 +2516,14 @@ def orig_one(rid, q):
                 k -= 1
             if fails >= 3:
                 break
+        # ¿sigue en directo y ese directo no se ha podido escuchar en la plataforma? Entonces el trozo aún no se puede bajar: se dice tal cual
+        # (Cortex lo reintenta solo cada pocos minutos, hasta que la plataforma publique el directo guardado)
+        lv = orig_live(slug, ts)
+        if lv is not None and not any(v.get('oido') and (v.get('live') or abs(v['start'] - lv['start']) < 1800) for v in vods):
+            grab = [segs[0]['t0'] for d, segs in orig_locals(slug, ts) if segs[-1]['t1'] > (lv['start'] or time.time() - 86400)]
+            pl = {'kick': 'Kick', 'tw': 'Twitch', 'yt': 'YouTube'}[plat_of(slug)]
+            raise OrigError('endirecto', '%s sigue en directo y %s no deja bajar ese trozo hasta que termine' % (plat_id(slug), pl),
+                            plat=plat_of(slug), inicio=lv['start'], grabado=min(grab) if grab else 0, grabando=bool((AUTOS.get(slug) or SESSIONS.get(slug)) and (AUTOS.get(slug) or SESSIONS.get(slug)).alive))
         if not visto:
             raise OrigError('nodirecto', 'No encuentro ningún directo de %s de antes de que se subiera el clip' % plat_id(slug))
         if vods and not oidos and len(visto) == len(vods):
@@ -2304,7 +2533,9 @@ def orig_one(rid, q):
         write_json(outj, {'status': 'error', 'code': 'cancelado', 'error': 'Cancelado'})
         log('⏹ Búsqueda en el directo cancelada')
     except OrigError as e:
-        write_json(outj, {'status': 'error', 'code': e.code, 'error': str(e), 'visto': visto})
+        o = {'status': 'error', 'code': e.code, 'error': str(e), 'visto': visto}
+        o.update(getattr(e, 'extra', None) or {})
+        write_json(outj, o)
         log('No he podido: %s' % e)
     except Exception as e:
         write_json(outj, {'status': 'error', 'code': 'fallo', 'error': str(e)[:300], 'visto': visto})
@@ -3780,6 +4011,354 @@ def capcut_loop():
 
 
 # ---------------------------------------------------------------- vigilar los canales
+# ---------------------------------------------------------------- grabación automática de los streamers del Catálogo
+# Para que «Editar del directo» tenga el trozo aunque el directo siga en marcha (Kick no deja bajar lo ya emitido hasta que termina),
+# el grabador vigila a los streamers de los clips del Catálogo y graba su directo él solo, a calidad media, mientras esté abierto.
+# Cortex lo pide en config.json:  "catalogo": {"grabar": true, "canales": ["westcol", "tw.ibai"], "horas": 24, "gb": 40}
+# Se graba en «directos», con el mismo formato que una grabación normal (así «Editar del directo» lo encuentra igual), pero cada carpeta
+# lleva su marca (auto.json): solo las carpetas con esa marca se borran por antigüedad y por tope de GB. Las grabaciones normales no se tocan.
+AUTO_MAX = 3            # grabaciones automáticas a la vez, como mucho
+AUTO_CADA = 120         # cada cuánto se mira si un streamer ha empezado directo (segundos)
+AUTO_ALTO = 720         # calidad: 720p como mucho (suficiente para sacar el clip y no llenar el disco)
+AUTO_POLL = 2.0
+
+
+def auto_cfg():
+    c = load_cfg()
+    a = c.get('catalogo') if isinstance(c.get('catalogo'), dict) else {}
+
+    def num(k, d, lo, hi):
+        try:
+            return min(hi, max(lo, float(a.get(k) or d)))
+        except Exception:
+            return d
+    slugs = []
+    for x in a.get('canales') or []:
+        n = norm_slug(x)
+        if n and n not in slugs:
+            slugs.append(n)
+    normal = set(norm_slug(x.get('kick')) for x in (c.get('canales') or []) if isinstance(x, dict))
+    return {'on': bool(a.get('grabar')), 'slugs': slugs[:30], 'horas': num('horas', 24, 1, 72), 'gb': num('gb', 40, 2, 2000), 'normal': normal}
+
+
+def m3u8_alturas(master_url, text):
+    """Las calidades de una lista de directo: [(alto en píxeles, ancho de banda, dirección)]."""
+    from urllib.parse import urljoin
+    out, cur = [], None
+    for line in (text or '').splitlines():
+        line = line.strip()
+        if line.startswith('#EXT-X-STREAM-INF'):
+            bw = re.search(r'BANDWIDTH=(\d+)', line)
+            h = re.search(r'RESOLUTION=\d+x(\d+)', line) or re.search(r'VIDEO="(\d{3,4})p', line)
+            cur = (int(h.group(1)) if h else 0, int(bw.group(1)) if bw else 0)
+        elif line and not line.startswith('#') and cur is not None:
+            out.append((cur[0], cur[1], urljoin(master_url, line)))
+            cur = None
+    return out
+
+
+def pick_height(opts, top=None):
+    """De [(alto, peso, lo que sea)], la calidad más alta que no pase de «top» (a igual alto, la que menos pesa); si todas pasan, la más baja."""
+    top = top or AUTO_ALTO
+    opts = [o for o in opts if o[0] > 0]
+    if not opts:
+        return None
+    ok = [o for o in opts if o[0] <= top]
+    if ok:
+        return sorted(ok, key=lambda o: (-o[0], o[1]))[0]
+    return sorted(opts, key=lambda o: (o[0], o[1]))[0]
+
+
+def auto_stream_url(slug, bad=()):
+    """La dirección del directo de un canal a calidad media (720p como mucho) y por qué vía ha salido. (None, '') si no está en directo."""
+    p, n = plat_of(slug), plat_id(slug)
+    if p == 'kick' and 'kick' not in bad:
+        info = kick_info(n) or {}
+        pb = info.get('playback_url')
+        if isinstance(pb, str) and pb.startswith('http') and info.get('livestream'):
+            got = pick_height(m3u8_alturas(pb, http_text(pb)))
+            if got:
+                return got[2], 'kick %dp, %.1f Mb/s: unos %.1f GB por hora' % (got[0], got[1] / 1e6, got[1] / 8e9 * 3600)
+    if p != 'yt':
+        code, out, err = run([PY, '-m', 'streamlink', '--json', page_url(slug)], timeout=60)
+        try:
+            st = json.loads(out).get('streams') or {}
+        except Exception:
+            st = {}
+        opts = []
+        for name, x in st.items():
+            m = re.match(r'^(\d{3,4})p(\d+)?', str(name))
+            if m and isinstance(x, dict) and str(x.get('url') or '').startswith('http'):
+                opts.append((int(m.group(1)), int(m.group(2) or 30), x['url']))
+        got = pick_height(opts)
+        return (got[2], 'streamlink %dp' % got[0]) if got else (None, '')
+    code, out, err = run([PY, '-m', 'yt_dlp', '-g', '--no-warnings', '--no-playlist', '--playlist-items', '1', '--match-filter', 'is_live',
+                          '-f', 'best[height<=%d]/best' % AUTO_ALTO, page_url(slug)], timeout=90)
+    if code == 0:
+        for line in out.splitlines():
+            if line.startswith('http'):
+                return line.strip(), 'yt-dlp'
+    return None, ''
+
+
+def media_dur(path):
+    code, out, err = run([FF, '-hide_banner', '-i', path], timeout=30)
+    m = re.search(r'Duration: (\d+):(\d+):([\d.]+)', err or '')
+    return int(m.group(1)) * 3600 + int(m.group(2)) * 60 + float(m.group(3)) if m else None
+
+
+def auto_mark(d):
+    """La marca de una carpeta de la grabación automática (o None si la carpeta no es suya)."""
+    try:
+        with open(os.path.join(d, AUTO_F), encoding='utf-8') as f:
+            j = json.load(f)
+        return j if isinstance(j, dict) and j.get('auto') else None
+    except Exception:
+        return None
+
+
+class AutoRec:
+    """Un directo que se graba solo (sin chat, sin momentos, sin sonido aparte): solo los trozos de vídeo, como los de una grabación normal."""
+
+    def __init__(self, slug):
+        self.slug, self.alive, self.t0 = slug, True, time.time()
+        self.proc, self.segs, self.run_base, self.via = None, [], 0, ''
+        prev = self.recent_dir()
+        if prev:
+            self.dir, self.t0, self.segs, self.run_base = prev
+        else:
+            self.dir = new_live_dir(slug)
+        os.makedirs(os.path.join(self.dir, 'seg'), exist_ok=True)
+        self.mark()
+        log('⏺ %s está en directo: lo grabo solo para el Catálogo en %s' % (slug, self.dir))
+        threading.Thread(target=forever(self.rec_loop, 'la grabación automática de ' + slug, lambda: self.alive), daemon=True).start()
+
+    def recent_dir(self, minutes=20):
+        """Si el grabador se reinició a mitad del directo, se sigue en la misma carpeta (solo en una de la grabación automática)."""
+        best = None
+        for d in glob.glob(os.path.join(DIRS, '%s_*' % self.slug)):
+            st = auto_mark(d)
+            if not st or st.get('slug') != self.slug or time.time() - float(st.get('updated') or 0) > minutes * 60:
+                continue
+            if not best or st['updated'] > best[1]['updated']:
+                best = (d, st)
+        if not best:
+            return None
+        d, st = best
+        segs, runs = [], [0]
+        try:
+            with open(os.path.join(d, 'segments.jsonl'), encoding='utf-8') as f:
+                for l in f:
+                    try:
+                        segs.append(json.loads(l))
+                    except Exception:
+                        pass
+        except Exception:
+            pass
+        for p in glob.glob(os.path.join(d, 'seg', 'r*_*.mp4')) + glob.glob(os.path.join(d, 'seg', 'list_*.csv')):
+            m = re.search(r'(?:r|list_)(\d+)', os.path.basename(p))
+            if m:
+                runs.append(int(m.group(1)))
+        return d, float(st.get('started') or time.time()), segs, max(runs)
+
+    def mark(self):
+        try:
+            write_json(os.path.join(self.dir, AUTO_F), {'auto': True, 'slug': self.slug, 'started': self.t0, 'updated': time.time(), 'live': self.alive,
+                                                       'segments': len(self.segs), 'via': self.via})
+        except Exception:
+            pass
+
+    def stop(self):
+        self.alive = False
+        try:
+            if self.proc and self.proc.poll() is None:
+                self.proc.terminate()
+        except Exception:
+            pass
+        self.mark()
+
+    def add_seg(self, path, dur):
+        if not os.path.exists(path):
+            return
+        t1 = os.path.getmtime(path)
+        if dur is None:
+            dur = media_dur(path) or float(SEGLEN)
+        rel = os.path.relpath(path, self.dir).replace('\\', '/')
+        s = {'f': rel, 'wav': rel[:-4] + '.wav', 't0': round(t1 - dur, 3), 't1': round(t1, 3)}
+        self.segs.append(s)
+        append_jsonl(os.path.join(self.dir, 'segments.jsonl'), s)
+        self.mark()
+
+    def read_list(self, listf, done):
+        try:
+            with open(listf, encoding='utf-8') as f:
+                lines = [l.strip() for l in f if l.strip()]
+        except Exception:
+            return done
+        for line in lines[done:]:
+            parts = line.split(',')
+            if len(parts) < 3:
+                continue
+            try:
+                dur = float(parts[2]) - float(parts[1])
+            except Exception:
+                dur = None
+            self.add_seg(os.path.join(self.dir, 'seg', os.path.basename(parts[0])), dur)
+        return len(lines)
+
+    def rec_loop(self):
+        run_n, missing, bad = self.run_base, None, set()
+        while self.alive:
+            url, via = auto_stream_url(self.slug, bad)
+            if not url:
+                missing = missing or time.time()
+                if time.time() - missing > 240:       # 4 minutos sin directo: se acabó
+                    log('⚫ %s ya no está en directo. Fin de la grabación automática.' % self.slug)
+                    self.alive = False
+                    break
+                time.sleep(15)
+                continue
+            missing = None
+            run_n += 1
+            if via != self.via:
+                self.via = via
+                log('⏺ %s: grabando solo (%s)' % (self.slug, via))
+            listf = os.path.join(self.dir, 'seg', 'list_%d.csv' % run_n)
+            pattern = os.path.join(self.dir, 'seg', 'r%d_%%05d.mp4' % run_n)
+            cmd = [FF, '-hide_banner', '-loglevel', 'error', '-y', '-i', url, '-map', '0:v:0?', '-map', '0:a:0?', '-c', 'copy', '-f', 'segment', '-segment_time', SEGLEN,
+                   '-reset_timestamps', '1', '-segment_list', listf, '-segment_list_type', 'csv', pattern]
+            errf = open(os.path.join(self.dir, 'ffmpeg.log'), 'a')
+            t_run, n0 = time.time(), len(self.segs)
+            self.proc = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=errf, creationflags=NOWIN)
+            job_add(self.proc)
+            done, chk = 0, 0
+            while self.proc.poll() is None and self.alive:
+                time.sleep(AUTO_POLL)
+                done = self.read_list(listf, done)
+                chk += 1
+                if chk % 15 == 0:            # el disco es antes para la grabación normal: con poco sitio, la automática se para
+                    free = disk_free_gb()
+                    if free is not None and free < GB_AVISO:
+                        log('💾 Quedan %.1f GB libres: paro la grabación automática de %s.' % (free, self.slug))
+                        self.alive = False
+            if self.proc.poll() is None:
+                self.proc.terminate()
+            time.sleep(1)
+            done = self.read_list(listf, done)
+            last = sorted(glob.glob(os.path.join(self.dir, 'seg', 'r%d_*.mp4' % run_n)))
+            if last and not any(s['f'].endswith(os.path.basename(last[-1])) for s in self.segs):
+                self.add_seg(last[-1], None)
+            errf.close()
+            if len(self.segs) == n0 and time.time() - t_run < 30:
+                if via.startswith('kick'):      # esa vía no ha dado vídeo: la siguiente vez, por streamlink
+                    bad.add('kick')
+                time.sleep(10)
+        self.mark()
+
+
+def auto_files():
+    """Los trozos de vídeo de las carpetas de la grabación automática: ([(hora, tamaño, ruta)], [carpetas])."""
+    files, dirs = [], []
+    for d in glob.glob(os.path.join(DIRS, '*')):
+        if not os.path.isdir(d) or not auto_mark(d):
+            continue
+        dirs.append(d)
+        sd = os.path.join(d, 'seg')
+        try:
+            names = os.listdir(sd)
+        except Exception:
+            names = []
+        for x in names:
+            if not x.endswith('.mp4'):
+                continue
+            p = os.path.join(sd, x)
+            try:
+                files.append((os.path.getmtime(p), os.path.getsize(p), p))
+            except Exception:
+                pass
+    return files, dirs
+
+
+def auto_clean(horas=24, gb=40, now=None):
+    """Borra lo más viejo de lo grabado solo: lo de hace más de «horas» y, si aún pasa de «gb», lo más antiguo hasta caber.
+    Solo toca carpetas con la marca de la grabación automática. Devuelve los bytes que quedan."""
+    now = now or time.time()
+    files, dirs = auto_files()
+    files.sort()
+    total = sum(f[1] for f in files)
+    freed, n = 0, 0
+    for t, sz, p in files:
+        old = now - t > horas * 3600
+        if not old and (total <= gb * 1e9 or now - t < 120):      # lo de los dos últimos minutos no se toca (se está escribiendo)
+            break
+        try:
+            os.remove(p)
+            total -= sz
+            freed += sz
+            n += 1
+        except Exception:
+            pass
+    if n:
+        log('🧹 Grabación automática: borrados %d trozos viejos (%.1f GB); quedan %.1f GB' % (n, freed / 1e9, total / 1e9))
+    active = set(os.path.normcase(os.path.abspath(r.dir)) for r in AUTOS.values() if r.alive)
+    for d in dirs:      # una carpeta ya sin trozos (y que no se está grabando) se quita entera
+        if os.path.normcase(os.path.abspath(d)) in active:
+            continue
+        try:
+            if not any(x.endswith('.mp4') for x in os.listdir(os.path.join(d, 'seg'))):
+                shutil.rmtree(d, ignore_errors=True)
+        except Exception:
+            shutil.rmtree(d, ignore_errors=True)
+    return total
+
+
+def auto_tick(st):
+    """Una pasada: parar lo que ya no toca, empezar a grabar a los que han abierto directo y, cada 5 minutos, borrar lo viejo."""
+    cfg = auto_cfg()
+    now = time.time()
+    for slug, r in list(AUTOS.items()):
+        if not r.alive:
+            AUTOS.pop(slug, None)
+            continue
+        s = SESSIONS.get(slug)
+        why = ('lo has apagado en Ajustes' if not cfg['on'] else 'ya no sale en tu Catálogo' if slug not in cfg['slugs']
+               else 'ya lo grabas tú desde «En directo»' if (slug in cfg['normal'] or (s and s.alive)) else '')
+        if why:
+            r.stop()
+            AUTOS.pop(slug, None)
+            log('⏹ Dejo de grabar solo a %s: %s.' % (slug, why))
+    free = disk_free_gb()
+    if cfg['on'] and free is not None and free < GB_AVISO:
+        _once('auto-disco', '💾 Quedan %.1f GB libres: la grabación automática del Catálogo espera a que haya sitio.' % free)
+    elif cfg['on']:
+        nxt = st.setdefault('next', {})
+        for slug in cfg['slugs']:
+            if len(AUTOS) >= AUTO_MAX:
+                break
+            s = SESSIONS.get(slug)
+            if slug in AUTOS or slug in cfg['normal'] or (s and s.alive) or now < nxt.get(slug, 0):      # el que ya se graba (solo o a mano) no se duplica
+                continue
+            nxt[slug] = now + (300 if plat_of(slug) == 'yt' else AUTO_CADA) - 5
+            if live_now(slug):
+                AUTOS[slug] = AutoRec(slug)
+    if now - st.get('clean', 0) > 300:
+        st['clean'] = now
+        st['bytes'] = auto_clean(cfg['horas'], cfg['gb'])
+    try:      # para Cortex: qué se está grabando solo y cuánto ocupa
+        write_json(os.path.join(DL, 'auto.json'), {'t': now, 'on': cfg['on'], 'gb': round(st.get('bytes', 0) / 1e9, 2), 'canales': cfg['slugs'],
+                                                  'rec': [{'slug': k, 'desde': (r.segs[0]['t0'] if r.segs else r.t0), 'via': r.via} for k, r in AUTOS.items() if r.alive]})
+    except Exception:
+        pass
+
+
+def auto_loop():
+    os.makedirs(DL, exist_ok=True)
+    st = {}
+    while True:
+        auto_tick(st)
+        time.sleep(20)
+
+
 # ---------------------------------------------------------------- un solo grabador a la vez
 # (si hay dos abiertos graban los mismos trozos a la vez y los clips salen rotos o en negro)
 _SOLO_PORT = 47831
@@ -3840,7 +4419,7 @@ def main():
     kill_old_ffmpeg()
     log_rotate()
     clean_all_out()   # copias de clips de sesiones anteriores: fuera, para liberar disco
-    for fn in (downloads_loop, voz_loop, capcut_loop, disk_loop, kick_loop):   # si alguno falla, se vuelve a poner en marcha solo
+    for fn in (downloads_loop, voz_loop, capcut_loop, disk_loop, kick_loop) + (() if test_mode else (auto_loop,)):   # si alguno falla, se vuelve a poner en marcha solo
         threading.Thread(target=forever(fn), daemon=True).start()
     print('=' * 60)
     print('  GRABADOR DE CORTEX  (versión %d)' % GRABADOR_VERSION)

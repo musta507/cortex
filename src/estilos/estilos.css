@@ -2463,4 +2463,10 @@ body.cx-beta.cx-dev #setKeys{display:block!important}
 .stp.nosubs .stp-l:first-child::after{content:"Enciende los subtítulos para verlos en el vídeo";flex-basis:100%;font-weight:500;color:#FDBA74}
 .stp-tab{padding:12px 12px 4px}
 @media (max-width:520px){.stp-k{flex-basis:100%}.stp-row{flex-wrap:wrap;gap:6px}.stp-row input[type=range]{flex-basis:60%}}
+/* Catálogo: el directo sigue en marcha (en espera, se reintenta solo) y sus ajustes */
+.ct-er.ct-wt>span{color:#FDBA74}
+.ct-rec{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:8px 0}
+.ct-rec.off{opacity:.45}
+.ct-rec input{width:100%;box-sizing:border-box;padding:8px 12px;border-radius:10px;background:rgba(8,8,10,.6);border:1px solid rgba(255,255,255,.12);color:#fff;font:inherit;font-size:13px}
+@media (max-width:520px){.ct-rec{grid-template-columns:1fr}}
 </style>
