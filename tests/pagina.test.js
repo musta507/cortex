@@ -41,7 +41,7 @@ const exportBlob = p => p.evaluate(async () => {
     // y con el editor abierto encima del directo el directo baja de calidad y lo de detrás se queda quieto (y vuelve al cerrarlo)
     {
       const p = await openWithClip(b); await p.evaluate(() => vid.pause()); await p.waitForTimeout(600);
-      const play = await p.evaluate(async () => { let n = 0; const d0 = draw; draw = function (...a) { n++; return d0.apply(this, a); }; vid.currentTime = 0.5; await sleep(300); await vid.play(); const t0 = performance.now(); await sleep(2000); const el = (performance.now() - t0) / 1000; vid.pause(); draw = d0; return { porSeg: +(n / el).toFixed(1), tope: pvFps(), modo: perfMode() }; });
+      const play = await p.evaluate(async () => { let n = 0; const d0 = draw; draw = function (...a) { n++; return d0.apply(this, a); }; vid.currentTime = 0.5; await sleep(300); await vid.play(); n = 0; const t0 = performance.now(); await sleep(2000); const el = (performance.now() - t0) / 1000; vid.pause(); draw = d0; return { porSeg: +(n / el).toFixed(1), tope: pvFps(), modo: perfMode() }; });
       check('al reproducir, la vista previa se pinta como mucho 30 veces por segundo (no tantas como dé la pantalla)', play.porSeg > 2 && play.porSeg <= 32 && play.tope <= 30 && play.modo === 'auto', play);
       const modos = await p.evaluate(() => { const g = () => [perfMode(), pvFps()].join(':'); const o = [g()]; localStorage.setItem('cortex-perf', 'alto'); o.push(g()); localStorage.setItem('cortex-perf', 'bajo'); o.push(g() + ':' + perfLow()); localStorage.removeItem('cortex-perf'); PERF.slow = true; o.push(g() + ':' + perfLow()); PERF.slow = false; return o.join(' | ') + ' | ' + !!$('setPerfSel'); });
       check('ajuste «Rendimiento»: automático 30, alto 60, bajo 24; y en automático baja solo si el ordenador va justo', modos === 'auto:30 | alto:60 | bajo:24:true | auto:24:true | true', modos);
@@ -85,6 +85,79 @@ const exportBlob = p => p.evaluate(async () => {
       });
       check('con varios directos, los archivos de cada grabación solo se vuelven a leer si han cambiado', jl === '2,true,3,2', jl);
       check('sin errores con los cambios de rendimiento', !p.errs.length, p.errs[0]);
+      await p.context().close();
+    }
+    // toda la web fluida: sin efecto cristal salvo en «Alto», la vista previa no se pinta si no se ve, listas por tandas,
+    // el panel del directo no se rehace si no cambia nada y el vídeo del directo no sigue por detrás
+    {
+      const p = await openWithClip(b); await p.evaluate(() => vid.pause()); await p.waitForTimeout(600);
+      const fx = await p.evaluate(async () => {
+        const bf = () => { $('home').hidden = false; const els = [...document.querySelectorAll('.hnav,.hbento>*,.rcard,.agent,header,.rail,.insp')]; const n = els.filter(e => { const c = getComputedStyle(e); return (c.backdropFilter && c.backdropFilter !== 'none') || (c.webkitBackdropFilter && c.webkitBackdropFilter !== 'none'); }).length; $('home').hidden = true; return [els.length > 5, n]; };
+        const cls = () => document.documentElement.className.split(/\s+/).filter(x => x.startsWith('fx-')).sort().join(',');
+        const o = {}; PERF_UI.low = false; localStorage.removeItem('cortex-perf'); perfFx(); o.auto = [cls(), ...bf()];
+        localStorage.setItem('cortex-perf', 'alto'); perfFx(); o.alto = [cls(), ...bf()];
+        localStorage.setItem('cortex-perf', 'bajo'); perfFx(); $('home').hidden = false; o.bajo = [cls(), getComputedStyle(document.querySelector('.hnav .hi')).transitionDuration, getComputedStyle(document.querySelector('.hsec:not([hidden])')).animationName]; $('home').hidden = true;
+        localStorage.removeItem('cortex-perf'); PERF_UI.low = true; perfFx(); o.justo = cls(); PERF_UI.low = false; perfFx(); o.fin = cls();
+        return o;
+      });
+      check('efecto cristal: en «Automático» ninguna superficie desenfoca lo de detrás; en «Alto» vuelve', fx.auto[0] === '' && fx.auto[1] && fx.auto[2] === 0 && fx.alto[0] === 'fx-alto' && fx.alto[2] > 3, fx);
+      check('«Bajo» (o «Automático» con el ordenador justo): sin transiciones ni animaciones de entrada', fx.bajo[0] === 'fx-bajo' && fx.bajo[1] === '0s' && fx.bajo[2] === 'none' && fx.justo === 'fx-bajo' && fx.fin === '', fx);
+      const un = await p.evaluate(async () => {
+        const cuenta = async () => { let n = 0; const d0 = draw; draw = function (...a) { n++; return d0.apply(this, a); }; const t0 = performance.now(); while (performance.now() - t0 < 1300) { document.dispatchEvent(new WheelEvent('wheel', { bubbles: true, deltaY: 40 })); document.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, key: 'Shift' })); await sleep(40); } draw = d0; return n; };
+        await sleep(1700); $('home').hidden = false; await sleep(200); const inicio = await cuenta();
+        $('home').hidden = true; await sleep(100); const editor = await cuenta();
+        return { inicio, editor, oculto: [pvUnseen()], visto: (() => { $('home').hidden = false; const a = pvUnseen(); $('livePage').hidden = false; $('home').hidden = true; const b2 = pvUnseen(); $('stEd').hidden = false; const c = pvUnseen(); $('stEd').hidden = true; $('livePage').hidden = true; return [a, b2, c]; })() };
+      });
+      check('con el inicio (o el directo) delante, la vista previa del editor no se repinta con cada tecla o vuelta de rueda', un.inicio <= 2 && un.editor >= 8 && un.oculto[0] === false && JSON.stringify(un.visto) === '[true,true,false]', un);
+      const rec = await p.evaluate(async () => {
+        const cl = clients[0], px = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg==', old = projIndex;
+        projIndex = []; for (let i = 0; i < 100; i++) projIndex.push({ id: 'pf' + i, client: cl.id, name: 'Clip ' + i, time: Date.now() - i * 1000, thumb: px });
+        $('home').hidden = false; renderHome(); setHomeSec('inicio'); const n1 = $('recents').querySelectorAll('.rcard:not(.rnew)').length, bt = $('recents').querySelector('.rec-more'), txt = bt && bt.textContent;
+        const im = $('recents').querySelector('.rcard:not(.rnew) img'), lazy = im && im.loading === 'lazy' && im.decoding === 'async';
+        bt.click(); const n2 = $('recents').querySelectorAll('.rcard:not(.rnew)').length;
+        $('home').scrollTop = $('home').scrollHeight; await sleep(700); $('home').scrollTop = $('home').scrollHeight; await sleep(700); $('home').scrollTop = $('home').scrollHeight; await sleep(700);
+        const n3 = $('recents').querySelectorAll('.rcard:not(.rnew)').length, fin = !$('recents').querySelector('.rec-more');
+        recQ = 'clip 99'; renderHome(); const busca = $('recents').querySelectorAll('.rcard:not(.rnew)').length; recQ = ''; projIndex = old; renderHome(); $('home').hidden = true;
+        return { n1, txt, lazy, n2, n3, fin, busca };
+      });
+      check('«Tus clips» se pinta por tandas: 30 al abrir, más con el botón o al llegar al final, y el buscador busca en todos', rec.n1 === 30 && /Ver más clips \(70\)/.test(rec.txt || '') && rec.lazy && rec.n2 === 54 && rec.n3 === 100 && rec.fin && rec.busca === 1, rec);
+      const cat = await p.evaluate(async () => {
+        const now = Date.now() / 1000, it0 = CT.items, pa = ezPref('ctAccs'), pt = ezPref('ctThr'), pw = ezPref('ctWin');
+        CT.items = []; for (let i = 0; i < 130; i++) CT.items.push({ id: 'k' + i, url: 'https://www.tiktok.com/@cuenta/video/' + i, acc: 'cuenta', desc: 'd', ts: now - i * 600, views: 1000 + i * 10, likes: 1, dur: 20, thumb: '' });
+        ezPref('ctAccs', JSON.stringify(['@cuenta'])); ezPref('ctThr', '0'); ezPref('ctWin', 'all');
+        ctListRender(); const n1 = document.querySelectorAll('#ctList .ct-c').length; await sleep(400); const n2 = document.querySelectorAll('#ctList .ct-c').length;
+        ctListRender(); CT.items = []; ctListRender(); await sleep(250); const vacio = document.querySelectorAll('#ctList .ct-c').length;
+        CT.items = it0; ezPref('ctAccs', pa || '[]'); ezPref('ctThr', pt || '0'); ezPref('ctWin', pw || 'all'); return { n1, n2, vacio };
+      });
+      check('el Catálogo se pinta por tandas (48 al momento y el resto enseguida) y una lista nueva corta la anterior', cat.n1 === 48 && cat.n2 === 130 && cat.vacio === 0, cat);
+      const lv = await p.evaluate(async () => {
+        const now = Date.now() / 1000, mk = () => ({ getFileHandle: async () => { throw new Error('no'); }, getDirectoryHandle: async () => { throw new Error('no'); } });
+        const mom = i => ({ id: 'mm' + i, src: 'clipper', t0: now - 500 + i * 30, t1: now - 480 + i * 30, at: now - 470 + i * 30, conf: 0.7, who: 'c' + i, info: 'c' + i + ': algo', url: 'https://www.tiktok.com/@c/video/73' + String(1e15 + i) });
+        ezPref('critOff', '[]'); liveSessions = { w: { name: 'w', h: mk(), on: true, segs: [{ t0: now - 600, t1: now }], moments: [mom(1), mom(2), mom(3)], clippers: [], status: { slug: 'westcol', started: now - 600, updated: now, live: true } } };
+        liveWant = ['westcol']; lvFocus = 'westcol'; livePoll = async () => {}; liveMini = () => {};
+        $('home').hidden = true; $('livePage').hidden = false; stMode.full('tr'); liveRender(); await sleep(50);
+        const c1 = document.querySelector('#lvMoments .lv-card'), n1 = document.querySelectorAll('#lvMoments .lv-card').length;
+        liveRender(); liveRender(); const mismo = document.querySelector('#lvMoments .lv-card') === c1;
+        liveSessions.w.moments = [...liveSessions.w.moments, mom(4)]; liveRender(); const n2 = document.querySelectorAll('#lvMoments .lv-card').length, otro = document.querySelector('#lvMoments .lv-card') !== c1;
+        // escondido: queda pendiente y se pinta al volver
+        $('livePage').hidden = true; liveSessions.w.moments = [...liveSessions.w.moments, mom(5)]; liveRender(); const n3 = document.querySelectorAll('#lvMoments .lv-card').length, due = liveRenderDue;
+        $('livePage').hidden = false; await sleep(80); const n4 = document.querySelectorAll('#lvMoments .lv-card').length;
+        // en «Manual» las tarjetas no se ven: no se montan; al pasar a «Con IA» salen al momento
+        stMode.full('stage'); liveSessions.w.moments = [...liveSessions.w.moments, mom(6)]; liveRender(); const n5 = document.querySelectorAll('#lvMoments .lv-card').length;
+        stMode.full('tr'); const n6 = document.querySelectorAll('#lvMoments .lv-card').length; stMode.full('stage');
+        // el vídeo del directo no sigue por detrás: a los 4 s de salir del panel se suelta; en «Alto» no; al volver se reconecta
+        let dest = 0; const hls = () => ({ destroy() { dest++; }, levels: [] });
+        lvHls = hls(); lvHlsUrl = 'x'; $('livePage').hidden = true; lvBg.since = 0; lvBg.off = false; lvBgTick(); const aun = dest; lvBg.since = Date.now() - 5000;
+        localStorage.setItem('cortex-perf', 'alto'); lvBgTick(); const alto = dest; localStorage.removeItem('cortex-perf'); lvBgTick(); const fuera = [dest, lvHls === null, lvHlsUrl === '', lvBg.off];
+        let mini = 0; liveMini = () => { mini++; }; $('livePage').hidden = false; await sleep(80); const vuelve = [lvBg.off, mini >= 1];
+        $('livePage').hidden = true; lvLoadOff(); liveSessions = {}; return { n1, mismo, n2, otro, n3, due, n4, n5, n6, aun, alto, fuera, vuelve };
+      });
+      check('el panel del directo no rehace las tarjetas si no ha cambiado nada, y sí cuando llega un momento nuevo', lv.n1 === 3 && lv.mismo && lv.n2 === 4 && lv.otro, lv);
+      check('con el panel escondido queda pendiente y se pinta al volver; en «Manual» las tarjetas no se montan hasta pasar a «Con IA»', lv.n3 === 4 && lv.due && lv.n4 === 5 && lv.n5 === 5 && lv.n6 === 6, lv);
+      check('el vídeo del directo se suelta a los 4 s de salir del panel (en «Alto» no) y al volver se conecta otra vez', lv.aun === 0 && lv.alto === 0 && JSON.stringify(lv.fuera) === '[1,true,true,true]' && JSON.stringify(lv.vuelve) === '[false,true]', lv);
+      const ph = await p.evaluate(async () => { $('home').hidden = true; $('livePage').hidden = true; $('stEd').hidden = true; tlSig = ''; vid.currentTime = 3; await sleep(700); const e = $('playhead'); return { tr: e.style.transform, left: e.style.left, x: Math.round(e.getBoundingClientRect().left - e.parentNode.getBoundingClientRect().left), want: Math.round(tlPad + 3 * pps()) }; });
+      check('la aguja de la línea de tiempo se mueve con transform y cae en su sitio', /translateX\(/.test(ph.tr) && !ph.left && Math.abs(ph.x + 1 - ph.want) <= 2, ph);
+      check('sin errores con la web fluida', !p.errs.length, p.errs[0]);
       await p.context().close();
     }
     // exportar: normal y con el compresor atascado

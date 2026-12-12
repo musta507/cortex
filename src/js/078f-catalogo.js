@@ -61,25 +61,34 @@ function ctAccsRender() {
   }
 }
 function ctListRender() {
-  const box = $('ctList'); if (!box) return; box.innerHTML = '';
+  const box = $('ctList'); if (!box) return; box.innerHTML = ''; ctListTok++;
   const accs = new Set(ctAccs().map(a => ctName(a).toLowerCase())), thr = ctThr();
   const nw = new Set(CT.nuevos);
   const hot = ctHot().filter(x => accs.has(String(x.acc).toLowerCase()) && ctInWin(x)).sort(ctSort() === 'reciente' ? (a, b) => (b.ts || 0) - (a.ts || 0) : (a, b) => (nw.has(b.url) - nw.has(a.url)) || b.x - a.x);   // más virales (los nuevos primero) o más recientes
   if (!CT.items.length) { box.innerHTML = '<p class="hint ct-empty">Pulsa «Revisar ahora» para leer lo último de tus cuentas.</p>'; return; }
   if (!hot.length) { box.innerHTML = `<p class="hint ct-empty">${thr ? `Ningún clip de tus cuentas ${ctWinH() ? 'subido en ' + ctWinTxt() + ' ' : ''}está por encima de ×${String(thr).replace('.', ',')} de su media.` : `Ningún clip de tus cuentas ${ctWinH() ? 'subido en ' + ctWinTxt() : 'todavía'}.`}</p>`; return; }
-  for (const x of hot.slice(0, 200)) {
+  // por tandas: los 48 primeros ya; el resto (hasta 200) se añade enseguida, de 48 en 48, sin parar la página (antes, los 200 de golpe: tirón al abrir el Catálogo)
+  const tok = ctListTok, all = hot.slice(0, 200);
+  const add = from => {
+    if (tok !== ctListTok) return; const fr = document.createDocumentFragment();
+    for (const x of all.slice(from, from + 48)) fr.append(mk(x));
+    box.append(fr); if (from + 48 < all.length) setTimeout(() => add(from + 48), 40);
+  };
+  const mk = x => {
     const c = document.createElement('article'); c.className = 'ct-c';
     if (nw.has(x.url)) c.classList.add('nuevo');
     c.dataset.url = x.url; c._x = x;
-    c.innerHTML = `<div class="ct-th">${x.thumb ? '<img alt="" loading="lazy" referrerpolicy="no-referrer">' : ''}${nw.has(x.url) ? '<span class="ct-new">Nuevo</span>' : ''}${x.base > 0 && x.n >= 2 ? `<span class="ct-x${x.x < 1.5 ? ' lo' : ''}" title="Veces su media de visitas">×${x.x >= 10 ? Math.round(x.x) : x.x.toFixed(1).replace('.', ',')}</span>` : ''}${x.dur ? `<span class="ct-d">${Math.round(x.dur)} s</span>` : ''}</div>
+    c.innerHTML = `<div class="ct-th">${x.thumb ? '<img alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">' : ''}${nw.has(x.url) ? '<span class="ct-new">Nuevo</span>' : ''}${x.base > 0 && x.n >= 2 ? `<span class="ct-x${x.x < 1.5 ? ' lo' : ''}" title="Veces su media de visitas">×${x.x >= 10 ? Math.round(x.x) : x.x.toFixed(1).replace('.', ',')}</span>` : ''}${x.dur ? `<span class="ct-d">${Math.round(x.dur)} s</span>` : ''}</div>
       <div class="ct-b"><span class="ct-acc2"></span><span class="ct-v"><b>${ctFmt(x.views)}</b> visitas · media ${ctFmt(x.base)}</span><span class="ct-ds"></span><span class="ct-ag">${ctAge(x.ts)}</span>
       <div class="ct-ft"></div></div>`;
     if (x.thumb) c.querySelector('img').src = x.thumb;
     c.querySelector('.ct-acc2').textContent = x.acc; c.querySelector('.ct-ds').textContent = String(x.desc || '').slice(0, 110);
     ctFoot(c, x);
-    box.append(c);
-  }
+    return c;
+  };
+  add(0);
 }
+let ctListTok = 0;
 // «Editar este clip»: el vídeo del clipper se abre en el editor como si pegaras el enlace en el Inicio
 async function ctEdit(x) { if (!x || !x.url) return; await newClip(); $('ezLinkUrl').value = x.url; $('ezLinkGo').click(); }
 

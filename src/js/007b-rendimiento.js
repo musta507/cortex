@@ -33,16 +33,41 @@ function lvEditCap() {
     return want;
   } catch (e) { return null; }
 }
-setInterval(lvEditCap, 700);
+setInterval(() => { if (typeof lvHls !== 'undefined' && (lvHls || PERF.cap != null)) lvEditCap(); }, 700);   // sin directo abierto no hay nada que mirar
+/* ---------- efectos de la interfaz (toda la web, no solo el editor) ----------
+   Lo caro de pintar depende del mismo ajuste:
+   - «Alto» (html.fx-alto): vuelve el efecto cristal, las animaciones de adorno y las sombras animadas
+   - «Automático»: sin nada de eso (se ve prácticamente igual y va mucho más suelto)
+   - «Bajo», o «Automático» con el ordenador justo (html.fx-bajo): además, sin animaciones de entrada ni transiciones
+   «Ordenador justo» = la vista previa del editor iba a tirones (PERF.slow) o, al abrir secciones, la pantalla tardó dos veces en moverse */
+const PERF_UI = { low: false, bad: 0, probing: false };
+try { if ((navigator.hardwareConcurrency || 8) <= 2 || (navigator.deviceMemory || 8) <= 2) PERF_UI.low = true; } catch {}
+const perfFxLow = () => { const m = perfMode(); return m === 'bajo' || (m === 'auto' && (PERF.slow || PERF_UI.low)); };
+function perfFx() {
+  try { const c = document.documentElement.classList, a = perfHigh(), b = perfFxLow(); if (c.contains('fx-alto') !== a) c.toggle('fx-alto', a); if (c.contains('fx-bajo') !== b) c.toggle('fx-bajo', b); } catch {}
+}
+perfFx(); setInterval(perfFx, 2000);
+addEventListener('storage', e => { if (e.key === 'cortex-perf') perfFx(); });
+// tras abrir una sección o una pantalla: ¿cuánto tardan los fotogramas siguientes? Si dos veces van a menos de ~20 por segundo, se pasa a ligero (solo en «Automático»)
+function perfUiProbe() {
+  if (PERF_UI.probing || PERF_UI.low || perfMode() !== 'auto' || document.hidden) return; PERF_UI.probing = true;
+  let n = 0, t0 = 0, last = 0, worst = 0;
+  const f = t => { if (document.hidden) { PERF_UI.probing = false; return; } if (!t0) t0 = t; else worst = Math.max(worst, t - last); last = t;
+    if (++n < 14) { requestAnimationFrame(f); return; }
+    PERF_UI.probing = false; const avg = (t - t0) / (n - 1);
+    if (avg > 50 || worst > 400) { if (++PERF_UI.bad >= 2) { PERF_UI.low = true; perfFx(); try { tmNote('rendimiento: interfaz ligera (el ordenador iba justo)', 0); } catch {} } } else if (PERF_UI.bad > 0 && avg < 25) PERF_UI.bad--;
+  };
+  requestAnimationFrame(f);
+}
 // Ajustes → Rendimiento
 setTimeout(() => {
   try {
     const sec = document.querySelector('.hsec[data-sec="ajustes"]'); if (!sec || $('setPerf')) return;
     const c = document.createElement('div'); c.className = 'agent set-card'; c.id = 'setPerf';
-    c.innerHTML = '<div class="agent-h"><strong>Rendimiento</strong><span class="hint">Cuánta fuerza gasta el editor mientras editas. El vídeo exportado sale siempre con la misma calidad.</span></div>'
-      + '<label class="f">Vista previa del editor<select id="setPerfSel"><option value="auto">Automático (recomendado): baja sola si el ordenador va justo</option><option value="alto">Alto: todo al máximo</option><option value="bajo">Bajo: lo más ligero posible</option></select></label>';
+    c.innerHTML = '<div class="agent-h"><strong>Rendimiento</strong><span class="hint">Cuánta fuerza gasta Cortex: la vista previa del editor y los efectos de la web (cristal, animaciones y sombras). El vídeo exportado sale siempre con la misma calidad.</span></div>'
+      + '<label class="f">Vista previa del editor<select id="setPerfSel"><option value="auto">Automático (recomendado): fluido, y baja solo si el ordenador va justo</option><option value="alto">Alto: todo al máximo, con el efecto cristal</option><option value="bajo">Bajo: lo más ligero posible, sin animaciones</option></select></label>';
     sec.append(c);
     const s = $('setPerfSel'); s.value = perfMode();
-    s.onchange = () => { try { localStorage.setItem('cortex-perf', s.value); } catch {} PERF.slow = false; PVQ.fitAt = 0; try { toast('Rendimiento: ' + ({ auto: 'automático', alto: 'alto', bajo: 'bajo' })[s.value]); } catch {} };
+    s.onchange = () => { try { localStorage.setItem('cortex-perf', s.value); } catch {} PERF.slow = false; PERF_UI.low = false; PERF_UI.bad = 0; perfFx(); PVQ.fitAt = 0; try { toast('Rendimiento: ' + ({ auto: 'automático', alto: 'alto', bajo: 'bajo' })[s.value]); } catch {} };
   } catch (e) { console.warn('ajuste de rendimiento', e); }
 }, 0);

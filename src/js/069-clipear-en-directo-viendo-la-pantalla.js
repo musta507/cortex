@@ -17,6 +17,7 @@ function stMode(m) {
   $('lvModeSt').setAttribute('aria-selected', on ? 'true' : 'false'); $('lvModeTr').setAttribute('aria-selected', on ? 'false' : 'true');
   if (on) { lvMiniOff = false; $('lvMini').classList.remove('min'); const S = lvTrSess(); if (S) liveMini(S); }
   stTick();
+  try { if (!on && !$('livePage').hidden && Object.values(liveSessions).length && Object.values(liveSessions).every(x => x.status)) liveRender(); } catch {}   // al pasar a «Con IA», las tarjetas se pintan ya
 }
 let stBusy = false, stDetM = null, stMarkAt = null, stDrag = false;
 // una foto pequeña del directo cada segundo (últimos 4 min), para enseñar qué se veía en la marca

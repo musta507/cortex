@@ -2577,4 +2577,65 @@ body.cx-beta.cx-dev #setKeys{display:block!important}
   .sb-vh .xfmt button{padding:5px 8px}
   .sb-find{flex-wrap:wrap;padding:8px}.sb-find input{flex-basis:100%;padding:4px 6px}.sb-find button{flex:1}}
 @media (prefers-reduced-motion:reduce){.sb-wait i,.sb-upd.busy svg{animation:none}}
+/* ---------- rendimiento (dic 2026): toda la web, fluida ----------
+   Lo caro de pintar se quita salvo en Ajustes → Rendimiento → «Alto» (html.fx-alto). En «Bajo», o en «Automático» cuando el
+   ordenador va justo (html.fx-bajo), se quita todavía más. Mismos colores y misma distribución: solo cambia lo que cuesta.
+   1) efecto cristal (desenfocar lo de detrás): era lo que más pesaba, sobre todo con muchas tarjetas, al desplazar y encima de un vídeo */
+html:not(.fx-alto) *,html:not(.fx-alto) *::before,html:not(.fx-alto) *::after{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
+/* sin desenfoque, los velos de las ventanas van un poco más oscuros para que se lea igual de bien */
+html:not(.fx-alto) .ttc-ov{background:rgba(0,0,0,.8)}
+html:not(.fx-alto) .cmdk{background:rgba(0,0,0,.78)}
+html:not(.fx-alto) .xp-bk{background:rgba(4,4,6,.84)}
+html:not(.fx-alto) .ok-bk{background:rgba(4,4,6,.78)}
+html:not(.fx-alto) .xr{background:rgba(6,6,9,.74)}
+html:not(.fx-alto) .aiov{background:rgba(8,10,14,.72)}
+html:not(.fx-alto) .ezbusy{background:rgba(8,10,14,.74)}
+html:not(.fx-alto) .bgchip{background:rgba(12,12,15,.92)}
+html:not(.fx-alto) .lgx-zm{background:rgba(0,0,0,.74)!important}
+/* botones encima del vídeo del directo (colocación «encima»): fondo oscuro translúcido en vez de cristal */
+html:not(.fx-alto) #livePage.stage #lvMiniT{background:rgba(0,0,0,.74)}
+html:not(.fx-alto) #livePage.stage .lv-mh button,html:not(.fx-alto) #livePage.stage .lv-mh a{background:rgba(0,0,0,.68)!important}
+html:not(.fx-alto) #livePage.stage:not(.lay-below):not(.lay-side) .lv-stage .st-tl{background:rgba(16,16,20,.66)}
+html:not(.fx-alto) #livePage.stage:not(.lay-below):not(.lay-side) .lv-stage .st-btns:not(.st-mk){background:rgba(22,22,28,.66)}
+html:not(.fx-alto) #livePage.stage:not(.lay-below):not(.lay-side) .lv-stage .st-rw button,html:not(.fx-alto) #livePage.stage:not(.lay-below):not(.lay-side) .lv-stage .st-mk button:not(.primary){background:rgba(38,38,46,.74)!important}
+/* 2) animaciones de entrada: antes se animaba la sección y, a la vez, cada bloque de dentro (una capa por bloque, justo cuando más trabajo hay).
+      Ahora entra la sección entera de una vez y más corta; el panel del directo aparece sin animar (ya tiene su pantalla de carga) */
+html:not(.fx-alto) .hsec:not([hidden])>*,html:not(.fx-alto) .hbento>*,html:not(.fx-alto) .recents>*,html:not(.fx-alto) .tpl-grid>*,html:not(.fx-alto) .lg-grid>*,html:not(.fx-alto) #livePage:not([hidden])>*,html:not(.fx-alto) .home:not([hidden]){animation:none}
+html:not(.fx-alto) .hsec:not([hidden]){animation-duration:.2s}
+/* 3) adornos que no paraban nunca (obligaban a repintar la pantalla 60 veces por segundo aunque no tocaras nada) */
+html:not(.fx-alto) .hbento .hero::before,html:not(.fx-alto) .hbento .hero h2 span{animation:none}
+html:not(.fx-alto) .ha-rec::before{animation:none}   /* el puntito del dibujo de «Clipear en directo» del inicio (los avisos de directo de verdad siguen parpadeando) */
+/* 4) al pasar el ratón: la tarjeta sube igual, pero la sombra es sencilla y no se anima (animar sombras grandes repinta en cada fotograma) */
+html:not(.fx-alto) .rcard,html:not(.fx-alto) .ccard,html:not(.fx-alto) .tpl-card,html:not(.fx-alto) .rnew,html:not(.fx-alto) .lg-card,html:not(.fx-alto) .fn-card{transition:transform .18s var(--ease),border-color .15s,background-color .15s!important}
+html:not(.fx-alto) .rcard:hover,html:not(.fx-alto) .ccard:hover,html:not(.fx-alto) .tpl-card:hover,html:not(.fx-alto) .rnew:hover,html:not(.fx-alto) .lg-card:hover,html:not(.fx-alto) .fn-card:hover{box-shadow:0 8px 18px rgba(0,0,0,.4)}
+html:not(.fx-alto) #livePage .lv-cbar .lv-chip{transition:background-color .15s ease,border-color .15s ease,color .15s ease!important}
+html:not(.fx-alto) .se-fmts button{transition:border-color .15s,background-color .15s!important}
+html:not(.fx-alto) .home{transition:none}   /* encoger el menú movía toda la página fotograma a fotograma */
+/* el barrido de «la IA está mirando» se mueve con transform (antes con top: recolocaba en cada fotograma) */
+.aiov::before{top:-30%;animation-name:aiscanT}
+@keyframes aiscanT{to{transform:translateY(434%)}}
+/* subir la tarjeta al pasar el ratón ya no recoloca la rejilla entera: pasar de «sin transform» a «con transform» obligaba a recalcular
+   la posición de todas las tarjetas a cada tarjeta que tocaba el ratón (también al desplazar con el ratón encima) */
+.rcard,.ccard,.tpl-card,.rnew,.lg-card,.fn-card,.ls-card{transform:translateY(0)}
+.rthumb canvas,.rthumb img{transform:scale(1)}
+/* las palabras de la transcripción entran sin desenfoque (un desenfoque animado por cada palabra) */
+html:not(.fx-alto) .tr-s.tr-in{animation-name:trInL}
+@keyframes trInL{from{opacity:0;color:#fff}60%{opacity:1;color:#fff}to{opacity:1}}
+/* la gráfica del chat y las marcas del directo se deslizan con transform (sin repintar) */
+#livePage.stage .st-graph,#livePage.stage .st-graphl,#livePage.stage .st-items{will-change:transform}
+/* la aguja de la línea de tiempo se mueve con transform */
+.playhead{left:0;will-change:transform}
+/* 5) listas largas: lo que queda fuera de la pantalla no se calcula ni se pinta hasta que te acercas */
+.ct-c{content-visibility:auto;contain-intrinsic-size:auto 250px auto 430px}
+.lv-card{content-visibility:auto;contain-intrinsic-size:auto 300px auto 220px}
+.ls-card{content-visibility:auto;contain-intrinsic-size:auto 270px auto 240px}
+.rec-more{grid-column:1/-1;justify-self:center;margin:6px 0 0;padding:9px 18px;border-radius:999px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);color:#d8d8de;font:600 13px var(--f-body);cursor:pointer}
+.rec-more:hover{background:rgba(255,255,255,.1);color:#fff}
+/* 6) «Bajo» (o «Automático» con el ordenador justo): sin animaciones de entrada ni de adorno, sin transiciones y con sombras mínimas.
+      Los indicadores de «trabajando» (ruedas y barras de progreso) siguen moviéndose: avisan de algo */
+html.fx-bajo .hsec:not([hidden]),html.fx-bajo .ez-stage:not([hidden])>.ez-card:not([hidden]),html.fx-bajo .ctxm:not([hidden]),html.fx-bajo .keys-card,html.fx-bajo .pv-card,html.fx-bajo .ezpop:not([hidden]),html.fx-bajo .emojipop:not([hidden]),html.fx-bajo .lgx,html.fx-bajo .ttc-ov,html.fx-bajo .ttc,html.fx-bajo .xp-card,html.fx-bajo .xr,html.fx-bajo .ok-bk,html.fx-bajo .cmdk-pop,html.fx-bajo .sug-pv img,html.fx-bajo .toast:not([hidden]){animation:none!important}
+html.fx-bajo .lv-cbar .lv-chip.live .lv-dot,html.fx-bajo .lv-iabar.on .lv-iabar-dot,html.fx-bajo .ha-rec::before,html.fx-bajo .bar i::after,html.fx-bajo .aiov::before,html.fx-bajo .dlb .f::after,html.fx-bajo .dlb.v2 .f{animation:none!important}
+html.fx-bajo *,html.fx-bajo *::before,html.fx-bajo *::after{transition:none!important}
+html.fx-bajo .rcard:hover,html.fx-bajo .ccard:hover,html.fx-bajo .tpl-card:hover,html.fx-bajo .rnew:hover,html.fx-bajo .lg-card:hover,html.fx-bajo .fn-card:hover,html.fx-bajo .ls-card:hover{transform:none;box-shadow:none}
+html.fx-bajo .rcard:hover .rthumb canvas,html.fx-bajo .rcard:hover .rthumb img{transform:none}
 </style>

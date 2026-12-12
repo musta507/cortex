@@ -116,8 +116,16 @@ function critUI() {
 setTimeout(critUI, 0);
 // «un formato por escena»: se enciende o se apaga para todos los clips
 setTimeout(() => { const cs = document.querySelectorAll('.scn-chk'), sync = () => cs.forEach(c => c.checked = ezPref('scenes') !== '0'); sync(); cs.forEach(c => c.onchange = () => { ezPref('scenes', c.checked ? '1' : '0'); sync(); toast(c.checked ? 'Formato por escenas: encendido' : 'Formato por escenas: apagado, cada clip va con un solo formato'); }); }, 0);
+/* el panel del directo solo se rehace cuando hace falta:
+   - si no lo estás viendo (estás en el inicio o en el editor a pantalla completa), queda pendiente y se pinta al volver;
+   - las tarjetas de momentos solo se rehacen si ha cambiado algo de lo que enseñan (antes se tiraban y se montaban todas cada 1,5 s). */
+let liveRenderDue = false, liveMomSig = null, liveMomList = [];
+setTimeout(() => { try { new MutationObserver(() => { if (!$('livePage').hidden && liveRenderDue) { liveRenderDue = false; try { if (Object.values(liveSessions).every(x => x.status)) liveRender(); } catch (e) { console.warn(e); } } }).observe($('livePage'), { attributes: true, attributeFilter: ['hidden'] }); } catch {} }, 0);
 function liveRender(state) {
   const st = $('lvStatus'), box = $('lvMoments'), miss = $('lvMiss');
+  if (state) liveMomSig = null;
+  else if ($('livePage').hidden) { liveRenderDue = true; return; }
+  liveRenderDue = false;
   if (state === 'need-dir') { st.innerHTML = '<p class="hint">Falta elegir la carpeta del grabador (en Ajustes → Directo).</p>'; box.innerHTML = ''; return; }
   if (state === 'no-rec') { st.innerHTML = '<div class="lv-off">⚫ El grabador aún no ha grabado nada. Abre «Grabador Cortex.bat» en la carpeta del grabador y déjalo abierto: en cuanto el streamer empiece, aparecerá aquí.</div>'; box.innerHTML = ''; return; }
   const S = Object.values(liveSessions).sort((a, b) => b.status.started - a.status.started);
@@ -132,10 +140,15 @@ function liveRender(state) {
   }
   { const f = lvTrSess(); liveMini(f && f.on ? f : S.find(s => s.on)); }
   try { lvSoloSync(); lvIaBar(); } catch {}
+  const cOff = critOff();
+  // las tarjetas de momentos solo se ven en «Con IA»: en «Manual» (la pantalla) no se montan; se pintan al cambiar de modo
+  if (box.offsetParent === null) { liveMomSig = null; liveMomList = []; return; }
+  { let sig = ''; try { sig = JSON.stringify([S.map(s => [s.name, s.status.slug, s.status.started, s.moments || [], (s.clippers || []).filter(x => !x.found).slice(-8)]), [...cOff], chatMinX(), [...liveHidden], liveOpened.size, [...liveCut.keys()]]); } catch {}
+    if (sig && sig === liveMomSig && box.childElementCount) { livePrefetch(liveMomList); return; }
+    liveMomSig = sig; }
   box.innerHTML = '';
   const all = [];
   // los que coinciden salen juntos en «Varios criterios» y además cada señal suelta en su sección
-  const cOff = critOff();
   for (const s of S) {
     const ms = (s.moments || []).filter(x => !cOff.has(x.src));
     for (const g of mergeMoments(ms.filter(x => x.src !== 'agente'))) if (g.kinds.size > 1 && !liveHidden.has(g.id)) all.push([s, g]);
@@ -211,7 +224,7 @@ function liveRender(state) {
     c.querySelector('.lv-x').onclick = () => liveDrop(g);
     secGrid(secOf(g)).append(c);
   }
-  livePrefetch(list);
+  liveMomList = list; livePrefetch(list);
   // clips de otros clippers que no estaban en lo grabado
   miss.innerHTML = '';
   const nf = S.flatMap(s => (s.clippers || []).filter(x => !x.found)).slice(-8).reverse();

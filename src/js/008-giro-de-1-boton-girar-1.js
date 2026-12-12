@@ -437,7 +437,7 @@ function draw0(t, forExport, src, T) {
 
 /* la vista previa solo se vuelve a pintar cuando algo cambia: al reproducir, al tocar algo (ratón, teclado, deslizadores),
    cuando el vídeo salta o carga, y por si acaso cada 0,4 s. Antes se pintaba 60 veces por segundo aunque estuviera en pausa. */
-let pvDirty = 0, pvLast = 0, pvTimeTxt = '';
+let pvDirty = 0, pvLast = 0, pvDue = 0, pvTimeTxt = '';
 const pvMark = () => { pvDirty = performance.now(); };
 {
   const opt = { capture: true, passive: true };
@@ -463,8 +463,11 @@ function loop() {
   const idle = !(pxC || playing || jumping || qCh || now - pvDirty < 350 || pvDirty > pvLast);   // (pvDirty > pvLast: tras cualquier aviso se pinta al menos una vez, aunque el ordenador vaya tan cargado que pasen más de 0,35 s entre fotogramas)
   const want = !idle || (logoAuto.due && now > logoAuto.due && !drag) || now - pvLast > 1500 || (now - pvLast > 400 && cv.offsetParent !== null && pvChanged(now));
   // al reproducir, la vista previa se pinta como mucho 30 veces por segundo (antes, tantas como diera la pantalla: 60, 144…, el doble o el quíntuple de trabajo para verse igual)
-  const hold = playing && !inter && !pxC && !qCh && !exporting && now - pvLast < 1000 / pvFps() - 4;
-  if (want && !hold && (pxC || (!exporting && !(loaded && vid.readyState < 2 && !cropMode)))) {   // mientras busca, se queda el último fotograma
+  const hold = playing && !inter && !pxC && !qCh && !exporting && now < pvDue - 2;   // (con cuenta exacta: antes, con «menos de 29 ms desde el último», una pantalla con el ritmo irregular se colaba hasta 38 por segundo)
+  if (playing && want && !hold) { const step = 1000 / pvFps(); pvDue = (now - pvDue > step ? now : pvDue) + step; }
+  // con el inicio o el directo delante, la vista previa no se ve: como mucho se repinta una vez cada 1,5 s (antes, con cada tecla, clic o vuelta de rueda, aunque estuvieras en otra pantalla)
+  const unseen = !exporting && now - pvLast < 1500 && pvUnseen();
+  if (want && !hold && !unseen && (pxC || (!exporting && !(loaded && vid.readyState < 2 && !cropMode)))) {   // mientras busca, se queda el último fotograma
     pvLast = now; if (!exporting) pvApply(q);
     if (pxC) draw(pxT, false, pxC);   // el vídeo de verdad aún está saltando: se ve ya el fotograma exacto de la copia ligera
     else { advancePlayback(); rxSync(); draw(vid.currentTime || 0, false); }

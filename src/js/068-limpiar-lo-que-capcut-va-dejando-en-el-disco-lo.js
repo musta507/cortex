@@ -118,6 +118,7 @@ async function openLive() {
   try { await writeGrabadorFiles(); await writeLiveConfig(); } catch (e) { console.warn(e); }
   try { liveHidden = new Set((await kv.get('live-hidden')) || []); } catch {}
   try { lvLoadOn(); } catch {}
+  try { perfUiProbe(); } catch {}
   $('home').hidden = true; $('livePage').hidden = false; $('liveBack').hidden = true; lvFmtUI(); lvMiniOff = false; stMode();
   liveNew = 0; document.title = document.title.replace(/^\(\d+\) /, '');
   if (!liveTimer) liveTimer = setInterval(livePoll, 1500);

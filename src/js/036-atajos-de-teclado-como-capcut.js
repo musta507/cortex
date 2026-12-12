@@ -90,7 +90,7 @@ function tlTick() {
   const k = pps(), x = tlPad + T * k;
   // primero se lee y luego se escribe (leer justo después de mover la aguja obligaba a recalcular la página en cada fotograma)
   const sc = $('tlScroll'), sl = playing ? sc.scrollLeft : 0, cw = playing ? sc.clientWidth : 0;
-  if (x !== tlPhX || changed) { tlPhX = x; $('playhead').style.left = x + 'px'; }
+  if (x !== tlPhX || changed) { tlPhX = x; $('playhead').style.transform = 'translateX(' + x + 'px)'; }   // con transform: mover la aguja ya no recoloca la línea de tiempo en cada fotograma
   const tt = fmtTC(T) + ' / ' + fmtTC(totalDur()); if (tt !== tlTimeTxt || changed) { tlTimeTxt = tt; $('tlTime').textContent = tt; }
   if (playing && (x < sl + 20 || x > sl + cw - 40)) sc.scrollLeft = x - 60;
   // el subtítulo que suena: solo se tocan las etiquetas cuando cambia cuál es

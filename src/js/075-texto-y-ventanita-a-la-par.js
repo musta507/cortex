@@ -89,6 +89,37 @@ function liveMini(s) {
   $('lvMiniT').textContent = '🔴 ' + (lvShow(s.status.slug) || 'En directo'); $('lvMiniOpen').href = lvUrl(slug);
   w.hidden = false;
 }
+/* ---------- el directo no sigue reproduciéndose por detrás ----------
+   Al salir del panel (al inicio, o al editor a pantalla completa) el vídeo del directo seguía bajándose y descodificándose en silencio:
+   el ordenador trabajaba para una imagen que nadie veía. Ahora, a los 4 s de no verse, se suelta (el grabador sigue grabando igual,
+   no se pierde nada) y al volver al panel se conecta otra vez por el mismo camino que al cambiar de canal. En «Alto» no se toca. */
+const lvBg = { off: false, since: 0, frame: false };
+function lvBgTick() {
+  try {
+    if (!$('livePage').hidden) { lvBg.since = 0; if (lvBg.off) lvBgBack(); return; }
+    if (lvBg.off || perfHigh() || exporting) return;
+    try { if (stRw.on) return; } catch {}
+    if (!lvBg.since) { lvBg.since = Date.now(); return; }
+    if (Date.now() - lvBg.since < 4000) return;
+    const v = $('lvMiniV'), f = $('lvMiniF');
+    if (lvHls) { try { lvHls.destroy(); } catch {} lvHls = null; lvHlsUrl = ''; lvHlsCheck = 0; if (v) { try { v.pause(); } catch {} v.removeAttribute('src'); try { v.load(); } catch {} v.hidden = true; } lvBg.off = true; }
+    else if (f && /^https?:/.test(f.getAttribute('src') || '')) { f.src = 'about:blank'; lvBg.off = true; lvBg.frame = true; }
+  } catch (e) { console.warn('directo por detrás', e); }
+}
+// de vuelta en el panel: se conecta otra vez (con la pantalla de «Cargando el directo…» mientras tanto)
+function lvBgBack() {
+  if (!lvBg.off) return; lvBg.off = false; lvBg.since = 0;
+  try {
+    lvHlsCheck = 0;
+    const S = (() => { const f = lvTrSess(); if (f && f.on) return f; return Object.values(liveSessions).find(s => s.on && s.status); })();
+    if (!S || lvMiniOff) return;
+    try { if (lvLoadStep === 0) { lvLoadOn(); const o = $('lvLoad'); if (o) { o.querySelector('b').textContent = 'Volviendo al directo…'; o.querySelector('small').textContent = 'Conectando con el vídeo'; } setTimeout(() => { try { lvLoadStep = 1; lvLoadDone(); } catch {} }, 300); } } catch {}
+    if (lvBg.frame) { lvBg.frame = false; if (!lvHls) lvMiniLoad(true); }   // el reproductor de Kick que se había vaciado
+    liveMini(S);
+  } catch (e) { console.warn('directo: volver', e); }
+}
+setInterval(lvBgTick, 1000);
+setTimeout(() => { try { new MutationObserver(() => { if (!$('livePage').hidden) lvBgTick(); }).observe($('livePage'), { attributes: true, attributeFilter: ['hidden'] }); } catch {} }, 0);
 setTimeout(() => {
   if (!$('lvMini')) return;
   $('lvMiniX').onclick = () => { lvMiniOff = true; $('lvMini').hidden = true; $('lvMiniF').src = 'about:blank'; lvMiniSlug = ''; if (lvHls) { try { lvHls.destroy(); } catch {} lvHls = null; lvHlsUrl = ''; $('lvMiniV').hidden = true; $('lvMiniF').hidden = false; } toast('Ventanita cerrada: vuelve a salir al volver a abrir «En directo»'); };

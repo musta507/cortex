@@ -192,7 +192,7 @@ function sbPaint() {
   const best = k.best;
   box.innerHTML = `
     <section class="sb-card sb-head">
-      <div class="sb-av">${c.avatar ? '<img alt="" referrerpolicy="no-referrer">' : ''}<span>${sbEsc((c.nick || user.slice(1)).trim().charAt(0).toUpperCase())}</span></div>
+      <div class="sb-av">${c.avatar ? '<img alt="" decoding="async" referrerpolicy="no-referrer">' : ''}<span>${sbEsc((c.nick || user.slice(1)).trim().charAt(0).toUpperCase())}</span></div>
       <div class="sb-id"><strong><span class="sb-nick"></span>${c.verified ? '<svg class="sb-ver" viewBox="0 0 24 24" role="img" aria-label="Cuenta verificada"><title>Cuenta verificada</title><circle cx="12" cy="12" r="10"/><path d="M7.5 12.3l3 3 6-6.3"/></svg>' : ''}</strong>
         <span class="sb-user">${sbEsc(user)} · leída ${sbAgo(rec.at)}</span></div>
       <div class="sb-tot">
@@ -251,7 +251,7 @@ function sbRows(k) {
   const s = SB_SORTS.find(x => x[0] === SB.sort) || SB_SORTS[0], L = k.vids.slice().sort(s[2]), n = 25 + SB.more;
   for (const x of L.slice(0, n)) {
     const r = document.createElement('div'); r.className = 'sb-tr'; r.setAttribute('role', 'row'); r.dataset.id = x.id;
-    r.innerHTML = `<span class="sb-mini">${x.thumb ? '<img alt="" loading="lazy" referrerpolicy="no-referrer">' : ''}</span>
+    r.innerHTML = `<span class="sb-mini">${x.thumb ? '<img alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">' : ''}</span>
       <span class="sb-vd"><b></b><i>${new Date(x.ts * 1000).toLocaleDateString('es-ES', { day: 'numeric', month: 'short' }).replace('.', '')} · ${ctAge(x.ts)}${x.dur ? ' · ' + Math.round(x.dur) + ' s' : ''}</i></span>
       <span class="c-v" data-l="vistas"><b>${sbNum(x.views)}</b></span><span class="c-l" data-l="me gusta">${sbNum(x.likes)}</span><span class="c-c" data-l="coment.">${sbNum(x.comments)}</span><span class="c-s" data-l="compart.">${sbNum(x.shares)}</span>
       <span class="c-i" data-l="interacción">${sbPct(sbInter(x))}</span><span class="c-x"><em class="sb-x${x.x >= 2 ? ' hot' : ''}" title="Veces la media de visitas de la cuenta">${sbX(x)}</em></span>

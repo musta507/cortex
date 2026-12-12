@@ -10,6 +10,8 @@ const pvOff = () => typeof isOff === 'function' && isOff('agil');
 const pvTouch = () => { PVQ.hot = performance.now(); };
 // ¿el editor de detrás está tapado? (panel del clip a pantalla completa o la portada): lo que solo sirve para él se queda quieto
 // (el editor avanzado ya no existe: con el panel del clip abierto —a pantalla completa o al lado del directo—, o con el directo delante, el editor de detrás no se ve)
+// ¿nadie ve la vista previa? (estás en el inicio, o en el directo sin el panel del clip): entonces no se repinta con cada tecla, clic o rueda
+const pvUnseen = () => { try { if (document.hidden) return true; const e = $('stEd'); if (e && !e.hidden) return false; return !$('home').hidden || !$('livePage').hidden; } catch { return false; } };
 const edCovered = () => { try { const e = $('stEd'); return !!(e && !e.hidden) || !$('home').hidden || !$('livePage').hidden; } catch { return false; } };
 const MT_HOT = { seek: 1, trim: 1, bound: 1, cap: 1, mpart: 1, move: 1 };
 // ¿se está arrastrando algo que cambia lo que se ve?

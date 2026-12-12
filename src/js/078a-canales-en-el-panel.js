@@ -69,9 +69,11 @@ function lvChanBar(st, S) {
   if (old) {
     const ob = [...old.querySelectorAll('button')], sig = L => L.map(b => b.className + '|' + (b.querySelector('span') || {}).textContent).join('/');
     if (ob.length === nb.length && sig(ob) === sig(nb)) {
-      nb.forEach((b, i) => { const o = ob[i], e = b.querySelector('em'), oe = o.querySelector('em'); if (e && oe && oe.textContent !== e.textContent) oe.textContent = e.textContent; o.title = b.title; o.onclick = b.onclick; });
+      let ch = false;
+      nb.forEach((b, i) => { const o = ob[i], e = b.querySelector('em'), oe = o.querySelector('em'); if (e && oe && oe.textContent !== e.textContent) { oe.textContent = e.textContent; ch = true; } if (o.title !== b.title) o.title = b.title; o.onclick = b.onclick; });
       const om = old.querySelector('.lv-chip.more'); if (om) { const oo = offs.map(b => ob[nb.indexOf(b)]).filter(Boolean); om.onclick = () => lvChanMore(om, oo); }
-      lvChanFit(); return;
+      if (ch) lvChanFit();   // solo se vuelve a medir si ha cambiado algún texto (medir obliga a recolocar la página; si cambia el ancho ya avisa la propia cabecera)
+      return;
     }
     old.replaceWith(bar);
   } else st.prepend(bar);

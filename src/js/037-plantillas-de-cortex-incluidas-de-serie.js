@@ -394,6 +394,7 @@ for (let i = HSECS.length - 1; i >= 0; i--) if (CX_FUERA.includes(HSECS[i][0])) 
 const hIcon = d => `<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
 document.addEventListener('click', e => { const a = e.target.closest('[data-go]'); if (a) { e.preventDefault(); setHomeSec(a.dataset.go); } });
 function setHomeSec(k) {
+  try { if (homeSec !== k) perfUiProbe(); } catch {}
   homeSec = k;
   document.querySelectorAll('#homeClient .hsec').forEach(el => el.hidden = el.dataset.sec !== k);
   const it = HSECS.find(x => x[0] === k); $('hSecName').textContent = it ? it[1] : '';
@@ -512,7 +513,7 @@ function renderHome() {
       const card = document.createElement('div'); card.className = 'ccard'; card.tabIndex = 0;
       const av = document.createElement('div'); av.className = 'cav';
       const th = clips.find(x => x.thumb);
-      if (th) { const im = document.createElement('img'); im.src = th.thumb; im.alt = ''; av.append(im); } else av.textContent = cl.name.slice(0, 1).toUpperCase();
+      if (th) { const im = document.createElement('img'); im.loading = 'lazy'; im.decoding = 'async'; im.src = th.thumb; im.alt = ''; av.append(im); } else av.textContent = cl.name.slice(0, 1).toUpperCase();
       const n = document.createElement('strong'); n.textContent = cl.name;
       const m = document.createElement('span'); m.className = 'hint';
       m.textContent = clips.length ? `${clips.length} clip${clips.length > 1 ? 's' : ''} · ${new Date(clips[0].time).toLocaleDateString('es-ES')}` : 'Sin clips todavía';
@@ -560,19 +561,35 @@ function renderHome() {
   $('recBar').hidden = all.length < 4; $('recSort').value = recSort; if ($('recQ').value !== recQ) $('recQ').value = recQ;
   nb.hidden = !!q;
   if (q && !list.length) { const em = document.createElement('p'); em.className = 'hint rec-empty'; em.textContent = `Ningún clip se llama «${recQ.trim()}».`; r.append(em); }
-  for (const e of list) {
+  // por tandas: primero los 30 más nuevos (lo que cabe en un par de pantallas); el resto se añade solo al acercarte al final, o con el botón.
+  // Antes se montaban todos de golpe, cada uno con su imagen: con muchos clips, abrir el inicio daba un tirón.
+  const REC_N = 30; recShown = recKeep ? Math.max(REC_N, recShown) : REC_N; recKeep = false;
+  if (recIo) { try { recIo.disconnect(); } catch {} recIo = null; }
+  const addCards = (from, to) => { const fr = document.createDocumentFragment(); for (const e of list.slice(from, to)) fr.append(mkCard(e)); return fr; };
+  const more = () => {
+    const b = r.querySelector('.rec-more'); if (b) b.remove();
+    const from = recShown; recShown = Math.min(list.length, recShown + 24); r.append(addCards(from, recShown)); tail();
+  };
+  const tail = () => {
+    if (recShown >= list.length) return;
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'rec-more'; b.textContent = `Ver más clips (${list.length - recShown})`; b.onclick = more; r.append(b);
+    try { recIo = new IntersectionObserver(en => { if (en.some(x => x.isIntersecting)) { recIo.disconnect(); recIo = null; more(); } }, { root: $('home'), rootMargin: '600px 0px' }); recIo.observe(b); } catch {}
+  };
+  const mkCard = e => {
     const card = document.createElement('div'); card.className = 'rcard';
     const open = document.createElement('button'); open.className = 'rthumb'; open.title = 'Abrir';
-    if (e.thumb) { const im = document.createElement('img'); im.src = e.thumb; im.alt = ''; open.append(im); } else open.textContent = '🎬';
+    if (e.thumb) { const im = document.createElement('img'); im.loading = 'lazy'; im.decoding = 'async'; im.alt = ''; im.src = e.thumb; open.append(im); } else open.textContent = '🎬';
     open.onclick = () => openProject(e);
     const info = document.createElement('div'); info.className = 'rinfo';
     const n = document.createElement('strong'); n.textContent = e.name; n.title = e.name;
     const m = document.createElement('span'); m.className = 'hint'; m.textContent = new Date(e.time).toLocaleString('es-ES', { dateStyle: 'short', timeStyle: 'short' });
     const del = document.createElement('button'); del.className = 'ib rdel'; del.title = 'Borrar clip'; del.innerHTML = TRASH;
-    twoStep(del, 'borrar este clip', async () => { projIndex = projIndex.filter(x => x.id !== e.id); await delProjectData(e.id); await saveIndex(); renderHome(); });
-    info.append(n, m); card.append(open, info, del); r.append(card);
-  }
+    twoStep(del, 'borrar este clip', async () => { projIndex = projIndex.filter(x => x.id !== e.id); await delProjectData(e.id); await saveIndex(); recKeep = true; renderHome(); });
+    info.append(n, m); card.append(open, info, del); return card;
+  };
+  recShown = Math.min(list.length, recShown); r.append(addCards(0, recShown)); tail();
 }
+let recShown = 30, recKeep = false, recIo = null;
 $('backClients').onclick = () => { curClient = null; renderHome(); };
 let recQ = '', recSort = 'new'; try { recSort = localStorage.getItem('cortex-recSort') || 'new'; } catch {}
 $('recQ').addEventListener('input', () => { recQ = $('recQ').value; renderHome(); $('recQ').focus(); });

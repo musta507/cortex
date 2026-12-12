@@ -28,15 +28,17 @@ function stGraphDraw(S, a, ref) {
   if (st.baseAt !== st.off + '|' + nowB) { st.baseAt = st.off + '|' + nowB; const nz = [...st.bins.entries()].filter(([k, n]) => k < nowB && n > 0).map(e => e[1]).sort((x, y) => x - y); st.nz = nz.length; st.base = Math.max(1, nz[nz.length >> 1] || 1); }
   if (st.nz < 6) return clear();
   // cada tramo sube o baja poco a poco hasta su valor (sin saltos)
+  // (si se dibuja menos veces por segundo, cada paso es más grande: en un segundo sube o baja lo mismo que antes)
+  const nowD = performance.now(), fr = Math.max(1, Math.min(12, st.drawAt ? (nowD - st.drawAt) / 16.7 : 1)), kD = 1 - Math.pow(0.88, fr), kT = 1 - Math.pow(0.92, fr); st.drawAt = nowD;
   const disp = st.disp = st.disp || new Map(), pts = [];
   for (let b = Math.floor(a / 5) - 2; b < nowB && b * 5 < ref + 10; b++) {
-    const v = (st.bins.get(b) || 0) / st.base, d0 = disp.get(b), d = d0 == null ? (disp.size ? 0 : v) : d0 + (v - d0) * 0.12;
+    const v = (st.bins.get(b) || 0) / st.base, d0 = disp.get(b), d = d0 == null ? (disp.size ? 0 : v) : d0 + (v - d0) * kD;
     disp.set(b, d); pts.push([b * 5 + 2.5, v, d]);
   }
   if (disp.size > 400) { const old = Math.floor(a / 5) - 4; for (const k of disp.keys()) if (k < old) disp.delete(k); }
   if (pts.length < 3) return clear();
   for (let i = 0; i < pts.length; i++) pts[i][3] = ((pts[i - 1] || pts[i])[2] + 2 * pts[i][2] + (pts[i + 1] || pts[i])[2]) / 4;
-  const want = Math.max(3, ...pts.map(p => p[3])); st.top = st.top ? st.top + (want - st.top) * 0.08 : want;   // la escala también cambia suave
+  const want = Math.max(3, ...pts.map(p => p[3])); st.top = st.top ? st.top + (want - st.top) * kT : want;   // la escala también cambia suave
   const X = t => (t - a) / ST_W * 1000, Y = v => 97 - Math.min(1, v / st.top) * 66, q = pts.map(p => [X(p[0]), Y(p[3])]);
   let d = 'M' + q[0][0].toFixed(1) + ' ' + q[0][1].toFixed(2);   // curva suave que pasa por todos los puntos
   for (let i = 0; i < q.length - 1; i++) {
@@ -72,12 +74,32 @@ function stItemsSlide(ref) {
   const dx = (ref - stItemsRef) / ST_W * 100, t = dx ? `translateX(${(-dx).toFixed(3)}%)` : '';
   if (box.style.transform !== t) box.style.transform = t;
 }
+// entre dos dibujos de la curva, la gráfica entera (curva y cifras) se desliza lo que ha avanzado el reloj
+let stGraphRef = null;
+function stGraphSlide(ref) {
+  const P = $('stGraphP'), g = P && P.ownerSVGElement, L = $('stGraphL'); if (!g) return;
+  const dx = ref == null || stGraphRef == null ? 0 : (ref - stGraphRef) / ST_W * 100, t = dx ? `translateX(${(-dx).toFixed(3)}%)` : '';
+  if (g.style.transform !== t) { g.style.transform = t; if (L) L.style.transform = t; }
+}
 // la gráfica se mueve fotograma a fotograma (unas 30 veces por segundo) para que deslice sin tirones
 // (solo en «Pantalla»: en el resto de la web no se despierta más que dos veces por segundo para mirar si hace falta)
 { let last = 0;
   const step = () => { let on = false; try { on = stOn() && !$('livePage').hidden && !document.hidden; } catch {} if (on) requestAnimationFrame(loop); else setTimeout(step, 500); };
   const loop = ts => {
-    if (ts - last >= (edOnLive() && !perfHigh() ? 100 : $('stEd') && !$('stEd').hidden ? 32 : 15)) { /* con un clip abierto al lado, la gráfica avanza 10 veces por segundo: el ordenador es para el editor */ last = ts; try { if (!stDrag) { const S = lvTrSess(); if (!S || !S.on) stGraphDraw(null); else { const ref = stRefSm(); stGraphDraw(S, ref - ST_W, ref); stItemsSlide(ref); } } } catch {} }
+    // La curva se recalcula unas 15 veces por segundo (en «Alto», en cada fotograma, como antes; en «Bajo», 8) y entre medias toda la gráfica
+    // se desliza entera, que no cuesta nada: se ve igual de suave. Antes se rehacía la curva en cada fotograma (60 veces por segundo)
+    // todo el rato que estabas en el directo, a la vez que el vídeo.
+    const every = edOnLive() && !perfHigh() ? 100 : perfHigh() ? ($('stEd') && !$('stEd').hidden ? 32 : 15) : perfFxLow() ? 120 : 64;
+    try {
+      if (!stDrag) {
+        const S = lvTrSess();
+        if (!S || !S.on) { if (ts - last >= 250) { last = ts; stGraphDraw(null); stGraphSlide(null); } }
+        else { const ref = stRefSm();
+          if (ts - last >= every) { last = ts; stGraphDraw(S, ref - ST_W, ref); stGraphRef = ref; stGraphSlide(ref); }
+          else stGraphSlide(ref);
+          stItemsSlide(ref); }
+      }
+    } catch {}
     step();
   };
   step(); }
