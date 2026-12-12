@@ -9,9 +9,9 @@ function lvLoadEl() {
   o.innerHTML = '<div class="lvl-in"><span class="lvl-sp" aria-hidden="true"></span><b>Cargando el directo…</b><small>Buscando tus canales</small></div>';
   document.body.append(o); return o;
 }
-function lvLoadOn() {
+function lvLoadOn(what) {
   const o = lvLoadEl(); clearTimeout(lvLoadT); lvLoadStep = 1;
-  o.classList.remove('out'); o.hidden = false; o.querySelector('small').textContent = 'Buscando tus canales';
+  o.classList.remove('out'); o.hidden = false; o.querySelector('b').textContent = (what || 'Cargando el directo') + '…'; o.querySelector('small').textContent = what ? 'Leyendo la grabación' : 'Buscando tus canales';
   lvLoadT = setTimeout(lvLoadOff, 6000);   // por si algo se queda colgado: nunca más de 6 s
 }
 function lvLoadOff() {

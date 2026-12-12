@@ -533,8 +533,14 @@ const exportBlob = p => p.evaluate(async () => {
         await livePoll(); const on = Object.values(liveSessions).filter(x => x.on).map(x => x.status.slug).sort().join(',');
         const chips = [...document.querySelectorAll('.lv-cbar .lv-chip.live span')].map(x => x.textContent).sort().join(',');
         const n1 = reads.n; await livePoll(); const n2 = reads.n - n1;
-        return { on, chips, total: Object.keys(liveSessions).length, n2 };
+        // solo un directo a la vez: del que sigues se leen sus trozos; del otro, nada hasta que lo eliges (y entonces sale «Cargando…»)
+        const segsOf = sl => Object.values(liveSessions).filter(x => x.status.slug === sl).map(x => x.segs.length).join('');
+        const foco = lvFocusSlug(), otro = foco === 'absi' ? 'tw.ibai' : 'absi', antes = [segsOf(foco), segsOf(otro)].join('/');
+        const pr = lvFocusSet(otro); await sleep(30); const carga = !$('lvLoad').hidden && /Cargando el directo de/.test($('lvLoad').textContent); await pr;
+        const despues = segsOf(otro), chatUno = (() => { const F = lvTrSess(); return F && F.status.slug === otro; })();
+        return { on, chips, total: Object.keys(liveSessions).length, n2, antes, carga, despues, chatUno };
       });
+      check('solo un directo a la vez: del otro canal no se lee nada; al cambiar sale «Cargando el directo de…» y se lee el nuevo', r.antes === '1/0' && r.carga && r.despues === '1' && r.chatUno, r);
       check('varios canales: el que está en directo sale en directo aunque haya muchas grabaciones de otros', r.on === 'absi,tw.ibai' && r.chips === 'absi,ibai · Twitch' && r.total === 2 && r.n2 <= 10, r);
       check('sin errores con varios canales', !errs.length, errs[0]);
       await ctx.close();
@@ -879,13 +885,13 @@ const exportBlob = p => p.evaluate(async () => {
     {
       const ctx = await b.newContext({ viewport: { width: 1500, height: 860 } }); const p = await ctx.newPage(); const errs = []; p.on('pageerror', e => errs.push(e.message));
       await ctx.route(/^https?:/, r => r.abort()); await p.goto(PC); await p.waitForTimeout(1200);
-      await p.evaluate(() => { $('home').hidden = true; $('livePage').hidden = false; ezPref('critOff', '[]'); ezPref('chatHide', '[]');
+      await p.evaluate(() => { $('home').hidden = true; $('livePage').hidden = false; ezPref('critOff', '[]'); ezPref('chatHide', '[]'); lvFocus = 'westcol';
         window.__f = { a: '', b: '' }; const mk = k => ({ getFileHandle: async n => { if (n !== 'chat.jsonl') throw new Error('no'); return { getFile: async () => new File([window.__f[k]], 'chat.jsonl') }; }, getDirectoryHandle: async () => { throw new Error('no'); } });
         const now = Date.now() / 1000; liveSessions = { w: { name: 'w', h: mk('a'), on: true, segs: [], status: { slug: 'westcol', started: now - 600, updated: now } }, x: { name: 'x', h: mk('b'), on: true, segs: [], status: { slug: 'otro', started: now - 500, updated: now } } };
         for (let i = 0; i < 260; i++) window.__f[i % 3 ? 'a' : 'b'] += JSON.stringify({ t: now - 260 + i, u: 'u' + (i % 9), m: i === 259 ? 'hola [emote:1:KEKW]' : 'mensaje ' + i }) + '\n'; });
       await p.click('#lvChatB'); await p.waitForTimeout(2200);
-      const c = await p.evaluate(() => ({ filas: $('lcList').children.length, chips: $('lcCh').children.length, emote: !!$('lcList').lastChild.querySelector('img,.lc-e') || /KEKW/.test($('lcList').lastChild.textContent) }));
-      check('el chat de dos canales sale en una columna (máximo 100)', c.filas === 100 && c.chips === 2 && c.emote, c);
+      const c = await p.evaluate(() => ({ filas: $('lcList').children.length, chips: $('lcCh').children.length, emote: !!$('lcList').lastChild.querySelector('img,.lc-e') || /KEKW/.test($('lcList').lastChild.textContent), otro: [...$('lcList').children].some(d => /mensaje (\d+)/.test(d.textContent) && +/mensaje (\d+)/.exec(d.textContent)[1] % 3 === 0) }));
+      check('un solo chat: el del directo que sigues, nunca mezclado con el de otro canal (máximo 100)', c.filas === 100 && c.chips === 0 && c.emote && !c.otro, c);
       const cb = await p.evaluate(() => { liveWant = ['westcol', 'otro']; liveRender(); const chips = [...document.querySelectorAll('.lv-cbar .lv-chip')]; const o = chips.find(b => b.classList.contains('live') && !b.classList.contains('on')); const want = o.querySelector('span').textContent; o.click(); return [chips.filter(b => b.classList.contains('live')).length, lvTrSess().status.slug === want, !!document.querySelector('.lv-cbar .add')]; });
       check('barra de canales: se ve quién está en directo y se elige cuál seguir', cb[0] === 2 && cb[1] && cb[2], cb);
       const md = await p.evaluate(() => { $('lvModeSt').click(); const a = stOn() && $('livePage').classList.contains('stage'); $('lvModeTr').click(); const blq = stOn(); stMode.full('tr'); return [a && blq, !stOn(), $('lvModeSt').textContent.includes('Manual'), $('lvModeTr').textContent.includes('Con IA'), getComputedStyle($('lvTrBox')).display === 'none', lvTrOn() === false]; });

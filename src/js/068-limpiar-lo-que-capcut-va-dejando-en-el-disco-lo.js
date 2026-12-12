@@ -159,9 +159,16 @@ async function lvJsonl(S, path) {
   const v = rjsonl(await f.text()); C[path] = { k, v }; return v;
 }
 let livePollN = 0;
-async function livePoll() {
+// solo un directo a la vez: del canal que sigues se lee todo (trozos, momentos, IA, chat); de los demás, solo si están en directo (para la barra de canales)
+function lvFocusSlug() {
+  const all = Object.values(liveSessions).filter(x => x.status), sl = x => String(x.status.slug || '').toLowerCase();
+  if (lvFocus && all.some(x => sl(x) === lvFocus)) return lvFocus;
+  const on = all.filter(x => x.on).sort((a, b) => b.status.started - a.status.started)[0] || all.sort((a, b) => b.status.started - a.status.started)[0];
+  return on ? sl(on) : lvFocus;
+}
+async function livePoll(force) {
   // con un clip abierto encima del directo, el panel se pone al día cada 6 s en vez de cada 1,5 (en «Alto», como siempre)
-  if ((livePollN = (livePollN + 1) % 4) && typeof edOnLive === 'function' && edOnLive() && !perfHigh() && Object.keys(liveSessions).length) return;
+  if (!force && (livePollN = (livePollN + 1) % 4) && typeof edOnLive === 'function' && edOnLive() && !perfHigh() && Object.keys(liveSessions).length) return;
   if (livePolling) return; livePolling = true;
   try {
     const d = await getLiveDir(false);
@@ -181,14 +188,20 @@ async function livePoll() {
     const stamp = n => (/_(\d{8}_\d{4})$/.exec(n) || ['', ''])[1], per = {}, pick = [];
     found.sort((a, b) => stamp(b[0]).localeCompare(stamp(a[0])) || b[0].localeCompare(a[0]));
     for (const f of found) { const k = f[0].replace(/_\d{8}_\d{4}$/, '').toLowerCase(); per[k] = (per[k] || 0) + 1; if (per[k] <= 2 || liveSessions[f[0]]) pick.push(f); }
-    const now = Date.now() / 1000;
+    const now = Date.now() / 1000, deep = [];
     for (const [name, h] of pick.slice(0, 24)) {
       const st = JSON.parse((await rtext(h, 'status.json')) || 'null'); if (!st) continue;
       if (now - st.updated > 3600 * 12 && !liveSessions[name]) continue;
-      const S = liveSessions[name] = liveSessions[name] || { name, h, aiDone: new Set(), aiBusy: false };
+      const S = liveSessions[name] = liveSessions[name] || { name, h, aiDone: new Set(), aiBusy: false, segs: [], moments: [], clippers: [] };
       const same = S.first && S.status && S.status.updated === st.updated;
       S.status = st; S.on = st.live && now - st.updated < 200;
-      if (same && !S.on) continue;   // una grabación ya terminada y sin cambios no se vuelve a leer entera
+      if (same && !S.on) continue;
+      deep.push(S);
+    }
+    const focus = lvFocusSlug();
+    for (const S of deep) {
+      if (String(S.status.slug || '').toLowerCase() !== focus) continue;   // los otros canales no se leen ni se escuchan hasta que los elijas
+      const h = S.h;   // una grabación ya terminada y sin cambios no se vuelve a leer entera
       S.segs = await lvJsonl(S, 'segments.jsonl');
       const ia = await lvJsonl(S, 'moments_ia.jsonl');
       ia.filter(x => x.done).forEach(x => x.done.forEach(f => S.aiDone.add(f)));

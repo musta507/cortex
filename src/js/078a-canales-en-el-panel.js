@@ -17,9 +17,18 @@ function lvSlugOk(s) { return /^[a-z0-9_.\-]{2,40}$/.test(lvNick(s)) && /[a-z0-9
 function lvHost(s) { const p = lvPlat(s), n = lvNick(s); return p === 'tw' ? 'twitch.tv/' + n : p === 'yt' ? 'youtube.com/' + (/^uc[\w-]{22}$/.test(n) ? 'channel/' : '@') + n : 'kick.com/' + n; }
 function lvUrl(s) { return 'https://' + (lvPlat(s) === 'kick' ? '' : 'www.') + lvHost(s) + (lvPlat(s) === 'yt' ? '/live' : ''); }
 function lvShow(s) { return lvNick(s) + (lvPlat(s) === 'kick' ? '' : ' · ' + LV_PLAT[lvPlat(s)]); }
-function lvFocusSet(slug) {
+async function lvFocusSet(slug) {
+  const prev = lvFocus;
   lvFocus = slug; try { localStorage.setItem('cortex-lvFocus', slug); } catch {}
-  liveRender(); try { const S = lvTrSess(); if (S) lvTrRender(S); } catch {} try { stMode(); } catch {}
+  if (prev !== slug) {
+    // al cambiar de directo: «Cargando…» y se para todo lo del anterior (vídeo y chat) antes de cargar el nuevo
+    try { lvLoadOn('Cargando el directo de ' + lvNick(slug)); } catch {}
+    try { if (lvHls) { lvHls.destroy(); lvHls = null; } lvHlsUrl = ''; lvHlsCheck = 0; const v = $('lvMiniV'); if (v) { v.removeAttribute('src'); v.hidden = true; } } catch {}
+    try { $('lcList').replaceChildren(); LC.sig = ''; } catch {}
+    for (let i = 0; i < 40 && livePolling; i++) await sleep(100);
+    try { await livePoll(true); } catch {}
+  }
+  liveRender(); try { const S = lvTrSess(); if (S) lvTrRender(S); } catch {} try { stMode(); } catch {} try { lcTick(); } catch {}
 }
 function lvChanBar(st, S) {
   const bar = document.createElement('div'); bar.className = 'lv-chans lv-cbar'; bar.setAttribute('role', 'tablist'); bar.setAttribute('aria-label', 'Canales');

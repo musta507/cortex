@@ -1,4 +1,4 @@
-/* ---------- chat del directo en una columna (varios canales a la vez) ----------
+/* ---------- chat del directo en una columna (solo el del directo que sigues) ----------
    Solo lee con la columna abierta, solo los mensajes nuevos de cada archivo, y en pantalla nunca hay más de 100. */
 const LC = { st: {}, busy: false, sig: '', chSig: '' };
 const lcOpen = () => ezPref('chatOpen') === '1';
@@ -73,7 +73,9 @@ async function lcTick() {
   LC.busy = true;
   try {
     const box = $('lvChat'); if (!box || box.hidden || $('livePage').hidden || document.hidden) return;
-    const SS = Object.values(liveSessions).filter(s => s.on && s.status).sort((a, b) => String(a.status.slug).localeCompare(String(b.status.slug))), hide = lcHidden();
+    // un solo chat: el del directo que sigues (antes se juntaban los de todos los canales)
+    const F = lvTrSess(), SS = F && F.on && F.status ? [F] : [], hide = new Set();
+    if (LC.cur !== (F && F.name)) { LC.cur = F && F.name; LC.sig = ''; }
     if (!critOff().has('chat')) for (const S of SS) if (!hide.has(S.status.slug)) await lcRead(S);
     lcDraw(SS, hide);
   } catch (e) { console.warn('chat', e); } finally { LC.busy = false; }
