@@ -251,6 +251,7 @@ const exportBlob = p => p.evaluate(async () => {
       const p = await openWithClip(b);
       await p.evaluate(async () => { setAutoOff(true); await stQuickOpen(true); });
       await p.evaluate(() => { allWords = [{ text: 'hola', start: 1, end: 1.3 }, { text: 'mierda', start: 2.0, end: 2.4 }]; clipMeta.wordMode = 'word'; $('seAdv').open = true; renderFlags(); });
+      await p.evaluate(() => { try { seTabSet('mas'); } catch {} });
       await p.click('#seFlags .fl-scan'); await p.waitForFunction(() => clipMeta.flagsDone && !flagsMsg, null, { timeout: 30000 });
       await p.evaluate(() => { for (const f of clipMeta.flags) { f.on = true; flagMuteSync(f); } });
       const m = await p.evaluate(() => mutes.map(x => [x.s, x.e]));
@@ -281,7 +282,7 @@ const exportBlob = p => p.evaluate(async () => {
         await p.setInputFiles('#file', tone()); await p.waitForTimeout(2500);
         await p.evaluate(async () => { setAutoOff(true); await stQuickOpen(true); $('seAdv').open = true; window.__msgs = []; const f0 = flagsBusy; flagsBusy = m => { if (m) window.__msgs.push(m); return f0(m); }; renderFlags(); });
       };
-      const buscar = async (p, ms = 30000) => { await p.click('#seFlags .fl-scan'); await p.waitForFunction(() => !flagsMsg && (clipMeta.flagsDone || flagsErr), null, { timeout: ms }); };
+      const buscar = async (p, ms = 30000) => { await p.evaluate(() => { try { seTabSet('mas'); } catch {} }); await p.click('#seFlags .fl-scan'); await p.waitForFunction(() => !flagsMsg && (clipMeta.flagsDone || flagsErr), null, { timeout: ms }); };
       const estado = p => p.evaluate(() => ({ msgs: window.__msgs.slice(), err: flagsErr, flags: (clipMeta.flags || []).map(f => ({ w: f.w, s: f.s, e: f.e, on: f.on, ws: f.ws })), filas: document.querySelectorAll('#seFlags .fl-row').length, tapado: !$('ezBusy').hidden, boton: !document.querySelector('#seFlags .fl-scan').disabled, mem: whMem() }));
       // pulsar el altavoz de la palabra la silencia; volver a pulsarlo la deja oír
       const silenciar = async p => { await p.click('#seFlags .fl-row .fl-tg'); const on = await p.evaluate(() => mutes.map(x => [x.s, x.e])); await p.click('#seFlags .fl-row .fl-tg'); const off = await p.evaluate(() => mutes.length); return { on, off }; };
@@ -311,6 +312,7 @@ const exportBlob = p => p.evaluate(async () => {
         check('la segunda vez (tras cerrar y abrir) no se descarga el modelo: sale del PC y el mensaje lo dice', n.hf === antes.hf && n.onnx === antes.onnx && n.tjs === antes.tjs + 1 && !e2.msgs.some(m => /Descargando/.test(m)) && e2.msgs.some(m => /guardado en tu PC \(no se descarga nada\)/.test(m)) && e2.flags.length === 1, { antes, n, msgs: e2.msgs.slice(0, 8) });
         // y en la misma sesión, pulsar otra vez no vuelve ni a leerlo
         await p.evaluate(() => { window.__msgs = []; allWords = []; clipMeta.subR = null; });
+        await p.evaluate(() => { try { seTabSet('mas'); } catch {} });
         await p.click('#seFlags .fl-scan'); await p.waitForFunction(() => window.__msgs.length && !flagsMsg && clipMeta.flagsDone, null, { timeout: 30000 });
         const e3 = await estado(p);
         check('pulsar otra vez en la misma sesión no vuelve a cargar el modelo', n.hf === antes.hf && n.tjs === antes.tjs + 1 && e3.msgs.some(m => /Transcribiendo/.test(m)) && !e3.msgs.some(m => /Descargando|Cargando el modelo/.test(m)) && e3.flags.length === 1, e3.msgs.slice(0, 6));
@@ -416,6 +418,7 @@ const exportBlob = p => p.evaluate(async () => {
       check('el interruptor de subtítulos se puede apagar y encender', !sw.dis && sw.off[0] === '0' && sw.off[1] === true && sw.on[0] === '1' && sw.on[1] === false && sw.on[2] > 0, sw);
       await p.evaluate(async () => { await document.fonts.load('900 40px "TikTok Sans"'); await document.fonts.load('900 40px "Montserrat"'); window.__px = () => { draw(1, true); const d = ctx.getImageData(0, Math.round(H * .25), W, Math.round(H * .55)).data; let h = 0; for (let i = 0; i < d.length; i += 28) h = (h * 31 + d[i] + d[i + 1] * 3 + d[i + 2] * 7) | 0; return h; }; });
       const h0 = await p.evaluate(() => (subTplPick('Blanco con sombra'), window.__px()));
+      await p.evaluate(() => { try { seTabSet('subs'); } catch {} });
       await p.click('#stpBox .stp-c[data-n="Hormozi"]'); await p.waitForTimeout(300);
       const ap = await p.evaluate(() => { const s = S0(), c = document.querySelector('#stpBox .stp-c[data-n="Hormozi"]'); return { upper: s.upper, hl: s.hl, hlColor: s.hlColor, stroke: s.strokeOn, wpc: $('wpc').value, caps: captions.length, on: c.classList.contains('on'), unica: document.querySelectorAll('#stpBox .stp-c.on').length, meta: clipMeta.subTpl, h: window.__px() }; });
       check('al pulsar una plantilla de subtítulos se pone en el clip al momento y queda marcada', ap.upper && ap.hl && ap.hlColor === '#ffe600' && ap.stroke && ap.wpc === '2' && ap.caps === 2 && ap.on && ap.unica === 1 && ap.meta === 'Hormozi' && ap.h !== h0, { ap, h0 });
@@ -461,6 +464,7 @@ const exportBlob = p => p.evaluate(async () => {
       await p.evaluate(async () => { setAutoOff(true); await stQuickOpen(true); await applyPreset(PRESETS.find(x => x.name === 'Título y subtítulos')); });
       await p.evaluate(() => { setRange('zoom', +$('zoom').value + 25); logoPos.x = 200; logoPos.y = 1500; });
       const snap = () => p.evaluate(() => JSON.stringify([$('zoom').value, Math.round(logoPos.x), Math.round(logoPos.y)]));
+      await p.evaluate(() => { try { seTabSet('formato'); } catch {} });
       const mine = await snap(); await p.click('#seFmtSave'); await p.waitForTimeout(400);
       await p.evaluate(async () => { await applyPreset(PRESETS.find(x => x.name === 'Podcast')); logoPos.x = 900; await applyPreset(PRESETS.find(x => x.name === 'Título y subtítulos')); });
       check('la plantilla guardada vuelve igual (zoom y logo)', mine === await snap());
@@ -629,19 +633,24 @@ const exportBlob = p => p.evaluate(async () => {
         liveSessions = S; liveWant = ['westcol', 'absi', 'sxb', 'zelika', 'fontinnelerj', 'lasapaaaaa']; lvFocus = 'lasapaaaaa'; livePoll = async () => {}; liveRender(); $('lvModeSt').click(); });
       await p.waitForTimeout(500);
       const look = () => p.evaluate(() => { liveRender(); const head = document.querySelector('#livePage .lv-head'), H = head.getBoundingClientRect();
-        const vis = [...head.querySelectorAll(':scope>button,:scope>.lv-modes,.lv-cbar .lv-chip')].filter(e => e.offsetParent && e.getBoundingClientRect().width).map(e => ({ e, r: e.getBoundingClientRect(), row: !!e.closest('.lv-crow') }));
+        const rowR = (head.querySelector('.lv-crow') || head).getBoundingClientRect(), clipR = r => ({ left: Math.max(r.left, rowR.left), right: Math.min(r.right, rowR.right), top: r.top, bottom: r.bottom, width: Math.min(r.right, rowR.right) - Math.max(r.left, rowR.left), height: r.height });
+        const vis = [...head.querySelectorAll(':scope>button,:scope>.lv-modes,.lv-cbar .lv-chip')].filter(e => e.offsetParent && e.getBoundingClientRect().width).map(e => { const row = !!e.closest('.lv-crow'), r0 = e.getBoundingClientRect(); return { e, r: row ? clipR(r0) : r0, row }; }).filter(x => x.r.width > 1);
         let pisa = 0; for (let i = 0; i < vis.length; i++) for (let j = i + 1; j < vis.length; j++) { if (vis[i].row && vis[j].row) continue; const a = vis[i].r, c = vis[j].r; if (a.left < c.right - 1 && c.left < a.right - 1 && a.top < c.bottom - 1 && c.top < a.bottom - 1) pisa++; }
         const chips = vis.filter(x => x.e.classList.contains('lv-chip')), tops = new Set(chips.map(x => Math.round(x.r.top + x.r.height / 2)));
         const modes = head.querySelector('.lv-modes'), mini = $('lvMini').getBoundingClientRect(), page = $('livePage').getBoundingClientRect();
         return { pisa, fuera: vis.filter(x => !x.row && (x.r.left < H.left - 1 || x.r.right > H.right + 1)).length, filas: tops.size, modoEntero: modes.scrollWidth <= modes.clientWidth + 1, plegado: !!head.querySelector('.lv-cbar.folded'),
-          vivos: chips.filter(x => x.e.classList.contains('live')).length, canalesAbajo: head.querySelector('.lv-cbar').getBoundingClientRect().top > modes.getBoundingClientRect().bottom - 2, videoDentro: mini.right <= page.right + 1 }; });
+          vivos: chips.filter(x => x.e.classList.contains('live')).length, unaFila: Math.max(...vis.map(x => x.r.top + x.r.height / 2)) - Math.min(...vis.map(x => x.r.top + x.r.height / 2)) < 6, canalesAbajo: head.querySelector('.lv-cbar').getBoundingClientRect().top > modes.getBoundingClientRect().bottom - 2, videoDentro: mini.right <= page.right + 1 }; });
       const ancho = await look();
       let menu = '';
       if (ancho.plegado) { await p.click('.lv-cbar .more'); menu = await p.evaluate(() => [...document.querySelectorAll('.lv-morepop button')].map(x => x.textContent).join(',')); await p.keyboard.press('Escape'); }
       await p.evaluate(() => $('lvPrepH').click()); await p.waitForTimeout(900);
       const lado = await look();
-      check('cabecera del directo con seis canales: una fila ordenada, los que no están en directo recogidos en un menú', ancho.pisa === 0 && ancho.fuera === 0 && ancho.filas === 1 && ancho.modoEntero && ancho.vivos === 3 && ancho.videoDentro && (!ancho.plegado || menu === 'westcol,sxb,zelika'), { ancho, menu });
-      check('con el editor abierto al lado: dos filas (botones arriba, canales debajo), nada se pisa y el directo no queda tapado', lado.pisa === 0 && lado.fuera === 0 && lado.filas === 1 && lado.modoEntero && lado.canalesAbajo && lado.videoDentro && lado.vivos === 3, lado);
+      check('cabecera del directo con seis canales: una fila ordenada, los que no están en directo recogidos en un menú', ancho.pisa === 0 && ancho.fuera === 0 && ancho.filas === 1 && ancho.unaFila && ancho.modoEntero && ancho.vivos === 3 && ancho.videoDentro && (!ancho.plegado || menu === 'westcol,sxb,zelika'), { ancho, menu });
+      check('con el editor abierto al lado: sigue en UNA fila (nada baja a otra), nada se pisa y el directo no queda tapado', lado.pisa === 0 && lado.fuera === 0 && lado.filas === 1 && lado.unaFila && !lado.canalesAbajo && lado.videoDentro && lado.vivos >= 1, lado);
+      const anchos = [];
+      for (const w of [1918, 1366, 1100, 900]) { await p.setViewportSize({ width: w, height: 900 }); await p.waitForTimeout(350); const r = await look(); anchos.push(w + ':' + (r.unaFila && r.pisa === 0 && r.fuera === 0 ? 'ok' : JSON.stringify(r))); }
+      await p.setViewportSize({ width: 1536, height: 816 }); await p.waitForTimeout(300);
+      check('la cabecera del directo nunca baja a dos filas, en ningún ancho y con el editor abierto', anchos.every(x => x.endsWith(':ok')), anchos);
       // con el chat abierto y el editor al lado, el chat queda entre los dos (no tapado por el editor)
       const ch = await p.evaluate(async () => { if (!$('livePage').classList.contains('chat-on')) $('lvChatB').click(); await sleep(400); const c = $('lvChat').getBoundingClientRect(), e = $('stEd').getBoundingClientRect(), m = $('lvMini').getBoundingClientRect(); return { chatR: Math.round(c.right), edL: Math.round(e.left), miniR: Math.round(m.right), chatL: Math.round(c.left), w: Math.round(c.width) }; });
       check('chat abierto con el editor al lado: el chat se ve entre el directo y el editor', ch.w > 200 && ch.chatR <= ch.edL + 1 && ch.miniR <= ch.chatL + 1, ch);
@@ -814,11 +823,12 @@ const exportBlob = p => p.evaluate(async () => {
       const sc2 = await p.evaluate(() => $('stEd').scrollTop);
       check('el panel del clip cabe entero en la pantalla y la rueda sobre la línea de tiempo no lo baja', sc.sh <= sc.ch + 1 && sc2 === 0, { sc, sc2 });
       // casilla «Fondo desenfocado» del panel: pone y quita el fondo, y se mantiene al cambiar de formato
-      const bl = await p.evaluate(async () => { const c = $('seBlur'), px = () => { draw(vid.currentTime || 0, false); const d = ctx.getImageData(W / 2 - 40, 30, 80, 80).data; let s = 0; for (let i = 0; i < d.length; i += 4) s += d[i] + d[i + 1] + d[i + 2]; return s; };
+      const bl = await p.evaluate(async () => { try { seTabSet('formato'); } catch {} const c = $('seBlur'), px = () => { draw(vid.currentTime || 0, false); const d = ctx.getImageData(W / 2 - 40, 30, 80, 80).data; let s = 0; for (let i = 0; i < d.length; i += 4) s += d[i] + d[i + 1] + d[i + 2]; return s; };
         await ezSetFormat('horizontal'); if (c.checked) c.click(); const negro = px(), v0 = $('bg').value; c.click(); const v1 = $('bg').value, borroso = px(); await ezSetFormat('podcast'); await ezSetFormat('horizontal'); const v2 = $('bg').value, on2 = c.checked; c.click(); await ezSetFormat('horizontal');
         return { visible: !!c.offsetParent, v0, v1, v2, on2, v3: $('bg').value, negro, borroso }; });
       check('casilla «Fondo desenfocado»: rellena las bandas con el vídeo desenfocado y se mantiene al cambiar de formato', bl.visible && bl.v0 === 'black' && bl.v1 === 'blur3' && bl.v2 === 'blur3' && bl.on2 && bl.v3 === 'black' && bl.negro < 2000 && bl.borroso > bl.negro + 5000, bl);
       // el logo desde el panel: elegir uno de tus logos, ninguno en este clip, y volver a ponerlo
+      await p.evaluate(() => { try { seTabSet('formato'); } catch {} });
       const lg = await p.evaluate(async () => {
         const mk = col => { const c = document.createElement('canvas'); c.width = c.height = 40; const g = c.getContext('2d'); g.fillStyle = col; g.fillRect(0, 0, 40, 40); return c.toDataURL(); };
         const A = mk('#f00'), B = mk('#0f0'); await lgAdd(A, 'Rojo'); await lgAdd(B, 'Verde'); await setLogo(A); await seLgRender();
@@ -842,6 +852,7 @@ const exportBlob = p => p.evaluate(async () => {
         const b = askOk('¿Borrar?'); await sleep(50); document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); const r2 = await b; return [vis, r1, r2, !!document.querySelector('.ok-card')]; });
       check('borrar pide confirmación en una ventana (Aceptar / Cancelar)', ok.join() === 'true,true,false,false', ok);
       check('el archivo se llama como el título, con espacios', fn.join('|') === 'el robot salta|¿QUÉ LE PASA A WESTCOL|a b c d|Clip de Cortex|hola', fn);
+      await p.evaluate(() => { try { seTabSet('formato'); } catch {} });
       const vol = await p.evaluate(async () => {
         const rms = async () => { const out = await doExport(); const ab = await out.blob.arrayBuffer(); const ac = new OfflineAudioContext(1, 48000, 48000); const buf = await ac.decodeAudioData(ab); const d = buf.getChannelData(0); let s = 0; for (let i = 0; i < d.length; i += 7) s += d[i] * d[i]; return Math.sqrt(s / (d.length / 7)); };
         MT.sel = null; MT.msel.clear(); const r1 = await rms();
@@ -953,6 +964,58 @@ const exportBlob = p => p.evaluate(async () => {
       const r = await exportBlob(p);
       check('exporta con el vídeo de abajo', !!r.b64, r.mode || r.err);
       await p.context().close();
+    }
+    // cambios de diciembre: editor del directo por pestañas, ajustes de plantilla, caras a mano, título en el tiempo, chat y botones dentro del editor
+    {
+      const ctx = await b.newContext({ viewport: { width: 1600, height: 950 } }); const p = await ctx.newPage(); const errs = []; p.on('pageerror', e => errs.push(e.message));
+      await ctx.route(/^https?:/, r => r.abort()); await p.goto(PC); await p.waitForTimeout(1200);
+      await p.evaluate(() => { $('home').hidden = true; $('livePage').hidden = false; liveSessions = {}; livePoll = async () => {}; ezPref('chatOpen', '1'); liveRender(); $('lvModeSt').click(); lcUI(); });
+      const ch0 = await p.evaluate(() => lcOpen());
+      await p.evaluate(() => $('lvPrepH').click()); await p.waitForTimeout(600);
+      const ch1 = await p.evaluate(() => ({ chat: lcOpen(), hist: !!$('seHist') && $('seHist').offsetParent !== null, up: !!$('seUp') && $('seUp').offsetParent !== null, headUp: $('lvUpB').offsetParent !== null }));
+      check('al abrir el editor del directo el chat se apaga solo, y Historial y Subir vídeo están dentro del editor', ch0 === true && ch1.chat === false && ch1.hist && ch1.up && !ch1.headUp, { ch0, ch1 });
+      await p.evaluate(() => { $('lvChatB').click(); }); const ch2 = await p.evaluate(() => lcOpen());
+      await p.evaluate(() => $('seX').click()); await p.waitForTimeout(300);
+      check('con el editor abierto se puede volver a abrir el chat', ch2 === true, ch2);
+      await p.evaluate(() => { ezPref('chatOpen', '0'); lcUI(); $('lvPrepH').click(); }); await p.waitForTimeout(500);
+      await p.setInputFiles('#lvUpF', tone()); await p.waitForTimeout(6000);
+      const tabs = await p.evaluate(() => { const c = document.querySelector('#stEd .se-ctl'), vis = () => [...c.children].filter(e => e.dataset.sec && getComputedStyle(e).display !== 'none').map(e => e.dataset.sec); const o = {};
+        for (const b of $('seTabs').children) { b.click(); o[b.dataset.k] = [...new Set(vis())].join(','); } seTabSet('texto'); return { o, n: $('seTabs').children.length, bib: $('seRx').hidden }; });
+      check('editor del directo por pestañas: cada pestaña enseña solo lo suyo (Texto, Formato, Subtítulos, Más…)', tabs.n >= 4 && tabs.o.texto === 'texto' && tabs.o.formato === 'formato' && tabs.o.subs === 'subs' && tabs.o.mas === 'mas' && tabs.bib, tabs);
+      const sw = await p.evaluate(async () => { seTabSet('formato'); document.querySelector('#seFmts [data-id=reaccion]').click(); await sleep(3500); seTplSig = ''; seTplTick();
+        const segs = [...$('seTplB').querySelectorAll('.se-tplseg button')].map(b => b.textContent).join(','); const L0 = layout(S(), 1920, 1080, 0);
+        [...$('seTplB').querySelectorAll('.se-tplseg button')].find(b => b.textContent === 'Abajo').click(); await sleep(100); const L1 = layout(S(), 1920, 1080, 0);
+        const ok = L0.ir.y < L0.vr.y && L1.ir.y > L1.vr.y && Math.abs(L1.seam - L1.ir.y) < 1; $('rxSwap').checked = false; $('rxSwap').dispatchEvent(new Event('input', { bubbles: true }));
+        return { segs, ok, rangos: $('seTplB').querySelectorAll('input[type=range]').length }; });
+      check('Reacción: en los ajustes de la plantilla la cámara se pone arriba o abajo, y hay bandas de arriba y abajo', sw.ok && /Arriba,Abajo/.test(sw.segs) && sw.rangos === 2, sw);
+      const band = await p.evaluate(async () => { document.querySelector('#seFmts [data-id=podcast]').click(); await sleep(3000); setRange('edgeT', 200); setRange('edgeB', 300); const L = layout(S(), 1920, 1080, 0); setRange('edgeT', 0); setRange('edgeB', 0); const L2 = layout(S(), 1920, 1080, 0); return { band: !!L.band, top: L.top, bot: L.bot, sin: !L2.band }; });
+      check('Primer plano: bandas de arriba y abajo (el vídeo se ve solo entre las dos)', band.band && band.top === 200 && band.bot === 1920 - 300 && band.sin, band);
+      const fm = await p.evaluate(async () => { document.querySelector('#seFmts [data-id=varias]').click(); await sleep(4500); if (!$('fmBk') || $('fmBk').hidden) fmOpen(); await sleep(200);
+        const n0 = FM.m.length; $('fmAdd').click(); FM.m[FM.m.length - 1].x = 1500; FM.m[FM.m.length - 1].y = 300; $('fmOk').click(); await sleep(100);
+        const c = [crops.cam, ...(crops.more || [])], last = c[c.length - 1]; return { n0, n: crops.n, cerr: $('fmBk').hidden, cx: last.x + last.w / 2, cy: last.y + last.h / 2, vw: vid.videoWidth, vh: vid.videoHeight }; });
+      check('Varias cámaras: la ventana para marcar cada cara con fichas redondas coloca las cámaras donde las pones', fm.n === fm.n0 + 1 && fm.cerr && Math.abs(fm.cx * fm.vw - 1500 * fm.vw / 1920) < fm.vw * 0.2, fm);
+      const tt = await p.evaluate(async () => { seTabSet('texto'); $('seTitle').value = 'HOLA QUE TAL'; $('seTitle').dispatchEvent(new Event('input', { bubbles: true })); await sleep(200);
+        trk.title.a = 1; trk.title.b = 4; trk.title.ain = 'pop'; trk.title.aout = 'fade';
+        const o = [0.5, 1.05, 2, 3.9, 4.5].map(T => { const a = ttAnimAt(T); return a ? (a.key === '1' ? 'quieto' : 'anima') : 'oculto'; }).join(',');
+        draw(0.5, false, null, 0.5); const fuera = boxes.title == null; draw(2, false, null, 2); const dentro = !!boxes.title;
+        seTtUI(); const ui = $('seTtAB').querySelectorAll('.se-ttseg').length; trk.title = { hide: false, lock: false }; return { o, fuera, dentro, ui }; });
+      check('el título puede salir solo un rato (no todo el clip) y con animación de entrada y de salida', tt.o === 'oculto,anima,quieto,anima,oculto' && tt.fuera && tt.dentro && tt.ui === 2, tt);
+      const pop = await p.evaluate(async () => { const bi = (MT.blocks[0] || {}).i; mtInsp(bi == null ? -1 : bi); await sleep(150); const a = !$('mtPop').hidden; $('seT').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); await sleep(80); return [a, $('mtPop').hidden]; });
+      check('el desplegable de la plantilla se cierra al pulsar fuera de él', pop[0] && pop[1], pop);
+      const lg = await p.evaluate(() => { const c = document.createElement('canvas'); c.width = 200; c.height = 100; const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(80, 30, 40, 40);
+        const img = new Image(); img.src = c.toDataURL(); return new Promise(ok => { img.onload = () => { boxes.logoT = { cx: 500, cy: 500, lw: 200, lh: 100, rot: 0, img }; boxes.logo = { x: 400, y: 450, w: 200, h: 100 };
+          ok({ centro: hit({ x: 500, y: 500 }), borde: hit({ x: 410, y: 460 }) }); }; }); });
+      check('el logo solo se coge encima del dibujo, no en su parte transparente', lg.centro === 'logo' && lg.borde !== 'logo', lg);
+      const lab = await p.evaluate(async () => { $('seX').click(); await sleep(200); const now = Date.now() / 1000, mk = () => ({ getFileHandle: async () => { throw new Error('no'); }, getDirectoryHandle: async () => { throw new Error('no'); } });
+        liveSessions = { w: { name: 'w', h: mk(), on: true, segs: [{ t0: now - 600, t1: now }], status: { slug: 'westcol', started: now - 600, updated: now, live: true },
+          moments: [{ id: 'a1', src: 'chat', t0: now - 60, t1: now - 50, x: 3.6 }, { id: 'a2', src: 'chat', t0: now - 58, t1: now - 40, x: 4.3 }, { id: 'a3', src: 'chat', t0: now - 100, t1: now - 95, x: 5 }] } };
+        lvFocus = 'westcol'; stRef = () => Date.now() / 1000; stSm = null; stTlW = 0; stTick(); await sleep(50);
+        const bs = [...document.querySelectorAll('#stItems .st-m')]; return { n: bs.length, sin: bs.filter(b => b.classList.contains('nolab')).map(b => b.textContent).join(','), con: bs.filter(b => !b.classList.contains('nolab')).map(b => b.textContent).join(',') }; });
+      check('las cifras del chat en la línea del directo no se pisan (se queda la más fuerte)', lab.n === 3 && lab.sin === '×3,6chat' && /×4,3/.test(lab.con) && /×5/.test(lab.con), lab);
+      const vw = await p.evaluate(() => { LV_VW.westcol = { n: 12345, at: Date.now() }; lvVwShow('westcol', 'westcol'); return $('lvMiniT').textContent; });
+      check('los espectadores del directo salen en el reproductor', /westcol · 12,3 mil espectadores/.test(vw), vw);
+      check('sin errores con los cambios del editor del directo', !errs.length, errs[0]);
+      await ctx.close();
     }
     // directo: columna del chat con dos canales
     {
@@ -1290,12 +1353,14 @@ const exportBlob = p => p.evaluate(async () => {
       await p.evaluate(() => { window.EXD = { secs: 3 }; });
       const x1 = await exportBlob(p); const f1 = path.join(TMP, 'mv-con.mp4'); fs.writeFileSync(f1, Buffer.from(x1.b64 || '', 'base64'));
       const con = { hi: band(f1, 2500), lo: band(f1, 1000), voz: band(f1, 330) };
+      await p.evaluate(() => { try { seTabSet('musica'); } catch {} });
       await p.click('#seMuX'); await p.waitForTimeout(150); const sin0 = await p.evaluate(() => ({ cur: !!music.cur, pick: !$('seMu0').hidden }));
       const x2 = await exportBlob(p); const f2 = path.join(TMP, 'mv-sin.mp4'); fs.writeFileSync(f2, Buffer.from(x2.b64 || '', 'base64'));
       const sin = { hi: band(f2, 2500), voz: band(f2, 330) };
       check('el clip se exporta con la canción (el trozo desde el segundo 12) y con la voz del clip', !!x1.b64 && con.hi > -32 && con.hi - con.lo > 15 && con.voz > -40, con);
       check('«Quitar»: el clip se exporta sin la canción', !sin0.cur && sin0.pick && !!x2.b64 && sin.hi < con.hi - 25 && sin.voz > -40, { sin, con });
       // 10) elegir canción desde el panel del clip: ventana con las virales, el buscador y Tu música; «Usar» la pone al momento
+      await p.evaluate(() => { try { seTabSet('musica'); } catch {} });
       await p.click('#seMuPick'); await p.waitForSelector('#mvPickBk .mv-r');
       const m10 = { tab: await p.textContent('#mvPickBk .mv-tabs .on'), bt: (await rows('#mvPickBk'))[0].bt.join('|') };
       // sin audio directo ni en la ficha del sonido: el grabador baja el sonido de un vídeo que la usa (y se avisa)
@@ -1307,6 +1372,7 @@ const exportBlob = p => p.evaluate(async () => {
       check('si TikTok no da el audio (ni directo ni en la ficha), el grabador baja el sonido de un vídeo que la usa, y se avisa', m10b.sound && m10b.req && m10b.req.kind === 'musica_audio' && m10b.req.id === '7000000000000000013' && /video\/7300000000000000003$/.test(m10b.req.vids[0]) && m10b.via === 'video' && /puede llevar voces/.test(m10b.toast), m10b);
       await p.evaluate(() => { window.__mv.audio = 'ok'; });
       // Tu música: lo guardado, usar otra y quitar una
+      await p.evaluate(() => { try { seTabSet('musica'); } catch {} });
       await p.click('#seMuChg'); await p.waitForSelector('#mvPickBk .mv-r'); await p.locator('#mvPickBk .mv-tabs button', { hasText: 'Tu música' }).click();
       const l10 = await rows('#mvPickBk');
       await p.locator('#mvPickBk .mv-r', { hasText: 'Canción ES 2' }).locator('.mv-use').click(); await p.waitForFunction(() => !$('mvPickBk') && music.cur && music.cur.id === 'tt:7000000000000000012');

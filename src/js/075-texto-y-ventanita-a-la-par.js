@@ -86,7 +86,7 @@ function liveMini(s) {
   const slug = String(s.status.slug || '').toLowerCase();
   if (slug && slug !== lvMiniSlug) { lvMiniSlug = slug; lvMiniLoad(); }
   if (s.on) lvMiniHls(s);
-  $('lvMiniT').textContent = '🔴 ' + (lvShow(s.status.slug) || 'En directo'); $('lvMiniOpen').href = lvUrl(slug);
+  lvVwShow(slug, s.status.slug); $('lvMiniOpen').href = lvUrl(slug);
   w.hidden = false;
 }
 /* ---------- el directo no sigue reproduciéndose por detrás ----------

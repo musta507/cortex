@@ -2638,4 +2638,86 @@ html.fx-bajo .lv-cbar .lv-chip.live .lv-dot,html.fx-bajo .lv-iabar.on .lv-iabar-
 html.fx-bajo *,html.fx-bajo *::before,html.fx-bajo *::after{transition:none!important}
 html.fx-bajo .rcard:hover,html.fx-bajo .ccard:hover,html.fx-bajo .tpl-card:hover,html.fx-bajo .rnew:hover,html.fx-bajo .lg-card:hover,html.fx-bajo .fn-card:hover,html.fx-bajo .ls-card:hover{transform:none;box-shadow:none}
 html.fx-bajo .rcard:hover .rthumb canvas,html.fx-bajo .rcard:hover .rthumb img{transform:none}
+/* ===== cabecera del directo: SIEMPRE una sola fila (Mustapha no quiere que nada baje a otra fila en ninguna pantalla).
+   Si no cabe: canales sin directo recogidos → botones solo con icono (.ic) → sin minutos ni «Pronto» (.ic2) → la fila de canales se desliza ===== */
+#livePage .lv-head,#livePage.stage .lv-head,#livePage .lv-head.two{flex-wrap:nowrap!important;padding-bottom:0}
+#livePage .lv-head>.lv-status,#livePage .lv-head.two>.lv-status{flex:1 1 0!important;min-width:0!important;order:0!important}
+#livePage .lv-head .lv-cbar{flex:1 1 auto}
+#livePage .lv-head.ic #lvBackHome span{display:none}
+#livePage .lv-head.ic #lvBackHome{padding:0 10px}
+#livePage .lv-head.ic #lvHistB,#livePage .lv-head.ic #lvChatB,#livePage .lv-head.ic #lvPrepH,#livePage .lv-head.ic #lvUpB{font-size:0;gap:0;width:var(--hh,36px);padding:0;justify-content:center}
+#livePage .lv-head.ic #lvHistB svg,#livePage .lv-head.ic #lvChatB svg,#livePage .lv-head.ic #lvPrepH svg,#livePage .lv-head.ic #lvUpB svg{width:16px;height:16px;margin:0}
+#livePage .lv-head.ic2 .lv-modes .hpro{display:none}
+#livePage .lv-head.ic2 .lv-cbar .lv-chip:not(.on):not(.more) em{display:none}
+#livePage .lv-head.ic2 .lv-modes button{padding:0 11px}
+/* Historial y Subir vídeo dentro del editor del directo (con el editor abierto ya no hace falta salir a la cabecera) */
+.se-h .se-hx{display:inline-flex;gap:6px;margin-left:12px;min-width:0}
+.se-h .se-hb{display:inline-flex!important;align-items:center;gap:6px;height:34px;padding:0 12px!important;border-radius:10px!important;font-size:13px;font-weight:600;white-space:nowrap}
+.se-h .se-hb svg{width:15px;height:15px;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.st-ed{container:sted/inline-size}
+@container sted (max-width:640px){.se-h .se-hb span{display:none}.se-h .se-hb{width:34px;padding:0!important;justify-content:center}}
+#livePage.dock .lv-head #lvHistB,#livePage.dock .lv-head #lvUpB,#livePage.dock .lv-head #lvPrepH{display:none!important}
+/* botones debajo del directo: se reparten según el ancho que deja el editor (ninguno se parte en dos líneas) */
+#livePage.stage .lv-mini>.lv-stage{container:lvst/inline-size}
+#livePage.stage .lv-stage .st-btns,#livePage.stage .lv-stage .st-rw{flex-wrap:nowrap}
+#livePage.stage .lv-stage .st-btns>.hint:first-child,#livePage.stage .lv-stage .st-btns button,#livePage.stage .lv-stage .st-rw button{white-space:nowrap}
+@container lvst (max-width:880px){
+  #livePage.stage .lv-stage .st-btns:not(.st-mk){flex:1 1 100%;display:flex}
+  #livePage.stage .lv-stage .st-btns:not(.st-mk) .st-b{flex:1 1 0;min-width:0;padding-left:6px!important;padding-right:6px!important}
+  #livePage.stage .lv-stage .st-btns.st-mk{margin-left:auto!important}
+}
+@container lvst (max-width:520px){
+  #livePage.stage .lv-stage .st-btns:not(.st-mk)>.hint:first-child{font-size:12px;padding:0 4px}
+  #livePage.stage .lv-stage .st-btns .st-b{font-size:14px;padding-top:8px!important;padding-bottom:8px!important}
+  #livePage.stage .lv-stage .st-rw button,#livePage.stage .lv-stage .st-mk button:not(.primary){padding:8px 11px}
+  #livePage.stage .lv-stage .st-btns.st-mk{flex:1 1 auto}
+  #livePage.stage .lv-stage .st-btns.st-mk #stMark{flex:1}
+}
+/* editor del directo por secciones (pestañas) */
+.se-tabs{position:sticky;top:-2px;z-index:3;display:flex;flex-wrap:wrap;gap:4px;padding:4px;margin:0 0 2px;border-radius:12px;background:#141418;border:1px solid rgba(255,255,255,.08)}
+.se-tabs button{flex:1 1 auto;min-width:auto;height:32px;padding:0 4px!important;border:0!important;border-radius:9px!important;background:transparent!important;color:#A1A1AA;font-size:12.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:clip;letter-spacing:-.1px}
+.se-tabs button:hover{color:#fff;background:rgba(255,255,255,.05)!important}
+.se-tabs button.on{background:#fff!important;color:#111}
+.se-ctl[data-tab="texto"]>[data-sec]:not([data-sec="texto"]){display:none!important}
+.se-ctl[data-tab="formato"]>[data-sec]:not([data-sec="formato"]){display:none!important}
+.se-ctl[data-tab="subs"]>[data-sec]:not([data-sec="subs"]){display:none!important}
+.se-ctl[data-tab="musica"]>[data-sec]:not([data-sec="musica"]){display:none!important}
+.se-ctl[data-tab="mas"]>[data-sec]:not([data-sec="mas"]){display:none!important}
+/* casillas del editor: interruptor redondo en vez de casilla cuadrada */
+.st-ed .se-off input[type=checkbox]{-webkit-appearance:none;appearance:none;width:36px;height:20px;margin:0;border-radius:99px;background:#27272a;border:1px solid rgba(255,255,255,.14);position:relative;flex:none;cursor:pointer;transition:background .15s}
+.st-ed .se-off input[type=checkbox]::after{content:"";position:absolute;top:2px;left:2px;width:14px;height:14px;border-radius:50%;background:#A1A1AA;transition:transform .15s,background .15s}
+.st-ed .se-off input[type=checkbox]:checked{background:#fff;border-color:#fff}
+.st-ed .se-off input[type=checkbox]:checked::after{transform:translateX(16px);background:#111}
+.st-ed .se-off input[type=checkbox]:focus-visible{outline:2px solid #fff;outline-offset:2px}
+/* ajustes de la plantilla (pestaña Formato del editor del directo) */
+.se-tplb{display:grid;gap:10px;margin-top:2px;padding:12px;border-radius:12px;background:#141418;border:1px solid rgba(255,255,255,.08)}
+.se-tplr{display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:13px;font-weight:600;color:#e4e4e7}
+.se-tplr .lbl{flex:none}
+.se-tplseg{display:inline-flex;gap:2px;padding:3px;border-radius:10px;background:#0d0d10;border:1px solid rgba(255,255,255,.1)}
+.se-tplseg button{height:28px;padding:0 12px!important;border:0!important;border-radius:8px!important;background:transparent!important;color:#A1A1AA;font-size:12.5px;font-weight:600}
+.se-tplseg button.on{background:#fff!important;color:#111}
+.se-tplrg input[type=range]{flex:1;min-width:0;max-width:220px}
+/* ventana «marcar las caras» */
+.fm-bk{position:fixed;inset:0;z-index:9700;display:grid;place-items:center;background:rgba(0,0,0,.72);padding:20px}
+.fm-bk[hidden]{display:none}
+.fm-pop{width:min(1100px,96vw);max-height:94vh;overflow:auto;display:grid;gap:10px;padding:16px;border-radius:16px;background:#121216;border:1px solid rgba(255,255,255,.12);box-shadow:0 24px 60px rgba(0,0,0,.6)}
+.fm-h{display:flex;align-items:center;justify-content:space-between;gap:10px}.fm-h strong{font-size:16px}
+.fm-x{width:34px;height:34px;padding:0!important;border-radius:10px!important}
+.fm-st{position:relative;justify-self:center;max-width:100%;line-height:0;border-radius:10px;overflow:hidden}
+.fm-st canvas{display:block;max-width:100%;max-height:68vh;width:auto;height:auto}
+.fm-ly{position:absolute;inset:0}
+.fm-c{position:absolute;transform:translate(-50%,-50%);border-radius:50%;border:3px solid #fff;background:rgba(255,255,255,.12);box-shadow:0 0 0 2px rgba(0,0,0,.55);cursor:grab;touch-action:none;outline:none}
+.fm-c:focus-visible{border-color:#FBBF24}
+.fm-c:active{cursor:grabbing}
+.fm-c b{position:absolute;left:50%;top:-12px;transform:translate(-50%,-100%);padding:2px 8px;border-radius:999px;background:#fff;color:#111;font-size:12px;line-height:1.4}
+.fm-del{position:absolute;right:-8px;top:-8px;width:22px;height:22px;padding:0!important;border-radius:50%!important;background:#111!important;border:1px solid rgba(255,255,255,.3)!important;color:#fff;font-size:11px;line-height:1}
+.fm-rs{position:absolute;right:6%;bottom:6%;width:14px;height:14px;border-radius:50%;background:#fff;border:2px solid #111;cursor:nwse-resize}
+.fm-f{display:flex;align-items:center;gap:8px}.fm-f #fmN{margin-right:auto}
+/* línea del directo: cifras que se pisarían → solo la banda */
+.st-m.nolab>b,.st-m.nolab>span{visibility:hidden}
+.se-ttab{display:grid;gap:10px;padding:12px;border-radius:12px;background:#141418;border:1px solid rgba(255,255,255,.08);font-weight:600}
+.se-ttab .se-tplr:not(.se-ttw){display:grid;gap:6px;justify-content:stretch}
+.se-ttseg{display:flex;flex-wrap:wrap;width:100%;box-sizing:border-box}
+.se-ttseg button{flex:1 1 auto;min-width:auto;padding:0 8px!important;white-space:nowrap}
+.se-ttab .hint{margin:0;font-weight:500}
 </style>

@@ -263,7 +263,7 @@ function mtDraw() {
   }
   // --- título ---
   { const [y, h] = ML.title; MT.titleR = MT.titleHint = null;
-    if (mtTitleOn()) { const x0 = mtX(0), x1 = mtX(MT.span), hot = hv && hv.t === 'title'; MT.titleR = [x0, x1]; mtRR(x, x0 + 0.5, y, x1 - x0 - 1, h, 4); x.fillStyle = hot ? '#8B5CF6' : '#7C3AED'; x.fill(); mtLabel(x, 'T  ' + $('title').value.replace(/\s+/g, ' ').trim(), x0, x1, y, h, '#fff', '500 11px Inter,system-ui,sans-serif'); }
+    if (mtTitleOn()) { const tr0 = ttRange(), x0 = mtX(tr0[0]), x1 = mtX(Math.min(MT.span, tr0[1])), hot = hv && (hv.t === 'title' || hv.t === 'tedge'); MT.titleR = [x0, x1]; mtRR(x, x0 + 0.5, y, x1 - x0 - 1, h, 4); x.fillStyle = hot ? '#8B5CF6' : '#7C3AED'; x.fill(); mtLabel(x, 'T  ' + $('title').value.replace(/\s+/g, ' ').trim(), x0, x1, y, h, '#fff', '500 11px Inter,system-ui,sans-serif'); }
     else { const hx = Math.max(mtX(0), 0) + 2, hot = hv && hv.t === 'titleadd'; MT.titleHint = [hx, hx + 74]; mtRR(x, hx, y, 74, h, 4); x.fillStyle = hot ? 'rgba(139,92,246,.35)' : 'rgba(139,92,246,.16)'; x.fill(); mtLabel(x, '＋ Título', hx - 2, hx + 78, y, h, '#C4B5FD', '600 10px system-ui,sans-serif'); }
   }
   // --- subtítulos ---
@@ -342,7 +342,7 @@ function mtHit(vx, vy) {
     return best || ph || body || { t: 'empty', lane: 'vid' };
   }
   if (inL('fmt', 3)) { for (const b of MT.bounds) if (Math.abs(vx - b.x) <= 6) return { t: 'bound', i: b.i }; if (ph) return ph; for (const b of MT.blocks) if (vx >= b.x0 && vx < b.x1) return { t: 'part', n: b.n, i: b.i }; return { t: 'empty', lane: 'fmt' }; }
-  if (inL('title', 1)) { if (ph) return ph; if (MT.titleR && vx >= MT.titleR[0] && vx < MT.titleR[1]) return { t: 'title' }; if (MT.titleHint && vx >= MT.titleHint[0] && vx < MT.titleHint[1]) return { t: 'titleadd' }; return { t: 'empty', lane: 'title' }; }
+  if (inL('title', 1)) { if (ph) return ph; if (MT.titleR && vx >= MT.titleR[0] - 3 && vx < MT.titleR[1] + 3) { const [x0, x1] = MT.titleR, ez = Math.min(8, (x1 - x0) / 3); if (vx <= x0 + ez) return { t: 'tedge', h: 's' }; if (vx >= x1 - ez) return { t: 'tedge', h: 'e' }; return { t: 'title' }; } if (MT.titleHint && vx >= MT.titleHint[0] && vx < MT.titleHint[1]) return { t: 'titleadd' }; return { t: 'empty', lane: 'title' }; }
   if (inL('sub', 1)) {
     if (MT.subHint) return ph || (vx >= MT.subHint[0] && vx < MT.subHint[1] ? { t: 'subadd' } : { t: 'empty', lane: 'sub' });
     for (const q of MT.caps) if (vx >= q.x0 && vx < q.x1) { const w = q.x1 - q.x0, ez = Math.min(6, w / 3), mode = q.first && vx <= q.x0 + ez ? 's' : q.last && vx >= q.x1 - ez ? 'e' : 'move'; if (mode === 'move' && ph) return ph; return { t: 'cap', i: q.i, k: q.k, mode }; }
@@ -352,13 +352,13 @@ function mtHit(vx, vy) {
 }
 // cursor de recortar un borde, como el de CapCut: una barra con una flechita a cada lado
 const MT_CUR = (() => { const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32"><g fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M9.5 11 5.5 16l4 5M22.5 11l4 5-4 5" stroke="#fff" stroke-width="5"/><rect x="13.4" y="5.5" width="5.2" height="21" rx="2.6" fill="#000" stroke="#fff" stroke-width="1.6"/><path d="M9.5 11 5.5 16l4 5M22.5 11l4 5-4 5" stroke="#000" stroke-width="2.4"/></g></svg>'; return 'url("data:image/svg+xml,' + encodeURIComponent(svg) + '") 16 16, ew-resize'; })();
-const MT_TIP = { bound: 'Arrastra para mover el cambio de plantilla', part: 'Clic: cambiar o ajustar la plantilla de esta parte · arrastra para moverla · Ctrl+B: partirla en la línea', title: 'Clic para cambiar el título', titleadd: 'Poner un título', subadd: 'Poner subtítulos (la IA los escribe)', cap: 'Arrastra para moverlo · los bordes cambian cuánto dura · doble clic para cambiar el texto' };
+const MT_TIP = { bound: 'Arrastra para mover el cambio de plantilla', part: 'Clic: cambiar o ajustar la plantilla de esta parte · arrastra para moverla · Ctrl+B: partirla en la línea', title: 'Arrastra para mover el título · los bordes cambian cuándo empieza y acaba · clic para cambiar el texto', tedge: 'Arrastra para que el título empiece o acabe en otro momento', titleadd: 'Poner un título', subadd: 'Poner subtítulos (la IA los escribe)', cap: 'Arrastra para moverlo · los bordes cambian cuánto dura · doble clic para cambiar el texto' };
 function mtBladeSet(on) { MT.blade = !!on; mtSay(on ? '✂️ Modo cuchilla: cada clic en el vídeo lo corta (A para volver)' : 'Modo normal'); mtHoverSet(MT.hover); mtDirty(); }
 function mtHoverSet(h) {
   MT.hover = h; const cv = $('mtCv'); let cur = 'default', tip = '';
   if (MT.blade && h && (h.t === 'seg' || h.t === 'edge')) { if (cv.style.cursor !== 'crosshair') cv.style.cursor = 'crosshair'; if (MT.tip !== 'c') { MT.tip = 'c'; cv.title = 'Clic para cortar aquí'; } return; }
   if (h) { tip = MT_TIP[h.t] || '';
-    cur = h.t === 'edge' || (h.t === 'cap' && h.mode !== 'move') ? MT_CUR : h.t === 'bound' ? 'ew-resize' : h.t === 'ph' ? 'move' : ['part', 'title', 'titleadd', 'subadd'].includes(h.t) ? 'pointer' : 'default'; }
+    cur = h.t === 'edge' || h.t === 'tedge' || (h.t === 'cap' && h.mode !== 'move') ? MT_CUR : h.t === 'title' ? 'grab' : h.t === 'bound' ? 'ew-resize' : h.t === 'ph' ? 'move' : ['part', 'title', 'titleadd', 'subadd'].includes(h.t) ? 'pointer' : 'default'; }
   if (cv.style.cursor !== cur) cv.style.cursor = cur; if (MT.tip !== tip) { MT.tip = tip; cv.title = tip; }
 }
 
@@ -508,7 +508,8 @@ function mtDown(ev) {
   else if (h.t === 'bound') { MT.drag = { ...base, type: 'bound', i: h.i }; }
   else if (h.t === 'part') { const sc = clipMeta.scenes || [], x = sc[h.i]; MT.drag = { ...base, type: 'ppart', i: h.i, s0: x ? x.s : 0, e0: x ? x.e : 0, pe0: sc[h.i - 1] ? sc[h.i - 1].s : null, ne0: sc[h.i + 1] ? sc[h.i + 1].e : null }; }
   else if (h.t === 'cap') { const c = captions[h.i]; MT.sel = { t: 'cap', i: h.i }; mtInspClose(); MT.drag = { ...base, type: 'cap', i: h.i, mode: h.mode, start0: c.start, end0: c.end, w0: (c.words || []).map(w => ({ ...w })), moved: false }; const k = segs.findIndex(g => c.start >= g.s - 1e-3 && c.start < g.e); }
-  else if (h.t === 'title' || h.t === 'titleadd' || h.t === 'subadd') { MT.drag = { ...base, type: 'pclick', what: h.t }; }
+  else if (h.t === 'title' || h.t === 'tedge') { const r = ttRange(); MT.drag = { ...base, type: 'ptitle', h: h.t === 'tedge' ? h.h : 'm', a0: r[0], b0: r[1], moved: false }; }
+  else if (h.t === 'titleadd' || h.t === 'subadd') { MT.drag = { ...base, type: 'pclick', what: h.t }; }
   else if (h.t === 'ruler' || h.t === 'ph') { MT.drag = { ...base, type: 'seek' }; mtScrub(vx); }   // la regla o la propia línea blanca: se arrastra la línea
   else MT.drag = { ...base, type: 'pick', y0: vy };   // un hueco: con un clic la línea va ahí y se suelta lo elegido; arrastrando sale el marco para elegir varias cosas
   if (MT.drag.type !== 'pick') MT.msel.clear();
@@ -520,6 +521,17 @@ function mtDragMove() {
   if (d.type === 'pan') { MT.sx = mtClamp(d.sx0 - (vx - d.x0), 0, MT.max); MT.sxT = null; return; }
   if (d.type === 'scroll') { MT.sx = mtClamp(d.sx0 + (vx - d.x0) / Math.max(1, MT.vw - d.tw) * MT.max, 0, MT.max); MT.sxT = null; return; }
   if (d.type === 'pclick') return;
+  if (d.type === 'ptitle') {   // el título: se mueve entero o se acorta por un borde (no tiene que durar todo el clip)
+    if (!d.moved && Math.abs(vx - d.x0) < 4) return; d.moved = true;
+    const D = Math.max(0.1, totalDur()), len = d.b0 - d.a0; let a = d.a0, b = d.b0;
+    if (d.h === 'm') { a = mtClamp(d.a0 + dts, 0, Math.max(0, D - len)); b = a + len; }
+    else if (d.h === 's') a = mtClamp(d.a0 + dts, 0, d.b0 - 0.3);
+    else b = mtClamp(d.b0 + dts, d.a0 + 0.3, D);
+    const snapT = x => { const y = mtSnapOut(x, ['ph', 'cuts', 'caps']); return Math.abs(y - x) * MT.pps < 8 ? y : x; };
+    if (d.h === 's') a = Math.min(snapT(a), b - 0.3); else if (d.h === 'e') b = Math.max(snapT(b), a + 0.3);
+    trk.title.a = a < 0.02 ? 0 : +a.toFixed(3); trk.title.b = b > D - 0.02 ? null : +b.toFixed(3);
+    MT.bub = { x: vx, text: 'Título · ' + fmtS(a) + ' – ' + fmtS(b) }; tlSig = ''; mtDirty(); return;
+  }
   if (d.type === 'pick') { if (Math.hypot(vx - d.x0, P.y - d.y0) < 4) return; d.type = 'marq'; if (MT.sel && MT.sel.t !== 'part') MT.sel = null; mtInspClose(); }
   if (d.type === 'marq') {   // marco de selección: se elige todo lo que toca (trozos de vídeo y subtítulos)
     const ox = d.x0 + d.sx0 - MT.sx, xa = Math.min(ox, vx), xb = Math.max(ox, vx), ya = Math.min(d.y0, P.y), yb = Math.max(d.y0, P.y), on = l => yb >= ML[l][0] && ya <= ML[l][0] + ML[l][1]; d.r = [xa, ya, xb, yb]; MT.msel.clear();
@@ -580,6 +592,7 @@ function mtUp(ev) {
   if (d.type === 'none') return;
   if (d.type === 'mpart') { pushHistory(); MT.sel = { t: 'part', i: d.i }; return; }
   if (d.type === 'pclick') { if (d.what === 'subadd') mtSubsAdd(); else { const t = $('seTitle'); t.focus(); t.select(); } return; }
+  if (d.type === 'ptitle') { if (d.moved) { pushHistory(); try { seTtUI(); } catch {} } else { try { seTabSet('texto'); } catch {} const t = $('seTitle'); t.focus(); t.select(); } return; }
   if (d.type === 'move') {
     const [g] = segs.splice(d.k, 1), to = Math.min(d.to == null ? d.k : d.to, segs.length); segs.splice(to, 0, g); pseg = to; seekOut(segStart(to));
     if (to !== d.k) { pushHistory(); try { renderFlags(); } catch {} } return;
@@ -599,7 +612,10 @@ function mtCtx(ev) {   // botón derecho
     items.push({ icon: '🎛️', label: 'Cambiar o ajustar esta plantilla', act: () => mtInsp(i) }, { icon: '▦', label: 'Otra plantilla desde aquí', act: mtScene });
     if (sc && i > 0) items.push({ icon: '⟵', label: 'Unir con la parte anterior', act: () => mtPartMerge(i, -1) }); if (sc && i >= 0 && i < sc.length - 1) items.push({ icon: '⟶', label: 'Unir con la parte siguiente', act: () => mtPartMerge(i, 1) }); }
   else if (h.t === 'cap') { MT.sel = { t: 'cap', i: h.i }; title = 'Subtítulo'; items.push({ icon: '✏️', label: 'Cambiar el texto', act: () => mtCapEdit(h.i) }, { icon: '🗑️', label: 'Eliminar este subtítulo', key: 'Supr', danger: true, act: () => mtCapDel(h.i) }, { sep: 1 }, { icon: '🙈', label: 'Quitar todos los subtítulos', act: mtSubsHide }); }
-  else if (h.t === 'title') { title = 'Título'; items.push({ icon: '✏️', label: 'Cambiar el título', act: () => { $('seTitle').focus(); $('seTitle').select(); } }); }
+  else if (h.t === 'title' || h.t === 'tedge') { title = 'Título'; items.push({ icon: '✏️', label: 'Cambiar el título', act: () => { try { seTabSet('texto'); } catch {} $('seTitle').focus(); $('seTitle').select(); } });
+    if (!ttWhole()) items.push({ icon: '↔', label: 'Que se vea todo el clip', act: () => { trk.title.a = 0; trk.title.b = null; pushHistory(); mtDirty(); try { seTtUI(); } catch {} } });
+    items.push({ icon: '⇤', label: 'Que empiece aquí', act: () => { const [, b] = ttRange(); trk.title.a = Math.min(T, b - 0.3); pushHistory(); mtDirty(); try { seTtUI(); } catch {} } }, { icon: '⇥', label: 'Que acabe aquí', act: () => { const [a] = ttRange(); trk.title.b = Math.max(T, a + 0.3); pushHistory(); mtDirty(); try { seTtUI(); } catch {} } });
+    items.push({ icon: '✨', label: 'Animación del título', act: () => { try { seTabSet('texto'); const e = $('seTtA'); if (e) e.scrollIntoView({ block: 'center' }); } catch {} } }); }
   else { items.push({ icon: '↔', label: 'Ver todo el clip', key: 'Mayús+Z', act: mtFit }, { icon: '🧲', label: MT.snap ? 'Quitar el imán' : 'Poner el imán', key: 'N', act: mtSnapToggle });
     if (mtSubsOn() && captions.length) items.push({ icon: '🙈', label: 'Quitar los subtítulos', act: mtSubsHide }); else items.push({ icon: '💬', label: 'Poner subtítulos', act: mtSubsAdd }); }
   mtDirty(); ctxOpen(ev.clientX, ev.clientY, title, items);
@@ -652,6 +668,12 @@ function mtInsp(i) {
   const was = mtInspI; mtInspI = i; MT.sel = { t: 'part', i }; mtInspBuild(); pop.hidden = false; mtInspPlace();
   if (was == null) { pop.style.animation = 'none'; void pop.offsetWidth; pop.style.animation = ''; } mtDirty();
 }
+// el desplegable de la plantilla se cierra también al pulsar fuera de él (antes solo con la ✕)
+document.addEventListener('pointerdown', e => {
+  if (mtInspI == null) return; const pop = $('mtPop'), t = e.target;
+  if (!pop || pop.hidden || pop.contains(t) || (t.closest && t.closest('.ctxm,.ezpop,.emojipop,.fm-bk,.xp-bk,.cp-pop,input[type=color]'))) return;
+  mtInspClose();
+}, true);
 function mtInspClose() { if (mtInspI == null) return; mtInspI = null; const p = $('mtPop'); if (p) p.hidden = true; if (MT.sel && MT.sel.t === 'part') MT.sel = null; mtDirty(); }
 function mtInspPlace() {
   const pop = $('mtPop'), tl = $('seTl').getBoundingClientRect(), col = document.querySelector('#stEd .se-ctl').getBoundingClientRect(), vw = innerWidth;

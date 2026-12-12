@@ -132,6 +132,7 @@ function mcCells(n, lay, T0, AH, ratio) {
     for (let i = 0; i < c; i++) { const x = Math.round(W * i / c), x2 = Math.round(W * (i + 1) / c); cells.push({ x, y, w: x2 - x, h: y2 - y }); } });
   return { vr, cells, seam: lay === 'C' ? T0 + camsH : T0 + AH - camsH };
 }
+const rxSwapOn = () => { const e = $('rxSwap'); return !!(e && e.checked); };
 const cget = (CR, w) => !CR ? null : /^p\d$/.test(w) ? (CR.more || [])[+w.slice(1) - 2] : CR[w];
 function layout(s, vw, vh, t) {
   const eT = Math.max(0, s.edgeT || 0), eB = Math.max(0, s.edgeB || 0), T0 = eT, AH = Math.max(200, H - eT - eB);
@@ -139,6 +140,7 @@ function layout(s, vw, vh, t) {
     const cr0 = cropsAt(t || 0), nC = callOn() ? Math.max(2, Math.min(5, cr0.n || 2)) : 0, MC = nC && multiOn();
     const cH = nC ? Math.round(AH / nC) : Math.round(AH * s.ratio);
     let ir = { x: 0, y: T0, w: W, h: cH }, vr = { x: 0, y: T0 + cH, w: W, h: nC ? cH : AH - cH }, seam = T0 + cH;
+    if (!nC && rxSwapOn()) { vr = { x: 0, y: T0, w: W, h: AH - cH }; ir = { x: 0, y: T0 + AH - cH, w: W, h: cH }; seam = T0 + AH - cH; }   // la cámara abajo y lo que ve arriba
     const more = [];
     if (MC) {   // varias cámaras: «content» es lo que ven; «cam» y «more» son las cámaras
       const g = mcCells(nC, mcLay(), T0, AH, s.ratio); vr = g.vr; ir = g.cells[0]; seam = g.seam;
@@ -174,10 +176,13 @@ function layout(s, vw, vh, t) {
   }
   const sc = (W / vw) * s.zoom;
   const dw = vw * sc, dh = vh * sc;
-  const v = { x: W / 2 + s.offX - dw / 2, y: H / 2 + s.offY - dh / 2, w: dw, h: dh };
+  const band = eT > 0 || eB > 0, cy0 = band ? T0 + AH / 2 : H / 2;
+  const v = { x: W / 2 + s.offX - dw / 2, y: cy0 + s.offY - dh / 2, w: dw, h: dh };
   // seguimiento de cara: el encuadre se mueve (suave) para que la persona quede centrada
   const tr = clipMeta.track;
   if (tr && tr.on && tr.p && tr.p.length && dw > W + 2) v.x = Math.min(0, Math.max(W - dw, W / 2 + s.offX - trackAt(tr, t || 0) * dw));
+  // con bandas: el vídeo solo se ve entre el borde de arriba y el de abajo (las bandas, negras o con el vídeo difuminado)
+  if (band) { const R = { x: 0, y: T0, w: W, h: AH }; return { split: false, band: true, vr: R, video: v, subArea: R, top: T0, bot: T0 + AH }; }
   return { split: false, vr: v, video: v, subArea: v };
 }
 

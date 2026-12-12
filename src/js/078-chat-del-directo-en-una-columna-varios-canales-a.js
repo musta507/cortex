@@ -87,7 +87,15 @@ function lcUI() {
 }
 setTimeout(() => {
   if (!$('lvChatB')) return;
-  $('lvChatB').onclick = () => { ezPref('chatOpen', lcOpen() ? '0' : '1'); lcUI(); };
+  $('lvChatB').onclick = () => { LC.auto = false; ezPref('chatOpen', lcOpen() ? '0' : '1'); lcUI(); };
+  // al abrir el editor del directo, el chat se cierra solo (se puede volver a abrir con el editor abierto);
+  // al cerrar el editor, si lo había cerrado él, vuelve a abrirse
+  { const ed = $('stEd'); let was = ed ? ed.hidden : true;
+    if (ed) new MutationObserver(() => {
+      if (ed.hidden === was) return; was = ed.hidden;
+      if (!ed.hidden && lcOpen()) { LC.auto = true; ezPref('chatOpen', '0'); lcUI(); }
+      else if (ed.hidden && LC.auto) { LC.auto = false; ezPref('chatOpen', '1'); lcUI(); }
+    }).observe(ed, { attributes: true, attributeFilter: ['hidden'] }); }
   $('lcX').onclick = () => { ezPref('chatOpen', '0'); lcUI(); };
   $('lcNew').onclick = () => { const l = $('lcList'); l.scrollTop = l.scrollHeight; LC.sig = ''; lcTick(); };
   $('lcList').addEventListener('scroll', () => { const l = $('lcList'); if (!$('lcNew').hidden && l.scrollHeight - l.scrollTop - l.clientHeight < 60) { LC.sig = ''; lcTick(); } });

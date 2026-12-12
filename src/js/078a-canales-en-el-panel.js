@@ -84,12 +84,15 @@ function lvChanBar(st, S) {
 function lvChanFit() {
   const bar = document.querySelector('#livePage .lv-cbar'), row = bar && bar.querySelector('.lv-crow'); if (!row) return;
   const head = bar.closest('.lv-head'), over = () => row.scrollWidth > row.clientWidth + 1;
-  bar.classList.remove('folded'); row.classList.remove('ovf'); if (head) head.classList.remove('two');
-  if (!row.clientWidth) return;
-  // primero, todo en una fila; si no caben los canales, se recogen los que no están en directo;
-  // si aun así no caben, los canales bajan a su propia fila (enteros), en vez de cortarse
-  if (over() && row.querySelector('.more')) bar.classList.add('folded');
-  if (over() && head) { head.classList.add('two'); bar.classList.remove('folded'); if (over() && row.querySelector('.more')) bar.classList.add('folded'); }
+  bar.classList.remove('folded'); row.classList.remove('ovf'); if (head) head.classList.remove('two', 'ic', 'ic2');
+  if (!row.clientWidth && !(head && head.clientWidth)) return;
+  // la cabecera va SIEMPRE en una sola fila (nunca baja nada a otra fila). Si no cabe, por orden:
+  // 1) los canales sin directo se recogen en «N sin directo»; 2) los botones de arriba se quedan solo con su icono;
+  // 3) se esconden los minutos de los canales no elegidos y el «Pronto»; 4) la fila de canales se desliza con la rueda
+  const tight = () => over() || row.clientWidth < 140;
+  if (tight() && row.querySelector('.more')) bar.classList.add('folded');
+  if (tight() && head) head.classList.add('ic');
+  if (tight() && head) head.classList.add('ic2');
   row.classList.toggle('ovf', row.scrollWidth > row.clientWidth + 1);
   if (row.classList.contains('ovf')) row.scrollLeft = lvChanFit.x || 0;   // la fila se vuelve a pintar cada poco: se queda donde la dejaste
   lvChanEdges(row);

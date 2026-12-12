@@ -2,9 +2,27 @@
 const SNAP = 26;
 function canvasPt(e) { const r = cv.getBoundingClientRect(); return { x: (e.clientX - r.left) * W / r.width, y: (e.clientY - r.top) * H / r.height }; }
 const inR = (p, b) => b && p.x >= b.x && p.x <= b.x + b.w && p.y >= b.y && p.y <= b.y + b.h;
+// el logo solo se coge si el ratón está encima del dibujo (no en la parte transparente de alrededor):
+// los logos sin fondo suelen traer mucho margen vacío y tapaban el vídeo al querer moverlo
+const LOGO_A = { img: null, w: 0, h: 0, a: null };
+function logoHit(p) {
+  const T = boxes.logoT; if (!T || !T.img || !T.img.naturalWidth) return true;
+  if (LOGO_A.img !== T.img) {
+    LOGO_A.img = T.img; LOGO_A.a = null;
+    try { const k = Math.min(1, 256 / Math.max(T.img.naturalWidth, T.img.naturalHeight)), w = Math.max(1, Math.round(T.img.naturalWidth * k)), h = Math.max(1, Math.round(T.img.naturalHeight * k));
+      const c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(T.img, 0, 0, w, h);
+      const d = x.getImageData(0, 0, w, h).data, a = new Uint8Array(w * h); for (let i = 0; i < a.length; i++) a[i] = d[i * 4 + 3]; LOGO_A.w = w; LOGO_A.h = h; LOGO_A.a = a; } catch { LOGO_A.a = null; }
+  }
+  if (!LOGO_A.a) return true;   // si no se puede leer la imagen, como antes: todo el recuadro
+  const dx = p.x - T.cx, dy = p.y - T.cy, c = Math.cos(-T.rot), s = Math.sin(-T.rot);
+  const u = (dx * c - dy * s) / T.lw + 0.5, v = (dx * s + dy * c) / T.lh + 0.5;
+  const X = Math.round(u * LOGO_A.w), Y = Math.round(v * LOGO_A.h), R = Math.max(2, Math.round(LOGO_A.w * 0.03));   // un pelín de margen para logos muy finos
+  for (let yy = Y - R; yy <= Y + R; yy++) for (let xx = X - R; xx <= X + R; xx++) if (xx >= 0 && yy >= 0 && xx < LOGO_A.w && yy < LOGO_A.h && LOGO_A.a[yy * LOGO_A.w + xx] > 40) return true;
+  return false;
+}
 function hit(p) {
   const tk = hitText(p); if (tk) return tk;
-  if (inR(p, boxes.logo)) return 'logo';
+  if (inR(p, boxes.logo) && logoHit(p)) return 'logo';
   for (const k of ['sub', 'title']) {
     const b = boxes[k];
     if (b && p.x >= b.x - 30 && p.x <= b.x + b.w + 30 && p.y >= b.y - 25 && p.y <= b.y + b.h + 25) return k;
@@ -14,8 +32,8 @@ function hit(p) {
 function hitAny(p) {
   const k = hit(p); if (k) return k;
   const L = lastLayout;
-  if (L && L.split && L.top != null && Math.abs(p.y - L.top) < 24 && p.y < L.top + 24) return 'edgeT';
-  if (L && L.split && L.bot != null && Math.abs(p.y - L.bot) < 24 && p.y > L.bot - 24) return 'edgeB';
+  if (L && (L.split || L.band) && L.top != null && Math.abs(p.y - L.top) < 24 && p.y < L.top + 24) return 'edgeT';
+  if (L && (L.split || L.band) && L.bot != null && Math.abs(p.y - L.bot) < 24 && p.y > L.bot - 24) return 'edgeB';
   if (L && L.split && (!L.call || (L.multi && mcLay() !== 'B')) && Math.abs(p.y - L.seam) < 28) return 'seam';
   if (L && L.more) for (let i = 0; i < L.more.length; i++) if (inR(p, L.more[i].R)) return 'p' + (i + 2);
   if (L && L.react && inR(p, L.ir)) return 'cam';
@@ -223,7 +241,7 @@ cv.addEventListener('pointermove', e => {
     let v = Math.round(top ? drag.et + ddy : drag.eb - ddy); if (v < 24) v = 0;
     setRange(top ? 'edgeT' : 'edgeB', Math.max(0, Math.min(H - other - 700, v))); tlSig = '';
   } else if (drag.k === 'seam') {
-    const sign = multiOn() && mcLay() === 'C' ? -1 : layoutMode === 'react' || imgPos === 'bottom' ? 1 : -1;
+    const sign = multiOn() && mcLay() === 'C' ? -1 : layoutMode === 'react' ? (!callOn() && rxSwapOn() ? -1 : 1) : imgPos === 'bottom' ? 1 : -1;
     setRange('ratio', Math.round(Math.min(85, Math.max(25, drag.ratio + sign * ddy / H * 100))));
   } else if (drag.k === 'title') {
     pos.tx = snap(drag.tx + ddx, 'x'); snapY = false; pos.ty = drag.ty + ddy;

@@ -171,7 +171,8 @@ function ovKey(t, T, s, L, dy) {
   }
   let tx = ''; if (!trk.text.hide) for (const x of texts) if (T >= x.start && T < x.end) tx += JSON.stringify(x);
   const A = L.subArea || {};
-  return [JSON.stringify(s), JSON.stringify(pos), titleStyle, boxMode, [...titleHL].join(','), trk.title.hide ? 1 : 0, trk.caps.hide ? 1 : 0, trk.text.hide ? 1 : 0, trk.logo.hide ? 1 : 0,
+  const ta = s.title.trim() && !trk.title.hide ? ttAnimAt(T) : null;
+  return [JSON.stringify(s), JSON.stringify(pos), titleStyle, boxMode, [...titleHL].join(','), trk.title.hide ? 1 : 0, ta ? ta.key : 'h', trk.caps.hide ? 1 : 0, trk.text.hide ? 1 : 0, trk.logo.hide ? 1 : 0,
     L.split ? 1 : 0, L.seam, dy, A.x, A.y, A.w, A.h, cap, tx, logo ? logo.img.src.length + ':' + logoPos.x + ':' + logoPos.y + ':' + logoAuto.dy : ''].join('|');
 }
 function ovDraw(fn, key) {
@@ -208,7 +209,7 @@ function draw0(t, forExport, src, T) {
   if (L.react) drawCam(L.ir, src, vw, vh, ready, L.cr);
   else if (L.split) drawImageIn(L.ir, s);
   if (L.more) for (const m of L.more) drawCam(m.R, src, vw, vh, ready, { cam: m.k, camFx: 0.5 });
-  if (L.split) {
+  if (L.split || L.band) {
     ctx.save(); ctx.beginPath(); ctx.rect(L.vr.x, L.vr.y, L.vr.w, L.vr.h); ctx.clip();
   }
   if (ready) {
@@ -220,7 +221,7 @@ function draw0(t, forExport, src, T) {
     // Reacción con contenido entero (tweet, web, YouTube): fondo difuminado del propio contenido
     if (L.react && L.contain) { const c0 = L.crop || L.src; blurInto(src, c0.x, c0.y, c0.w, c0.h, L.vr, 2); }
     ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = PVQ.lite ? 'low' : 'high';
-    if (antiRot()) rotDraw(src, L.src || null, dx, dy, dw, dh, L.split || L.react ? L.vr : { x: 0, y: 0, w: W, h: H });
+    if (antiRot()) rotDraw(src, L.src || null, dx, dy, dw, dh, L.split || L.react || L.band ? L.vr : { x: 0, y: 0, w: W, h: H });
     else if (L.src) ctx.drawImage(src, L.src.x, L.src.y, L.src.w, L.src.h, dx, dy, dw, dh);
     else ctx.drawImage(src, dx, dy, dw, dh);
   } else if (!loaded) {
@@ -231,14 +232,16 @@ function draw0(t, forExport, src, T) {
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.fillText('Tu clip horizontal aparecerá aquí', L.vr.x + L.vr.w / 2, L.vr.y + L.vr.h * 0.32);
   }
-  if (L.split) ctx.restore();
+  if (L.split || L.band) ctx.restore();
 
   // todo lo que va por encima del vídeo (título, subtítulos, textos y logo). Al exportar se pinta en una capa aparte que solo
   // se rehace cuando cambia algo (una palabra nueva, otro subtítulo…): el resto de fotogramas reutilizan la capa ya pintada
   const over = () => {
   /* título */
   boxes.title = null;
-  if (s.title.trim() && !trk.title.hide) {
+  const TA = s.title.trim() && !trk.title.hide ? ttAnimAt(T) : null;
+  if (TA) {
+    ctx.save();
     const isBox = titleStyle === 'box';
     const size = s.titleSize, lh = size * s.titleLH;
     const padX = isBox ? s.boxPX : 0, padY = isBox ? s.boxPY : 0;
@@ -266,10 +269,12 @@ function draw0(t, forExport, src, T) {
     const maxLW = Math.max(...lines.map(l => l.w));
     const space = ctx.measureText(' ').width, mid = bodyMid(s.titleUpper || !hasLower(s.title));
     boxes.title = { x: cx - maxLW / 2 - padX, y: top - padY, w: maxLW + 2 * padX, h: blockH + 2 * padY };
+    if (TA.al < 1) ctx.globalAlpha *= TA.al;
+    if (TA.sc !== 1 || TA.dy) { const b = boxes.title, ox = b.x + b.w / 2, oy = b.y + b.h / 2; ctx.translate(ox, oy + TA.dy); ctx.scale(TA.sc, TA.sc); ctx.translate(-ox, -oy); }
 
     if (isBox) {
       ctx.save();
-      ctx.fillStyle = s.boxColor; ctx.globalAlpha = s.boxOp == null ? 1 : s.boxOp;
+      ctx.fillStyle = s.boxColor; ctx.globalAlpha = (s.boxOp == null ? 1 : s.boxOp) * TA.al;
       const drawBoxes = () => {
         if (boxMode === 'single') { const b = boxes.title; roundBox(b.x, b.y, b.w, b.h, s.boxR); }
         else drawRowBoxes(lines.map((l, i) => { const c = top + size / 2 + i * lh; return { x0: cx - l.w / 2 - padX, x1: cx + l.w / 2 + padX, y0: c - size / 2 - padY, y1: c + size / 2 + padY }; }), s.boxR);
@@ -296,6 +301,7 @@ function draw0(t, forExport, src, T) {
       }
     });
     ctx.shadowBlur = 0; ctx.shadowOffsetY = 0; ctx.letterSpacing = '0px';
+    ctx.restore();
   }
 
   /* subtítulos */
@@ -386,6 +392,7 @@ function draw0(t, forExport, src, T) {
     ctx.restore();
     if (rot) { const c = Math.abs(Math.cos(rot)), sn = Math.abs(Math.sin(rot)), bw = lw * c + lh * sn, bh = lw * sn + lh * c; boxes.logo = { x: x + lw / 2 - bw / 2, y: y + lh / 2 - bh / 2, w: bw, h: bh }; }
     else boxes.logo = { x, y, w: lw, h: lh };
+    boxes.logoT = { cx: x + lw / 2, cy: y + lh / 2, lw, lh, rot, img: logo.img };
   }
   };
   if (forExport && ovOn && ovHas(s)) ovDraw(over, ovKey(t, T, s, L, dy)); else over();
@@ -408,7 +415,7 @@ function draw0(t, forExport, src, T) {
   const stS = selTextId();
   if (stS != null && txtBoxes[stS]) drawTextSel(txtBoxes[stS], !!drag);
   if (hover && hover.startsWith('txt:') && +hover.slice(4) !== stS && txtBoxes[hover.slice(4)]) { const b = txtBoxes[hover.slice(4)]; ctx.save(); ctx.translate(b.x, b.y); ctx.rotate(b.rot * Math.PI / 180); ctx.strokeStyle = '#20d5c8'; ctx.lineWidth = 3; ctx.setLineDash([16, 10]); ctx.strokeRect(-b.w / 2 - 18, -b.h / 2 - 16, b.w + 36, b.h + 32); ctx.restore(); }
-  if (L.split && L.top != null && ['edgeT', 'edgeB'].some(x => sel === x || hover === x || (drag && drag.k === x))) {
+  if ((L.split || L.band) && L.top != null && ['edgeT', 'edgeB'].some(x => sel === x || hover === x || (drag && drag.k === x))) {
     const ey = (sel === 'edgeT' || hover === 'edgeT' || (drag && drag.k === 'edgeT')) ? L.top : L.bot;
     ctx.save(); ctx.fillStyle = '#ffd23f'; ctx.fillRect(0, Math.max(0, Math.min(H - 6, ey - 3)), W, 6);
     ctx.beginPath(); ctx.arc(W / 2, Math.max(22, Math.min(H - 22, ey)), 22, 0, Math.PI * 2); ctx.fill(); ctx.restore();

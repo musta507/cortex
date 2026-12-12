@@ -92,6 +92,8 @@ function mcApply(r, quiet, later) {
   try { mcOptsSync(); } catch {}
   if (!quiet) toast(cams.length >= 2 ? `${cams.length} cámaras encontradas · arrastra cada una para encuadrarla, la rueda acerca o aleja`
     : later ? 'He puesto 3 cámaras abajo por ahora: la IA las sigue buscando' : 'No he encontrado bien las cámaras: he puesto 3 abajo. Ajusta cada una con el ratón o elige cuántas hay');
+  // si la IA no las ha encontrado, se abre la ventana para marcar cada cara a mano (solo con el editor del directo a la vista)
+  if (!quiet && !later && cams.length < 2 && typeof fmOpen === 'function' && !$('stEd').hidden && !exporting) setTimeout(() => { try { fmOpen(); } catch {} }, 300);
   return cams.length >= 2;
 }
 async function mcDetect() {
