@@ -23,6 +23,7 @@ let stBusy = false, stDetM = null, stMarkAt = null, stDrag = false;
 const stThumbs = []; let stThC = null;
 setInterval(() => {
   try {
+    if (edOnLive() && !perfHigh() && (stThumbs.k = ((stThumbs.k || 0) + 1) % 3)) return;   // con un clip abierto al lado, una foto cada 3 s
     const v = $('lvMiniV'); if (!stOn() || !lvHls || !v || v.hidden || v.paused || v.readyState < 2 || !v.videoWidth) return;
     if (!stThC) { stThC = document.createElement('canvas'); stThC.width = 320; stThC.height = 180; }
     stThC.getContext('2d').drawImage(v, 0, 0, 320, 180);

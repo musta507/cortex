@@ -68,7 +68,9 @@ function lcDraw(SS, hide) {
   list.replaceChildren(fr); list.scrollTop = list.scrollHeight;
 }
 async function lcTick() {
-  if (LC.busy) return; LC.busy = true;
+  if (LC.busy) return;
+  if (edOnLive() && !perfHigh() && LC.sig && (LC.skip = ((LC.skip || 0) + 1) % 3)) return;   // con un clip abierto al lado, el chat se repinta cada 4,5 s en vez de cada 1,5
+  LC.busy = true;
   try {
     const box = $('lvChat'); if (!box || box.hidden || $('livePage').hidden || document.hidden) return;
     const SS = Object.values(liveSessions).filter(s => s.on && s.status).sort((a, b) => String(a.status.slug).localeCompare(String(b.status.slug))), hide = lcHidden();

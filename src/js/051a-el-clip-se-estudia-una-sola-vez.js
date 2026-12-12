@@ -35,11 +35,12 @@ function thumbFill(tv, mt) {
   try {
     for (const [F, fw] of [[typeof mtFr !== 'undefined' ? mtFr : null, 160], [typeof ezFrames !== 'undefined' ? ezFrames : null, 256]]) {
       if (!F || F.file !== file || !F.list || !F.D) continue;
+      if (fw === 256 && !$('ezTrim').offsetParent) continue;   // los de la pantalla de recortar, solo si está a la vista
       const i = Math.round(mt * (F.n - 1) / F.D); if (i < 0 || i >= F.n || F.list[i]) continue;
       const c = document.createElement('canvas'); c.width = fw; c.height = Math.max(2, Math.round(fw * (tv.videoHeight || 9) / (tv.videoWidth || 16))); c.getContext('2d').drawImage(tv, 0, 0, c.width, c.height); F.list[i] = c;
     }
     // y las de la línea de tiempo de abajo
-    if (typeof thumbsFor !== 'undefined' && thumbsFor === file && thumbStep > 0) {
+    if (typeof thumbsFor !== 'undefined' && thumbsFor === file && thumbStep > 0 && !edCovered()) {   // (solo si esa línea de tiempo se ve)
       const i = Math.floor((mt - thumbT0) / thumbStep);
       if (i >= 0 && i < 400 && !thumbs[i] && Math.abs(mt - (thumbT0 + (i + 0.5) * thumbStep)) < thumbStep * 0.45) {
         const c = document.createElement('canvas'); c.height = 52; c.width = Math.round(52 * (tv.videoWidth || 16) / (tv.videoHeight || 9)); c.getContext('2d').drawImage(tv, 0, 0, c.width, c.height); thumbs[i] = c;
@@ -65,7 +66,7 @@ async function scanPass(S) {
     // velocidad: la que haga falta para que la pasada dure unos 2 s (los clips cortos no necesitan correr y salen con más detalle);
     // si aun así el ordenador no llega al final, se repite una vez más despacio
     let got = 0;
-    const sf = (typeof demuxFps !== 'undefined' && demuxFps) || (typeof fpsEst !== 'undefined' && fpsEst) || 60, top = Math.max(2, Math.min(16, Math.round(480 / sf)));   // 60 fps → 8x; 30 fps → 16x
+    const sf = (typeof demuxFps !== 'undefined' && demuxFps) || (typeof fpsEst !== 'undefined' && fpsEst) || 60, calm = (edOnLive() || perfLow()) && !perfHigh(), top = Math.max(2, Math.min(16, Math.round((calm ? 240 : 480) / sf)));   // con el directo delante o en ligero, a la mitad de velocidad: tarda el doble pero no ahoga al resto   // 60 fps → 8x; 30 fps → 16x
     const r1 = Math.min(top, Math.max(1, D / 2)); S.rate = [];
     for (const rate of [r1, Math.max(1, r1 / 2)]) {
       S.rate.push(+rate.toFixed(1));
@@ -109,6 +110,9 @@ async function scanPass(S) {
 async function scanBg(S) {
   const free = async () => { while (!S.dead && scanBusy()) await sleep(60); return !S.dead && !exporting; };
   try {
+    // con el directo delante (o en rendimiento bajo) no se buscan caras «por adelantar»: la IA de caras usa la tarjeta gráfica a la vez que
+    // el directo y el clip, y daba tirones al abrir cada clip. Si eliges un formato que las necesita, se buscan en ese momento, como siempre.
+    if ((edOnLive() || perfLow()) && !perfHigh()) return;
     await faceWarm(); await loadFaceApi();
     const t0 = performance.now(); let n = 0;
     for (const i of [0, 2, 4, 1, 3, 5]) {

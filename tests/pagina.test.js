@@ -37,6 +37,47 @@ const exportBlob = p => p.evaluate(async () => {
       check('sin errores en el editor', !p.errs.length, p.errs[0]);
       await p.context().close();
     }
+    // rendimiento: la vista previa no se pinta más de 30 veces por segundo al reproducir, el panel no copia la imagen si no cambia,
+    // y con el editor abierto encima del directo el directo baja de calidad y lo de detrás se queda quieto (y vuelve al cerrarlo)
+    {
+      const p = await openWithClip(b); await p.evaluate(() => vid.pause()); await p.waitForTimeout(600);
+      const play = await p.evaluate(async () => { let n = 0; const d0 = draw; draw = function (...a) { n++; return d0.apply(this, a); }; vid.currentTime = 0.5; await sleep(300); await vid.play(); const t0 = performance.now(); await sleep(2000); const el = (performance.now() - t0) / 1000; vid.pause(); draw = d0; return { porSeg: +(n / el).toFixed(1), tope: pvFps(), modo: perfMode() }; });
+      check('al reproducir, la vista previa se pinta como mucho 30 veces por segundo (no tantas como dé la pantalla)', play.porSeg > 2 && play.porSeg <= 32 && play.tope <= 30 && play.modo === 'auto', play);
+      const modos = await p.evaluate(() => { const g = () => [perfMode(), pvFps()].join(':'); const o = [g()]; localStorage.setItem('cortex-perf', 'alto'); o.push(g()); localStorage.setItem('cortex-perf', 'bajo'); o.push(g() + ':' + perfLow()); localStorage.removeItem('cortex-perf'); PERF.slow = true; o.push(g() + ':' + perfLow()); PERF.slow = false; return o.join(' | ') + ' | ' + !!$('setPerfSel'); });
+      check('ajuste «Rendimiento»: automático 30, alto 60, bajo 24; y en automático baja solo si el ordenador va justo', modos === 'auto:30 | alto:60 | bajo:24:true | auto:24:true | true', modos);
+      const pan = await p.evaluate(async () => {
+        await sleep(600); stPend = null; $('stEd').hidden = false; cancelAnimationFrame(stEdRaf); stEdLoop(); await sleep(900);
+        const x = $('seCv').getContext('2d'), d0 = x.drawImage; let n = 0; x.drawImage = function (...a) { n++; return d0.apply(this, a); };
+        let dn = 0; const dr = draw; draw = function (...a) { dn++; return dr.apply(this, a); };
+        await sleep(2000); const quieto = n, pintado = dn; $('title').value = 'OTRO TÍTULO'; $('title').dispatchEvent(new Event('input', { bubbles: true })); await sleep(700); x.drawImage = d0; draw = dr;
+        return { quieto, pintado, conCambio: n - quieto };
+      });
+      check('el panel del clip, en pausa y sin cambios, no repinta la vista previa (y con un cambio, sí)', pan.quieto <= 6 && pan.pintado <= 8 && pan.conCambio >= 1, pan);
+      const lv = await p.evaluate(async () => {
+        const o = {}; $('home').hidden = true; $('livePage').hidden = false; stPend = null; $('stEd').hidden = false;
+        lvHls = { levels: [{ height: 160 }, { height: 360 }, { height: 480 }, { height: 720 }, { height: 1080 }], nextLevel: -1 };
+        o.abierto = [edOnLive(), edCovered(), lvEditCap(), lvHls.nextLevel];
+        localStorage.setItem('cortex-perf', 'bajo'); o.bajo = [lvEditCap(), lvHls.nextLevel]; localStorage.setItem('cortex-perf', 'alto'); o.alto = [lvEditCap(), lvHls.nextLevel]; localStorage.removeItem('cortex-perf'); lvEditCap();
+        // la línea de tiempo del editor de detrás (que no se ve) no se rehace mientras el panel está abierto
+        tlSig = ''; await sleep(500); o.detras = tlSig === '';
+        stPend = 'prep'; o.vacio = [edOnLive(), lvEditCap(), lvHls.nextLevel]; stPend = null; lvEditCap();
+        $('stEd').hidden = true; o.cerrado = [edOnLive(), lvEditCap(), lvHls.nextLevel];
+        $('livePage').hidden = true; await sleep(500); o.vuelve = tlSig !== '' && !edCovered();
+        lvHls = null; return o;
+      });
+      check('con el editor abierto encima del directo, el directo baja a 720p (360p en «bajo»; en «alto» no se toca) y lo de detrás se queda quieto',
+        JSON.stringify(lv.abierto) === '[true,true,3,3]' && JSON.stringify(lv.bajo) === '[1,1]' && JSON.stringify(lv.alto) === '[null,-1]' && lv.detras, lv);
+      check('con el editor vacío o al cerrarlo, el directo vuelve a su calidad y la línea de tiempo de detrás vuelve a funcionar', JSON.stringify(lv.vacio) === '[false,null,-1]' && JSON.stringify(lv.cerrado) === '[false,null,-1]' && lv.vuelve, lv);
+      const px = await p.evaluate(() => {
+        const sr = srcRange; Object.defineProperty(vid, 'duration', { value: 150, configurable: true }); srcRange = () => [45, 105];
+        const r = pxRange(); PX.a = r[0]; PX.b = r[1]; const dentro = pxCovers(); srcRange = () => [30, 105]; const fuera = pxCovers();
+        srcRange = sr; delete vid.duration; const corto = pxRange(); PX.a = 0; PX.b = 1e9;
+        return { r, dentro, fuera, corto: corto[0] === 0 && Math.abs(corto[1] - vid.duration) < 0.01 };
+      });
+      check('la copia ligera para arrastrar solo cubre el trozo del clip (con margen), se rehace si lo alargas, y en clips cortos es entera', px.r[0] === 41 && px.r[1] === 109 && px.dentro && !px.fuera && px.corto, px);
+      check('sin errores con los cambios de rendimiento', !p.errs.length, p.errs[0]);
+      await p.context().close();
+    }
     // exportar: normal y con el compresor atascado
     {
       const p = await openWithClip(b);
@@ -770,7 +811,7 @@ const exportBlob = p => p.evaluate(async () => {
     }
     // rapidez al cambiar de formato: el buscador de caras funciona, el clip se estudia una sola vez por detrás y Gemini afina sin hacer esperar
     {
-      const p = await openWithClip(b);
+      const p = await openWithClip(b, { init: () => { try { localStorage.setItem('cortex-perf', 'alto'); } catch {} } });   // rendimiento «alto»: las caras se buscan por adelantado (en automático, un ordenador que va justo —como el de las pruebas— no las adelanta)
       await p.route(/generativelanguage/, async r => { await new Promise(z => setTimeout(z, 700)); const many = /small webcam rectangle/.test(r.request().postData() || '');
         const ans = many ? { cams: [{ box_2d: [800, 100, 980, 300], face_box_2d: [830, 160, 930, 240] }, { box_2d: [800, 400, 980, 600], face_box_2d: [830, 460, 930, 540] }], content_box_2d: [0, 0, 780, 1000] }
           : { frames: [1, 2].map(() => ({ found: true, webcam_box_2d: [20, 20, 320, 320], face_box_2d: [80, 120, 220, 220], content_type: 'game', content_box_2d: [0, 0, 1000, 1000], framing: 'fill', zoom: 1 })) };
@@ -784,6 +825,7 @@ const exportBlob = p => p.evaluate(async () => {
         const noHang = await Promise.race([faceDet(cv).then(() => 'bien', () => 'fallo'), new Promise(r => setTimeout(() => r('colgado'), 1500))]); faceapi = real;
         // IA de caras de mentira (rápida) para probar el resto sin internet
         let looks = 0; window.loadFaceApi = async () => { faceapi = faceapi || { SsdMobilenetv1Options: function () {}, tf: { getBackend: () => 'prueba' } }; return faceapi; }; window.faceDet = async () => { looks++; await new Promise(r => setTimeout(r, 5)); return []; };
+        if (clipScan) scanDrop(clipScan);   // el estudio que arrancó solo al abrir pudo toparse con la librería de caras de verdad (sin internet falla, y ahora llega antes): se repite con la de mentira
         const S = scanGet() || scanStart(); const okF = await S.framesP, okP = await S.pass;
         const f3 = await sampleFrames(3), f6 = await sampleFrames(6);
         for (let i = 0; i < 100 && !(S.frames.every(c => c._facesP) && S.trackP && S.frames[4]._midP); i++) await new Promise(r => setTimeout(r, 100));

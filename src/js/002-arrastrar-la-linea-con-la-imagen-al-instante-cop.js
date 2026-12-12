@@ -1,7 +1,17 @@
 /* ---------- arrastrar la línea con la imagen al instante: copia ligera del clip en la que cada fotograma se puede mostrar sin esperar ----------
    El vídeo de verdad tarda en saltar (tiene que leer desde el último fotograma completo). Mientras salta, se enseña el fotograma exacto
    de esta copia (más pequeña) y en cuanto el vídeo de verdad llega, se ve a calidad completa. */
-var PX = { file: null, ready: false, busy: false, v: null, c: null, url: null, off: 0, want: null, req: null, pend: null };
+var PX = { file: null, ready: false, busy: false, v: null, c: null, url: null, off: 0, want: null, req: null, pend: null, a: 0, b: 1e9 };
+// la copia ligera solo cubre el trozo del clip (con 4 s de margen a cada lado), no todo el archivo: un clip sacado del directo trae
+// 45 s antes y 30 s después «por si lo alargas», a 60 fotogramas por segundo, y copiarlo entero tenía al ordenador un minuto largo
+// descodificando y comprimiendo vídeo por detrás mientras editabas. Si alargas el clip fuera de lo copiado, se rehace sola.
+const PX_PAD = 4;
+function pxRange() {
+  const D = vid.duration || 0; let a = 0, b = D;
+  try { if (D > 45) { const r = srcRange(); a = Math.max(0, r[0] - PX_PAD); b = Math.min(D, r[1] + PX_PAD); } } catch {}
+  return [a, b];
+}
+function pxCovers() { try { const D = vid.duration || 0; if (D <= 45) return true; const r = srcRange(); return r[0] >= PX.a - 0.3 && r[1] <= PX.b + 0.3; } catch { return true; } }
 function pxWantOut(T) { try { PX.want = segs.length ? locate(Math.max(0, Math.min(totalDur() - 0.0005, T))).t : T; } catch { PX.want = null; } }
 function pxSeek(p) {
   const v = PX.v; if (!v) return;
@@ -12,6 +22,7 @@ function pxSeek(p) {
 // lienzo del tamaño del vídeo con el fotograma de la copia ligera para el segundo t del original (o null si aún no está)
 function pxFrame(t) {
   if (!PX.ready || PX.file !== file || !PX.v || PX.v.readyState < 2) return null;
+  if (t < PX.a - 0.05 || t > PX.b + 0.05) return null;   // fuera de lo copiado: se espera al vídeo de verdad, como antes de existir la copia
   const p = Math.max(0, Math.min((PX.v.duration || 0) - 0.001, t - PX.off - 0.45 / (PX.fps || 30)));   // la copia cambia de fotograma medio fotograma antes: se compensa
   pxSeek(p);
   const w = vid.videoWidth || 1920, h = vid.videoHeight || 1080, c = PX.c;
@@ -22,7 +33,7 @@ function pxFrame(t) {
 async function pxBuild() {
   if (typeof isOff === 'function' && isOff('px')) return;
   const f = file;
-  if (!f || PX.busy || exporting || (PX.file === f && PX.ready)) return;
+  if (!f || PX.busy || exporting || (PX.file === f && PX.ready && pxCovers())) return;
   if (!('VideoEncoder' in window) || !('VideoDecoder' in window) || typeof OffscreenCanvas === 'undefined') return;
   if (!(vid.duration > 0) || vid.duration > 1200 || !vid.videoWidth) return;   // directos de horas: no
   PX.busy = true;
@@ -32,7 +43,10 @@ async function pxBuild() {
     const M = await movieIndex(f), samples = M.vs, config = M.vcfg; stop();
     if (!samples.length || !config || !(await VideoDecoder.isConfigSupported(config)).supported) throw new Error('px: códec');
     const vw = vid.videoWidth, vh = vid.videoHeight, pw = Math.min(640, vw) & ~1, ph = Math.max(2, Math.round(pw * vh / vw / 2) * 2);
-    const fps = Math.max(1, Math.min(60, Math.round(samples.length / vid.duration)));
+    const fps0 = Math.max(1, Math.min(60, Math.round(samples.length / vid.duration)));
+    // para arrastrar la línea bastan 15 fotogramas por segundo (10 con el directo delante o en ligero): al soltar se ve el fotograma exacto del vídeo de verdad
+    const fps = perfHigh() ? fps0 : Math.min(fps0, edOnLive() || perfLow() ? 10 : 15);
+    const [RA, RB] = pxRange();
     let ecfg = null;
     for (const codec of ['avc1.42001f', 'avc1.4d001f', 'avc1.640028']) {
       const c = { codec, width: pw, height: ph, bitrate: 5e6, framerate: fps, avc: { format: 'avc' } };
@@ -49,7 +63,7 @@ async function pxBuild() {
     dec = new VideoDecoder({ output: fr => {
       try {
         const t = fr.timestamp / 1e6 - firstTs;
-        if (t > lastT + 1e-4 && !err) {
+        if (t >= RA - 1e-3 && t <= RB + 0.05 && t > lastT + 1 / fps - 0.004 && !err) {
           lastT = t; if (first == null) first = t;
           ox.drawImage(fr, 0, 0, pw, ph);
           const vf = new VideoFrame(oc, { timestamp: Math.round(t * 1e6), duration: Math.round(1e6 / fps) });
@@ -59,8 +73,11 @@ async function pxBuild() {
       fr.close();
     }, error: e => err = e });
     dec.configure(config);
-    for (let i = 0; i < samples.length;) {
-      const j = Math.min(samples.length, i + 120), part = samples.slice(i, j), data = await loadSampleData(f, part); stop();
+    // solo se descodifica desde el fotograma completo anterior al trozo hasta el primero de después
+    let i0 = 0, i1 = samples.length; const tOf = s => s.cts / s.timescale - firstTs;
+    for (let i = 0; i < samples.length; i++) { const s = samples[i]; if (!s.is_sync) continue; const t = tOf(s); if (t <= RA) i0 = i; else if (t > RB + 0.5) { i1 = i; break; } }
+    for (let i = i0; i < i1;) {
+      const j = Math.min(i1, i + 120), part = samples.slice(i, j), data = await loadSampleData(f, part); stop();
       for (let k = 0; k < part.length; k++) {
         const s = part[k];
         dec.decode(new EncodedVideoChunk({ type: s.is_sync ? 'key' : 'delta', timestamp: Math.round(s.cts * 1e6 / s.timescale), duration: Math.round(s.duration * 1e6 / s.timescale), data: data[k] }));
@@ -89,7 +106,7 @@ async function pxBuild() {
     v.addEventListener('seeked', () => { if (PX.pend != null) { const p = PX.pend; PX.pend = null; if (Math.abs(p - (PX.req ?? -1)) > 1e-4) { PX.req = p; v.currentTime = p; } } });
     if (PX.url) { try { URL.revokeObjectURL(PX.url); } catch {} }
     if (PX.v) { try { PX.v.removeAttribute('src'); PX.v.load(); } catch {} }
-    Object.assign(PX, { file: f, ready: true, v, url, fps, c: PX.c || document.createElement('canvas'), off: first || 0, req: null, pend: null });
+    Object.assign(PX, { file: f, ready: true, v, url, fps, c: PX.c || document.createElement('canvas'), off: first || 0, req: null, pend: null, a: RA, b: RB });
   } catch (e) { if (!/cancelado/.test(String(e && e.message))) console.warn('vista previa rápida:', e); }
   finally {
     PX.busy = false;
@@ -104,9 +121,12 @@ vid.addEventListener('loadeddata', () => {
   pxWaitT = setInterval(() => {
     if (++n > 150 || PX.ready || PX.busy) { if (n > 150 || PX.ready) clearInterval(pxWaitT); return; }
     let busy = false; try { busy = !!stPend || exporting || /⏳|✨ Montando|💬 Escribiendo/.test(($('seS') && $('seS').textContent) || ''); } catch {}
+    try { busy = busy || !vid.paused || pvBusy() || (typeof clipScan !== 'undefined' && clipScan && !clipScan.dead && clipScan.ms == null); } catch {}   // ni mientras se reproduce ni mientras el clip se está estudiando: de uno en uno
     if (!busy) { clearInterval(pxWaitT); pxBuild(); }
   }, 2000);
 });
+// si alargas el clip más allá de lo copiado, la copia se rehace (en reposo; mientras, sigue valiendo la anterior para su trozo)
+setInterval(() => { try { if (loaded && !exporting && !stPend && PX.ready && !PX.busy && PX.file === file && vid.paused && !pvBusy() && !document.hidden && !pxCovers()) pxBuild(); } catch {} }, 3000);
 // en qué momentos del vídeo final aparece un segundo del original (puede repetirse si duplicas trozos)
 function srcToOutAll(t) { const r = []; let acc = 0; for (const g of segs) { if (t >= g.s && t <= g.e) r.push(acc + t - g.s); acc += g.e - g.s; } return r; }
 // reproducción saltando de un trozo al siguiente

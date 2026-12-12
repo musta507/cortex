@@ -128,8 +128,10 @@ function draw(t, forExport, src, T) {
   const mine = ctx.canvas === cv;
   if (mine && (forExport || exporting)) pvApply(1);
   const q = mine ? PVQ.q : 1; if (mine) PVQ.seq++;
-  if (q === 1) { PVQ.k = 1; PVQ.lite = false; return drawSc(t, forExport, src, T); }
-  PVQ.k = q; PVQ.lite = PVQ.moving;
+  // «ligero»: mientras mueves algo o se reproduce (escalado rápido y sombras de una pasada); en pausa y al exportar, todo con el filtro bueno
+  const lite = mine && !forExport && !exporting && (PVQ.moving || (PVQ.play && !perfHigh()));
+  if (q === 1) { PVQ.k = 1; PVQ.lite = lite; try { return drawSc(t, forExport, src, T); } finally { PVQ.lite = false; } }
+  PVQ.k = q; PVQ.lite = lite;
   ctx.save(); ctx.scale(q, q);
   try { return drawSc(t, forExport, src, T); } finally { ctx.restore(); PVQ.k = 1; PVQ.lite = false; }
 }
@@ -440,7 +442,7 @@ const pvMark = () => { pvDirty = performance.now(); };
 {
   const opt = { capture: true, passive: true };
   for (const ev of ['pointerdown', 'pointerup', 'pointercancel', 'wheel', 'keydown', 'keyup', 'input', 'change', 'drop', 'paste', 'dragover']) document.addEventListener(ev, pvMark, opt);
-  document.addEventListener('pointermove', e => { if (e.buttons || e.target === cv) pvMark(); }, opt);
+  document.addEventListener('pointermove', e => { if (e.buttons || e.target === cv) pvMark(); if (e.buttons) pvBg = performance.now(); }, opt);   // arrastrando lo que sea: lo de fondo espera
   for (const ev of ['seeked', 'seeking', 'loadeddata', 'loadedmetadata', 'canplay', 'play', 'pause', 'ratechange', 'emptied', 'resize']) vid.addEventListener(ev, pvMark);
   addEventListener('resize', pvMark); document.addEventListener('visibilitychange', pvMark);
   try { document.fonts.addEventListener('loadingdone', pvMark); } catch {}
@@ -453,12 +455,16 @@ function loop() {
   // vista previa ágil: más pequeña mientras se mueve algo y un poco después; a tamaño de pantalla al reproducir; entera en reposo
   if (pvDragging()) PVQ.hot = now;
   const inter = now - PVQ.hot < PV_HOLD; PVQ.moving = inter; pvAdapt(now, inter);
+  { const was = PVQ.play; PVQ.play = playing && !exporting; if (was && !PVQ.play) pvDirty = now; }   // al parar, un fotograma con el filtro bueno
+  perfTick(now, playing);
   const q = pvWant(now, inter, playing), qCh = q !== PVQ.q;
   if (exporting && PVQ.q !== 1) pvApply(1);
   // en reposo ya no se repinta cada 0,4 s «por si acaso»: se mira si ha cambiado algo de lo que se ve (y, pase lo que pase, cada 1,5 s)
   const idle = !(pxC || playing || jumping || qCh || now - pvDirty < 350 || pvDirty > pvLast);   // (pvDirty > pvLast: tras cualquier aviso se pinta al menos una vez, aunque el ordenador vaya tan cargado que pasen más de 0,35 s entre fotogramas)
   const want = !idle || (logoAuto.due && now > logoAuto.due && !drag) || now - pvLast > 1500 || (now - pvLast > 400 && cv.offsetParent !== null && pvChanged(now));
-  if (want && (pxC || (!exporting && !(loaded && vid.readyState < 2 && !cropMode)))) {   // mientras busca, se queda el último fotograma
+  // al reproducir, la vista previa se pinta como mucho 30 veces por segundo (antes, tantas como diera la pantalla: 60, 144…, el doble o el quíntuple de trabajo para verse igual)
+  const hold = playing && !inter && !pxC && !qCh && !exporting && now - pvLast < 1000 / pvFps() - 4;
+  if (want && !hold && (pxC || (!exporting && !(loaded && vid.readyState < 2 && !cropMode)))) {   // mientras busca, se queda el último fotograma
     pvLast = now; if (!exporting) pvApply(q);
     if (pxC) draw(pxT, false, pxC);   // el vídeo de verdad aún está saltando: se ve ya el fotograma exacto de la copia ligera
     else { advancePlayback(); rxSync(); draw(vid.currentTime || 0, false); }

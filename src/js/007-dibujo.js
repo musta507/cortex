@@ -8,6 +8,16 @@ function blurInto(src, sx, sy, sw, sh, R, lvl) {
   const mw = Math.min(Math.round(R.w / 2), bw * 4), mh = Math.round(mw * R.h / R.w);
   if (midCv.width !== mw || midCv.height !== mh) { midCv.width = mw; midCv.height = mh; }
   if (blurCv.width !== bw || blurCv.height !== bh) { blurCv.width = bw; blurCv.height = bh; }
+  // al reproducir en la vista previa, el fondo difuminado se rehace 10 veces por segundo (es una mancha borrosa: no se nota) y entre medias
+  // se reutiliza: así cada fotograma lee el vídeo una vez en lugar de dos. En pausa, al mover algo con el vídeo parado y al exportar, siempre al día.
+  const bk = PVQ.lite && PVQ.play && ctx.canvas === cv ? [sx, sy, sw, sh, R.x, R.y, R.w, R.h, lvl, bw, bh].join() : '', bn = bk ? performance.now() : 0;
+  if (bk && bk === blurInto.k && bn - blurInto.at < 100) {
+    ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'low';
+    ctx.drawImage(blurCv, 0, 0, bw, bh, R.x, R.y, R.w, R.h);
+    ctx.fillStyle = `rgba(0,0,0,${[0, .3, .38, .45, .5][lvl]})`; ctx.fillRect(R.x, R.y, R.w, R.h);
+    return;
+  }
+  blurInto.k = bk; blurInto.at = bn;
   const r = Math.max(mw / sw, mh / sh) * 1.15;
   midCtx.imageSmoothingEnabled = true; midCtx.imageSmoothingQuality = PVQ.lite ? 'low' : 'high';
   midCtx.drawImage(src, sx, sy, sw, sh, (mw - sw * r) / 2, (mh - sh * r) / 2, sw * r, sh * r);

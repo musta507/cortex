@@ -170,6 +170,8 @@ async function buildThumbs() {
   for (let i = 0; i < n; i++) {
     if (thumbsFor !== my) break;
     if (thumbs[i]) continue;
+    while (thumbsFor === my && edCovered()) await new Promise(r => setTimeout(r, 700));   // esta línea de tiempo (la del editor de detrás) no se ve: no se salta por el vídeo a por sus miniaturas
+    if (thumbsFor !== my) break;
     if (typeof bgWait === 'function') { await bgWait(); if (thumbsFor !== my) break; if (thumbs[i]) continue; }
     if (!tv) { tv = document.createElement('video'); tv.muted = true; tv.preload = 'auto'; tv.src = vid.src; await new Promise(r => { tv.onloadeddata = r; tv.onerror = r; }); if (thumbsFor !== my) break; d = tv.duration || d; }
     tv.currentTime = Math.min(d - 0.05, r0 + (i + 0.5) * thumbStep);

@@ -9,18 +9,21 @@ const PV_HOLD = 160;   // ms que sigue en modo ágil después del último movimi
 const pvOff = () => typeof isOff === 'function' && isOff('agil');
 const pvTouch = () => { PVQ.hot = performance.now(); };
 // ¿el editor de detrás está tapado? (panel del clip a pantalla completa o la portada): lo que solo sirve para él se queda quieto
-const edCovered = () => { try { const e = $('stEd'); return !!(e && !e.hidden && e.classList.contains('full')) || !$('home').hidden; } catch { return false; } };
+// (el editor avanzado ya no existe: con el panel del clip abierto —a pantalla completa o al lado del directo—, o con el directo delante, el editor de detrás no se ve)
+const edCovered = () => { try { const e = $('stEd'); return !!(e && !e.hidden) || !$('home').hidden || !$('livePage').hidden; } catch { return false; } };
 const MT_HOT = { seek: 1, trim: 1, bound: 1, cap: 1, mpart: 1, move: 1 };
 // ¿se está arrastrando algo que cambia lo que se ve?
 function pvDragging() {
   try { return !!(drag || cropDrag || tlDrag || rewT || (MT.drag && MT_HOT[MT.drag.type])); } catch { return false; }
 }
 // ¿hay movimiento ahora mismo? (lo usan las tareas de fondo para apartarse)
-const pvBusy = () => PVQ.moving || performance.now() - PVQ.hot < 400;
+let pvBg = 0;
+const pvBusy = () => PVQ.moving || performance.now() - PVQ.hot < 400 || performance.now() - pvBg < 400;
 // lo que está «de adorno» detrás (miniaturas, copia ligera…) espera mientras mueves algo, y va más despacio mientras se reproduce
 async function pvCalm() {
-  for (let i = 0; i < 400 && pvBusy(); i++) await new Promise(r => setTimeout(r, 120));
-  try { if (!vid.paused && !exporting) await new Promise(r => setTimeout(r, 40)); } catch {}
+  // (antes, al reproducir solo «iban más despacio»: seguían descodificando vídeo a la vez que el clip sonaba y la imagen iba a tirones; ahora esperan a que pares, como mucho 2 min)
+  const play = () => { try { return !vid.paused && !vid.ended && !exporting; } catch { return false; } };
+  for (let i = 0; i < 1000 && (pvBusy() || play()); i++) await new Promise(r => setTimeout(r, 120));
 }
 // tamaño al que se ve la vista previa de verdad (se mira dos veces por segundo, no en cada fotograma)
 function pvFit(now) {
@@ -28,7 +31,8 @@ function pvFit(now) {
   PVQ.fitAt = now;
   try {
     const ed = $('stEd'), el = ed && !ed.hidden ? $('seCv') : cv, w = el.getBoundingClientRect().width * (window.devicePixelRatio || 1);
-    PVQ.fit = w > 0 ? Math.max(0.5, Math.min(1, Math.ceil(w * 1.15 / W * 8) / 8)) : 1;
+    const low = perfLow();   // en ligero: justo al tamaño de pantalla y hasta 3/8
+    PVQ.fit = w > 0 ? Math.max(low ? 0.375 : 0.5, Math.min(1, Math.ceil(w * (low ? 1 : 1.15) / W * 8) / 8)) : 1;
   } catch { PVQ.fit = 1; }
   return PVQ.fit;
 }

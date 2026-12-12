@@ -35,10 +35,13 @@ async function ezMakeThumbs() {
   for (const i of order) {
     if (ezThumbsFor !== file || ezFrames.file !== file) break;
     if (ezFrames.list[i]) continue;   // ya lo dejó hecho la pasada del estudio del clip
+    // estos fotogramas son para arrastrar la barra de ESTA pantalla (la de recortar): si ya no está a la vista, no se sigue saltando por el vídeo
+    if (!$('ezTrim').offsetParent) { ezThumbsFor = null; break; }   // (si vuelves a esa pantalla, se retoma)
     await bgWait(); if (ezThumbsFor !== file || ezFrames.file !== file) break; if (ezFrames.list[i]) continue;
     await tvSeek(tv, Math.min(D - 0.03, i * D / (fn - 1)));
     try { const c = document.createElement('canvas'); c.width = fw; c.height = fh; c.getContext('2d').drawImage(tv, 0, 0, fw, fh); ezFrames.list[i] = c; } catch {}
   }
+  try { if (ezFrames.file === file && ezFrames.list.every(Boolean)) ezFrames.full = true; } catch {}
   tv.removeAttribute('src'); tv.load();
 }
 let ezFrames = null, ezSeekBusy = false, ezSeekWant = null;
