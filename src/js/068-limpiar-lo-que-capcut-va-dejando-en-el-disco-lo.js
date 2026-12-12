@@ -149,7 +149,19 @@ $('liveBack').onclick = async () => { await saveNow(); vid.pause(); $('liveBack'
 
 // leer lo que va dejando el grabador
 let livePolling = false;
+// lee un .jsonl de una grabación solo si ha cambiado (tamaño o fecha); si no, devuelve lo leído antes.
+// Con varios directos a la vez, antes se releían y descifraban enteros todos sus archivos cada 1,5 s.
+async function lvJsonl(S, path) {
+  const C = S.fc = S.fc || {};
+  let f; try { f = await fileAt(S.h, path); } catch { C[path] = null; return []; }
+  const k = f.size + ':' + f.lastModified, c = C[path];
+  if (c && c.k === k) return c.v;
+  const v = rjsonl(await f.text()); C[path] = { k, v }; return v;
+}
+let livePollN = 0;
 async function livePoll() {
+  // con un clip abierto encima del directo, el panel se pone al día cada 6 s en vez de cada 1,5 (en «Alto», como siempre)
+  if ((livePollN = (livePollN + 1) % 4) && typeof edOnLive === 'function' && edOnLive() && !perfHigh() && Object.keys(liveSessions).length) return;
   if (livePolling) return; livePolling = true;
   try {
     const d = await getLiveDir(false);
@@ -177,11 +189,11 @@ async function livePoll() {
       const same = S.first && S.status && S.status.updated === st.updated;
       S.status = st; S.on = st.live && now - st.updated < 200;
       if (same && !S.on) continue;   // una grabación ya terminada y sin cambios no se vuelve a leer entera
-      S.segs = rjsonl(await rtext(h, 'segments.jsonl'));
-      const ia = rjsonl(await rtext(h, 'moments_ia.jsonl'));
+      S.segs = await lvJsonl(S, 'segments.jsonl');
+      const ia = await lvJsonl(S, 'moments_ia.jsonl');
       ia.filter(x => x.done).forEach(x => x.done.forEach(f => S.aiDone.add(f)));
-      S.moments = [...rjsonl(await rtext(h, 'moments.jsonl')), ...ia.filter(x => x.src), ...rjsonl(await rtext(h, 'moments_agente.jsonl')), ...rjsonl(await rtext(h, 'moments_extra.jsonl'))];
-      S.clippers = rjsonl(await rtext(h, 'clippers.jsonl'));
+      S.moments = [...await lvJsonl(S, 'moments.jsonl'), ...ia.filter(x => x.src), ...await lvJsonl(S, 'moments_agente.jsonl'), ...await lvJsonl(S, 'moments_extra.jsonl')];
+      S.clippers = await lvJsonl(S, 'clippers.jsonl');
       // avisar de lo nuevo
       for (const m of S.moments) {
         if (liveSeen.has(m.id)) continue;

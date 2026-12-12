@@ -75,6 +75,15 @@ const exportBlob = p => p.evaluate(async () => {
         return { r, dentro, fuera, corto: corto[0] === 0 && Math.abs(corto[1] - vid.duration) < 0.01 };
       });
       check('la copia ligera para arrastrar solo cubre el trozo del clip (con margen), se rehace si lo alargas, y en clips cortos es entera', px.r[0] === 41 && px.r[1] === 109 && px.dentro && !px.fuera && px.corto, px);
+      const jl = await p.evaluate(async () => {
+        let txt = '{"a":1}\n{"a":2}\n', mod = 1, leidas = 0;
+        const fake = { getFileHandle: async () => ({ getFile: async () => ({ size: txt.length, lastModified: mod, text: async () => { leidas++; return txt; } }) }) };
+        const fa = fileAt; fileAt = async () => (await fake.getFileHandle()).getFile();
+        const S = { h: fake }; const r1 = await lvJsonl(S, 'segments.jsonl'), r2 = await lvJsonl(S, 'segments.jsonl');
+        txt += '{"a":3}\n'; mod = 2; const r3 = await lvJsonl(S, 'segments.jsonl'); fileAt = fa;
+        return [r1.length, r2 === r1, r3.length, leidas].join(',');
+      });
+      check('con varios directos, los archivos de cada grabación solo se vuelven a leer si han cambiado', jl === '2,true,3,2', jl);
       check('sin errores con los cambios de rendimiento', !p.errs.length, p.errs[0]);
       await p.context().close();
     }
